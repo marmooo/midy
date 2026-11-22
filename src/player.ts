@@ -57,6 +57,7 @@ import {
 } from "./bake-worker-pool.ts";
 
 import { MixPcmCache } from "./mix-pcm-cache.ts";
+import { TileMixCache, type TileMixEntryInput } from "./tile-mix-cache.ts";
 import { isAudioWorkletUsable, WorkletEngine } from "./worklet-engine.ts";
 import { WORKLET_MAX_VOICES } from "./worklet-protocol.ts";
 
@@ -172,6 +173,14 @@ export class Player<
     new Map();
   /** Pre-sliced PCM for worker tile mix (see MixPcmCache). */
   mixPcmCache: MixPcmCache = new MixPcmCache();
+  /**
+   * Multi-note tile mix cache (pureTA path). Caches the final mixed
+   * AudioBuffer for identical sets of simple notes so dense repeating
+   * patterns skip mixEntriesToBuffer. See tile-mix-cache.ts.
+   */
+  tileMixCache: TileMixCache = new TileMixCache(384);
+  /** Master switch for tile-level mix cache. */
+  tileMixCacheEnabled: boolean = true;
   /**
    * Cap on simpleNoteBufferCache entries. Dense songs can fill 1000+ full
    * note AudioBuffers; peak RSS then triggers multi-second main-thread GC
@@ -1458,6 +1467,7 @@ export class Player<
     this.simpleNoteSet.clear();
     this.simpleNoteBufferCache.clear();
     this.mixPcmCache.clear();
+    this.tileMixCache.clear();
     this.simpleNoteCounts.clear();
     this.simpleNoteOnsets.clear();
     this.simpleNoteReleaseOnsets.clear();
@@ -3781,6 +3791,7 @@ export class Player<
     this.releaseTiledPlaybackResources();
     this.rawAudioBufferCache.clear();
     this.mixPcmCache.clear();
+    this.tileMixCache.clear();
     this.simpleNoteBufferCache = new Map();
     this.simpleNoteCounts = new Map();
     this.simpleNoteOnsets = new Map();
@@ -3807,6 +3818,7 @@ export class Player<
     // Without this, end-of-play / stop leave multi-MB Float32Arrays alive even
     // after the note-buffer Maps are replaced.
     this.mixPcmCache.clear();
+    this.tileMixCache.clear();
     // Replace maps rather than only clear(): in-flight Promise callbacks that
     // still hold the old Map entry lose their only strong path into the shared
     // cache object once we drop this reference.
@@ -4339,6 +4351,13 @@ export class Player<
             `complex: hit=${cHit} miss=${cMiss} unique=${cUnique} ` +
             `rate=${cRate}% peak=${this.complexNoteCachePeakSize}`,
         );
+        const tmc = this.tileMixCache;
+        console.log(
+          `[midy] tile-mix-cache | hit=${tmc.hits} miss=${tmc.misses} ` +
+            `rate=${tmc.rateString()}% peak=${tmc.peakSize} ` +
+            `size=${tmc.size} maxSize=${tmc.maxSize} ` +
+            `skipped=${tmc.skipped} enabled=${this.tileMixCacheEnabled}`,
+        );
         this.logSimpleKeyCoarseningStats();
       }
       // Multi-label (with*) can sum > complex. Exclusive buckets sum to complex.
@@ -4480,7 +4499,8 @@ export class Player<
             `drySimple=${this.useChunkDrySimpleMix} ` +
             `simpleCacheMax=${this.simpleNoteCacheMaxSize} ` +
             `maxChunkBakes=${this.maxConcurrentChunkBakes} ` +
-            `maxOffline=${this.maxConcurrentOfflineRenders}`,
+            `maxOffline=${this.maxConcurrentOfflineRenders} ` +
+            `tileMix=${this.tileMixCacheEnabled}`,
         );
       }
       const simpleAvg = cb > 0 ? this.chunkBakeSimpleSumMs / cb : 0;
@@ -5197,6 +5217,7 @@ export class Player<
       this.finalizeSimpleNoteClassification();
       this.simpleNoteBufferCache.clear();
       this.mixPcmCache.clear();
+      this.tileMixCache.clear();
       this.complexNoteBufferCache.clear();
       this.buildSimpleNoteCounts();
       this.buildComplexNoteCounts();
@@ -7038,141 +7059,206 @@ export class Player<
         mainMs: 0,
         usedWorker: false,
       };
-      // LIVE default: synchronous mix on main (avoids worker await residual
-      // ~130ms/tile). preferWorkerMixDuringLive=true opts into async+worker
-      // during live to minimise main-thread occupancy (games etc.).
-      // Dry-simple gainL/gainR still apply via mixSimpleBuffersTypedArray.
-      const liveRealtime = this.isPlaying && !this.chunkPrerollActive &&
-        !forAudioOffline;
-      // Prefer worker only for denser live tiles. Small tiles: sync main mix
-      // is cheaper than postMessage + await residual (often > add cost).
-      const liveMinEntries = this.workerMixMinEntriesLive > 0
-        ? this.workerMixMinEntriesLive
-        : this.workerMixMinEntries;
-      const liveMixOnMain = liveRealtime && (
-        !this.preferWorkerMixDuringLive ||
-        allEntries.length < liveMinEntries
-      );
-      if (!liveRealtime) {
-        this.liveMixSkipNotRealtime++;
-      } else if (liveMixOnMain) {
-        this.liveMixOnMainCount++;
-      } else {
-        this.liveMixWorkerCount++;
-      }
+
+      // --- Multi-note tile mix cache (pure simple tiles only) ---
+      // When complexCount===0 and every simpleHit has a stable note key,
+      // try to reuse a previously mixed buffer for the same composition.
+      let tileMixHit = false;
+      let tileMixKey: string | null = null;
+      let buffer: AudioBuffer | undefined;
       if (
-        this.debug && this.debugDetail &&
-        (this.liveMixOnMainCount + this.liveMixWorkerCount +
-            this.liveMixSkipNotRealtime) <= 12
+        this.tileMixCacheEnabled &&
+        complexCount === 0 &&
+        simpleHits.length === simpleCount &&
+        simpleCount > 0 &&
+        !forAudioOffline
       ) {
-        console.warn(
-          `[midy] live-mix-decision | onMain=${liveMixOnMain} ` +
-            `liveRealtime=${liveRealtime} ` +
-            `entries=${allEntries.length} ` +
-            `liveMinEntries=${liveMinEntries} ` +
-            `workerMixMinEntriesLive=${this.workerMixMinEntriesLive} ` +
-            `workerMixMinEntries=${this.workerMixMinEntries} ` +
-            `preferWorker=${this.preferWorkerMixDuringLive} ` +
-            `isPlaying=${this.isPlaying} preroll=${this.chunkPrerollActive} ` +
-            `offline=${forAudioOffline} ` +
-            `chunkStart=${chunk.chunkStart.toFixed(2)}s`,
-        );
+        const tileInputs: TileMixEntryInput[] = new Array(simpleCount);
+        let canKey = true;
+        for (let i = 0; i < simpleCount; i++) {
+          const n = simpleNotes[i];
+          const h = simpleHits[i];
+          if (!h || h.gainCurve) {
+            canKey = false;
+            break;
+          }
+          const bakeMix = this.simpleBakeChannelMixForNote(n);
+          const noteKey = this.makeSimpleNoteKey(n, bakeMix);
+          tileInputs[i] = {
+            noteKey,
+            offset: h.offset,
+            gainL: h.gainL ?? 1,
+            gainR: h.gainR ?? 1,
+          };
+        }
+        if (canKey) {
+          tileMixKey = this.tileMixCache.makeKey(
+            tileInputs,
+            bufferLength,
+            sampleRate,
+          );
+          if (tileMixKey) {
+            const cached = this.tileMixCache.get(tileMixKey);
+            if (cached && cached.length === bufferLength) {
+              buffer = cached;
+              tileMixHit = true;
+              mixMs = performance.now() - tMix0;
+              mixDetail.mainMs = mixMs;
+              mixDetail.usedWorker = false;
+              mixDetail.entryCount = simpleCount;
+              mixDetail.destSamples = bufferLength;
+            }
+          }
+        }
       }
-      let buffer: AudioBuffer;
-      if (liveMixOnMain) {
-        buffer = this.mixEntriesToBufferSync(
-          allEntries,
-          2,
-          bufferLength,
-          sampleRate,
-          1,
-          mixDetail,
+
+      if (!tileMixHit) {
+        // LIVE default: synchronous mix on main (avoids worker await residual
+        // ~130ms/tile). preferWorkerMixDuringLive=true opts into async+worker
+        // during live to minimise main-thread occupancy (games etc.).
+        // Dry-simple gainL/gainR still apply via mixSimpleBuffersTypedArray.
+        const liveRealtime = this.isPlaying && !this.chunkPrerollActive &&
+          !forAudioOffline;
+        // Prefer worker only for denser live tiles. Small tiles: sync main mix
+        // is cheaper than postMessage + await residual (often > add cost).
+        const liveMinEntries = this.workerMixMinEntriesLive > 0
+          ? this.workerMixMinEntriesLive
+          : this.workerMixMinEntries;
+        const liveMixOnMain = liveRealtime && (
+          !this.preferWorkerMixDuringLive ||
+          allEntries.length < liveMinEntries
         );
-        mixMs = performance.now() - tMix0;
-        if (mixMs >= 200 && this.debug && this.debugDetail) {
+        if (!liveRealtime) {
+          this.liveMixSkipNotRealtime++;
+        } else if (liveMixOnMain) {
+          this.liveMixOnMainCount++;
+        } else {
+          this.liveMixWorkerCount++;
+        }
+        if (
+          this.debug && this.debugDetail &&
+          (this.liveMixOnMainCount + this.liveMixWorkerCount +
+              this.liveMixSkipNotRealtime) <= 12
+        ) {
           console.warn(
-            `[midy] mix-sync | wall=${mixMs.toFixed(0)}ms ` +
-              `main=${mixDetail.mainMs.toFixed(0)}ms ` +
-              `chunkStart=${chunk.chunkStart.toFixed(2)}s ` +
-              `entries=${allEntries.length}`,
+            `[midy] live-mix-decision | onMain=${liveMixOnMain} ` +
+              `liveRealtime=${liveRealtime} ` +
+              `entries=${allEntries.length} ` +
+              `liveMinEntries=${liveMinEntries} ` +
+              `workerMixMinEntriesLive=${this.workerMixMinEntriesLive} ` +
+              `workerMixMinEntries=${this.workerMixMinEntries} ` +
+              `preferWorker=${this.preferWorkerMixDuringLive} ` +
+              `isPlaying=${this.isPlaying} preroll=${this.chunkPrerollActive} ` +
+              `offline=${forAudioOffline} ` +
+              `chunkStart=${chunk.chunkStart.toFixed(2)}s`,
           );
         }
-      } else {
-        const lagProbe = this.beginAwaitLagProbe();
-        buffer = await this.mixEntriesToBuffer(
-          allEntries,
-          2,
-          bufferLength,
-          sampleRate,
-          1,
-          mixDetail,
-        );
-        const awaitLagMs = lagProbe.sample();
-        const mixWorkMs = mixDetail.usedWorker
-          ? (mixDetail.prepareMs + mixDetail.workerMs + mixDetail.copyBackMs +
-            mixDetail.postMs + mixDetail.queueMs)
-          : mixDetail.mainMs;
-        mixMs = performance.now() - tMix0;
-        if (mixMs >= 200 && mixMs > mixWorkMs + 50) {
-          if (this.debug && this.debugDetail) {
+        if (liveMixOnMain) {
+          buffer = this.mixEntriesToBufferSync(
+            allEntries,
+            2,
+            bufferLength,
+            sampleRate,
+            1,
+            mixDetail,
+          );
+          mixMs = performance.now() - tMix0;
+          if (mixMs >= 200 && this.debug && this.debugDetail) {
             console.warn(
-              `[midy] mix-await-lag | wall=${mixMs.toFixed(0)}ms ` +
-                `work=${mixWorkMs.toFixed(0)}ms ` +
-                `setTimeout0=${awaitLagMs.toFixed(0)}ms ` +
-                `usedWorker=${mixDetail.usedWorker} ` +
-                `main=${mixDetail.mainMs.toFixed(0)} ` +
-                `residual=${mixDetail.residualMs.toFixed(0)} ` +
-                `parts=${mixDetail.parts ?? 1} shared=${!!mixDetail.shared} ` +
+              `[midy] mix-sync | wall=${mixMs.toFixed(0)}ms ` +
+                `main=${mixDetail.mainMs.toFixed(0)}ms ` +
                 `chunkStart=${chunk.chunkStart.toFixed(2)}s ` +
-                `entries=${allEntries.length} ` +
-                `chunkBake=${this.chunkBakeActive}`,
+                `entries=${allEntries.length}`,
             );
           }
-        }
-      }
-      // diag: mix overhead breakdown (worker path)
-      if (!forAudioOffline && mixDetail.usedWorker) {
-        const addMs = mixDetail.workerMs;
-        const overheadMs = Math.max(0, mixMs - addMs);
-        this.chunkMixOverheadSumMs += overheadMs;
-        if (overheadMs > this.chunkMixOverheadMaxMs) {
-          this.chunkMixOverheadMaxMs = overheadMs;
-        }
-        const ratio = mixMs > 0 ? overheadMs / mixMs : 0;
-        if (overheadMs >= 50 || ratio >= 0.6) {
-          this.chunkMixHighOverheadTiles++;
-          if (this.debug && this.debugDetail) {
-            console.warn(
-              `[midy] mix-overhead | chunkStart=${
-                chunk.chunkStart.toFixed(2)
-              }s ` +
-                `mixMs=${mixMs.toFixed(1)} ` +
-                `overhead=${overheadMs.toFixed(1)} ` +
-                `ratio=${(ratio * 100).toFixed(0)}% ` +
-                `prepare=${mixDetail.prepareMs.toFixed(1)} ` +
-                `await=${mixDetail.awaitMs.toFixed(1)} ` +
-                `queue=${mixDetail.queueMs.toFixed(1)} ` +
-                `post=${mixDetail.postMs.toFixed(1)} ` +
-                `worker=${mixDetail.workerMs.toFixed(1)} ` +
-                `residual=${mixDetail.residualMs.toFixed(1)} ` +
-                `copyBack=${mixDetail.copyBackMs.toFixed(1)} ` +
-                `parts=${mixDetail.parts ?? 1} ` +
-                `timeSplit=${!!mixDetail.timeSplit} ` +
-                `shared=${!!mixDetail.shared} ` +
-                `combine=${(mixDetail.combineMs ?? 0).toFixed(1)} ` +
-                `afterAwait=${(mixDetail.afterAwaitMs ?? 0).toFixed(1)} ` +
-                `entries=${mixDetail.entryCount ?? allEntries.length} ` +
-                `srcSum=${mixDetail.srcSamplesSum ?? 0} ` +
-                `transferable=${mixDetail.transferable} ` +
-                `chunkBake=${this.chunkBakeActive} ` +
-                `mixAwaiting=${this.mixAwaitingCount}`,
-            );
+        } else {
+          const lagProbe = this.beginAwaitLagProbe();
+          buffer = await this.mixEntriesToBuffer(
+            allEntries,
+            2,
+            bufferLength,
+            sampleRate,
+            1,
+            mixDetail,
+          );
+          const awaitLagMs = lagProbe.sample();
+          const mixWorkMs = mixDetail.usedWorker
+            ? (mixDetail.prepareMs + mixDetail.workerMs + mixDetail.copyBackMs +
+              mixDetail.postMs + mixDetail.queueMs)
+            : mixDetail.mainMs;
+          mixMs = performance.now() - tMix0;
+          if (mixMs >= 200 && mixMs > mixWorkMs + 50) {
+            if (this.debug && this.debugDetail) {
+              console.warn(
+                `[midy] mix-await-lag | wall=${mixMs.toFixed(0)}ms ` +
+                  `work=${mixWorkMs.toFixed(0)}ms ` +
+                  `setTimeout0=${awaitLagMs.toFixed(0)}ms ` +
+                  `usedWorker=${mixDetail.usedWorker} ` +
+                  `main=${mixDetail.mainMs.toFixed(0)} ` +
+                  `residual=${mixDetail.residualMs.toFixed(0)} ` +
+                  `parts=${mixDetail.parts ?? 1} shared=${!!mixDetail
+                    .shared} ` +
+                  `chunkStart=${chunk.chunkStart.toFixed(2)}s ` +
+                  `entries=${allEntries.length} ` +
+                  `chunkBake=${this.chunkBakeActive}`,
+              );
+            }
           }
         }
+        // diag: mix overhead breakdown (worker path)
+        if (!forAudioOffline && mixDetail.usedWorker) {
+          const addMs = mixDetail.workerMs;
+          const overheadMs = Math.max(0, mixMs - addMs);
+          this.chunkMixOverheadSumMs += overheadMs;
+          if (overheadMs > this.chunkMixOverheadMaxMs) {
+            this.chunkMixOverheadMaxMs = overheadMs;
+          }
+          const ratio = mixMs > 0 ? overheadMs / mixMs : 0;
+          if (overheadMs >= 50 || ratio >= 0.6) {
+            this.chunkMixHighOverheadTiles++;
+            if (this.debug && this.debugDetail) {
+              console.warn(
+                `[midy] mix-overhead | chunkStart=${
+                  chunk.chunkStart.toFixed(2)
+                }s ` +
+                  `mixMs=${mixMs.toFixed(1)} ` +
+                  `overhead=${overheadMs.toFixed(1)} ` +
+                  `ratio=${(ratio * 100).toFixed(0)}% ` +
+                  `prepare=${mixDetail.prepareMs.toFixed(1)} ` +
+                  `await=${mixDetail.awaitMs.toFixed(1)} ` +
+                  `queue=${mixDetail.queueMs.toFixed(1)} ` +
+                  `post=${mixDetail.postMs.toFixed(1)} ` +
+                  `worker=${mixDetail.workerMs.toFixed(1)} ` +
+                  `residual=${mixDetail.residualMs.toFixed(1)} ` +
+                  `copyBack=${mixDetail.copyBackMs.toFixed(1)} ` +
+                  `parts=${mixDetail.parts ?? 1} ` +
+                  `timeSplit=${!!mixDetail.timeSplit} ` +
+                  `shared=${!!mixDetail.shared} ` +
+                  `combine=${(mixDetail.combineMs ?? 0).toFixed(1)} ` +
+                  `afterAwait=${(mixDetail.afterAwaitMs ?? 0).toFixed(1)} ` +
+                  `entries=${mixDetail.entryCount ?? allEntries.length} ` +
+                  `srcSum=${mixDetail.srcSamplesSum ?? 0} ` +
+                  `transferable=${mixDetail.transferable} ` +
+                  `chunkBake=${this.chunkBakeActive} ` +
+                  `mixAwaiting=${this.mixAwaitingCount}`,
+              );
+            }
+          }
+        }
+        // Clamp then store so subsequent hits see a stable, already-clamped buffer.
+        if (!forAudioOffline && buffer) {
+          this.softClampBuffer(buffer);
+        }
+        if (tileMixKey && buffer) {
+          this.tileMixCache.set(tileMixKey, buffer);
+        }
+      } // end if (!tileMixHit)
+
+      if (!buffer) {
+        // Should not happen; defensive.
+        return null;
       }
-      if (!forAudioOffline) {
-        this.softClampBuffer(buffer);
-      }
+      // Hit path: buffer was already soft-clamped when first stored (shared).
       if (trackStats) {
         let topNoteDuration = 0;
         let topReleaseTail = 0;
