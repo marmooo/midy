@@ -1483,19 +1483,10 @@ export class Player<
     // Drop that trailing silence so the scheduler does not wait for it.
     this.trimTrailingSilence();
     this.totalTime = this.calcTotalTime();
-    // audio mode needs samples. MIDIPlayer loads split SF2/SF3 in start(),
-    // so baking here would often run with an empty soundfont table and leave
-    // renderedAudioBuffer null (or stuck isRendering if render threw).
-    if (this.cacheMode === "audio") {
-      const hasSf = Array.isArray(this.soundFonts) &&
-        this.soundFonts.length > 0;
-      if (hasSf) {
-        await this.render();
-      } else if (this.debug) {
-        console.log(
-          "[midy] audio bake deferred until soundfonts are loaded (start/render)",
-        );
-      }
+    if (this.cacheMode === "audio" && this.debug) {
+      console.log(
+        "[midy] audio bake deferred until soundfonts are loaded (start/render)",
+      );
     }
   }
 
