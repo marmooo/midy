@@ -481,6 +481,25 @@ export class Player<
   mixResidualWarnMax: number = 40;
   /** Threshold (ms) for residual warn + highResidualTiles. */
   residualWarnMs: number = 40;
+  /**
+   * High-residual tile classification (worker path).
+   * path-wait: residual dominates (event-loop / reply lag / pile-up)
+   * worker: workerMs is the largest piece
+   * prepare: prepareMs dominates among prepare/worker/residual
+   * mixed: no single dominant factor
+   */
+  private mixResClassPathWait = 0;
+  private mixResClassWorker = 0;
+  private mixResClassPrepare = 0;
+  private mixResClassMixed = 0;
+  /** Sum/peak of deferredBakes snapshot on high-residual tiles. */
+  private mixResHighDeferredSum = 0;
+  private mixResHighDeferredPeak = 0;
+  /** Sum/peak of chunkBakeActive on high-residual tiles. */
+  private mixResHighChunkBakeSum = 0;
+  private mixResHighChunkBakePeak = 0;
+  /** afterAwait sum (promise resolve → copyBack start). */
+  private mixResAfterAwaitSumMs = 0;
   // Running sums for residual correlation (worker tiles only).
   private mixResCorrN: number = 0;
   private mixResCorrSumR: number = 0;
@@ -4755,8 +4774,9 @@ export class Player<
                 `residual↔srcSum=${fmtR(rSrc)} | ` +
                 `awaitAvg=${awaitAvg.toFixed(1)} workerAvg=${
                   workerAvg.toFixed(1)
-                } copyBackAvg=${copyAvg.toFixed(1)} ` +
-                `afterAwait is inside residual (reply lag + event-loop)`,
+                } copyBackAvg=${copyAvg.toFixed(1)} | ` +
+                `residual=await-(queue+post+worker+combine) ` +
+                `afterAwait=resolve→copyBack (both are path-wait, not add)`,
             );
           }
           // prepare breakdown: is slice the dominant cost? buffer reuse?
@@ -4824,6 +4844,52 @@ export class Player<
               `src/entry=${
                 entrySum > 0 ? (srcSum / entrySum).toFixed(0) : "0"
               }`,
+          );
+          // Explicit split: real sample-add vs path wait (pile-up / event-loop).
+          // residual = await - queue - post - worker - combine (unexplained wait
+          // inside the worker promise). afterAwait = resolve → copyBack gap.
+          const pathWaitSum = this.chunkMixResidualSumMs +
+            this.mixResAfterAwaitSumMs;
+          const prepSum = this.chunkMixPrepareSumMs;
+          const copySum = this.chunkMixCopyBackSumMs;
+          const realAddPct = mixSum > 0 ? (100 * addSum / mixSum) : 0;
+          const pathWaitPct = mixSum > 0 ? (100 * pathWaitSum / mixSum) : 0;
+          const prepPct = mixSum > 0 ? (100 * prepSum / mixSum) : 0;
+          let interpretation = "balanced";
+          if (pathWaitPct >= 50 && pathWaitPct >= realAddPct) {
+            interpretation =
+              "path-wait-dominant (pile-up/event-loop; add is light)";
+          } else if (realAddPct >= 50) {
+            interpretation = "add-dominant (true mix compute)";
+          } else if (prepPct >= 40) {
+            interpretation = "prepare-heavy (slice/assembly)";
+          } else if (pathWaitPct >= 30) {
+            interpretation = "path-wait-significant";
+          }
+          const hi = this.chunkMixHighResidualTiles;
+          const defAvg = hi > 0
+            ? (this.mixResHighDeferredSum / hi).toFixed(1)
+            : "0";
+          const cbAvg = hi > 0
+            ? (this.mixResHighChunkBakeSum / hi).toFixed(1)
+            : "0";
+          console.log(
+            `[midy] mix-path-attribution | ` +
+              `realAdd=${addSum.toFixed(0)}ms (${realAddPct.toFixed(0)}%) ` +
+              `pathWait=${pathWaitSum.toFixed(0)}ms (${
+                pathWaitPct.toFixed(0)
+              }%) ` +
+              `prepare=${prepSum.toFixed(0)}ms (${prepPct.toFixed(0)}%) ` +
+              `copyBack=${copySum.toFixed(0)}ms | ` +
+              `residualSum=${this.chunkMixResidualSumMs.toFixed(0)}ms ` +
+              `afterAwaitSum=${this.mixResAfterAwaitSumMs.toFixed(0)}ms | ` +
+              `highResidual: n=${hi} class={pathWait=${this.mixResClassPathWait} ` +
+              `worker=${this.mixResClassWorker} ` +
+              `prepare=${this.mixResClassPrepare} ` +
+              `mixed=${this.mixResClassMixed}} ` +
+              `deferredAvg=${defAvg} deferredPeak=${this.mixResHighDeferredPeak} ` +
+              `chunkBakeAvg=${cbAvg} chunkBakePeak=${this.mixResHighChunkBakePeak} | ` +
+              `→ ${interpretation}`,
           );
         }
         // Main-thread occupancy focus (compare baseline vs preferWorker* flags).
@@ -8856,6 +8922,30 @@ export class Player<
       this.chunkMixResidualSamplesMs.push(residualMs);
       if (residualMs >= this.residualWarnMs) {
         this.chunkMixHighResidualTiles++;
+        const def = concurrentSnap.deferredBakes;
+        const cb = concurrentSnap.chunkBakeActive;
+        this.mixResHighDeferredSum += def;
+        if (def > this.mixResHighDeferredPeak) {
+          this.mixResHighDeferredPeak = def;
+        }
+        this.mixResHighChunkBakeSum += cb;
+        if (cb > this.mixResHighChunkBakePeak) {
+          this.mixResHighChunkBakePeak = cb;
+        }
+        // Dominant-factor class for this high-residual tile.
+        const prep = prepareMs;
+        if (
+          residualMs >= workerMs && residualMs >= prep &&
+          residualMs >= 0.5 * Math.max(awaitMs, 1)
+        ) {
+          this.mixResClassPathWait++;
+        } else if (workerMs >= residualMs && workerMs >= prep) {
+          this.mixResClassWorker++;
+        } else if (prep >= residualMs && prep >= workerMs) {
+          this.mixResClassPrepare++;
+        } else {
+          this.mixResClassMixed++;
+        }
       }
       // Correlation accumulators (residual vs entries / src sample volume).
       {
@@ -8878,6 +8968,7 @@ export class Player<
       // was aborting into the main-thread fallback (sharedTiles≫workerTiles).
       const tCopy0 = performance.now();
       const afterAwaitMs = tCopy0 - tAwaitDone;
+      this.mixResAfterAwaitSumMs += afterAwaitMs;
       {
         const dstL = buffer.getChannelData(0);
         const srcL = result.left;
@@ -8947,24 +9038,43 @@ export class Player<
       }
       // Residual ≥ residualWarnMs is already audible as main-thread jank.
       // Log under debug alone (not only debugDetail), rate-limited.
+      // Emphasize realAdd (worker/combine) vs pathWait (residual/afterAwait).
       if (
         residualMs >= this.residualWarnMs &&
         this.debug &&
         this.mixResidualWarnCount < this.mixResidualWarnMax
       ) {
         this.mixResidualWarnCount++;
+        const realAdd = workerMs + combineMs;
+        const pathWait = residualMs + afterAwaitMs;
+        let klass = "mixed";
+        if (
+          residualMs >= workerMs && residualMs >= prepareMs &&
+          residualMs >= 0.5 * Math.max(awaitMs, 1)
+        ) {
+          klass = "path-wait";
+        } else if (workerMs >= residualMs && workerMs >= prepareMs) {
+          klass = "worker";
+        } else if (prepareMs >= residualMs && prepareMs >= workerMs) {
+          klass = "prepare";
+        }
         console.warn(
-          `[midy] mix-residual | residual=${residualMs.toFixed(0)}ms ` +
-            `await=${awaitMs.toFixed(0)}ms queue=${queueMs.toFixed(0)}ms ` +
-            `post=${postMs.toFixed(0)}ms worker=${workerMs.toFixed(0)}ms ` +
-            `afterAwait=${afterAwaitMs.toFixed(1)}ms ` +
-            `prepare=${prepareMs.toFixed(0)}ms copyBack=${
+          `[midy] mix-residual | class=${klass} ` +
+            `realAdd=${realAdd.toFixed(0)}ms pathWait=${
+              pathWait.toFixed(0)
+            }ms ` +
+            `(residual=${residualMs.toFixed(0)} afterAwait=${
+              afterAwaitMs.toFixed(1)
+            }) | ` +
+            `await=${awaitMs.toFixed(0)} queue=${queueMs.toFixed(0)} ` +
+            `post=${postMs.toFixed(0)} worker=${workerMs.toFixed(0)} ` +
+            `prepare=${prepareMs.toFixed(0)} copyBack=${
               copyBackMs.toFixed(0)
-            }ms | ` +
+            } | ` +
             `entries=${mixEntries.length} destSamples=${bufferLength} ` +
             `srcSamplesSum=${srcSamplesSum} transferable=${transferable} ` +
             `parts=${parts} timeSplit=${timeSplit} shared=${shared} ` +
-            `combine=${combineMs.toFixed(1)}ms | ` +
+            `combine=${combineMs.toFixed(1)} | ` +
             `concurrent: chunkBake=${concurrentSnap.chunkBakeActive} ` +
             `offline=${concurrentSnap.offlineRenderActive} ` +
             `deferred=${concurrentSnap.deferredBakes}` +
@@ -9930,6 +10040,15 @@ export class Player<
     this.chunkMixResidualSamplesMs = [];
     this.chunkMixHighResidualTiles = 0;
     this.mixResidualWarnCount = 0;
+    this.mixResClassPathWait = 0;
+    this.mixResClassWorker = 0;
+    this.mixResClassPrepare = 0;
+    this.mixResClassMixed = 0;
+    this.mixResHighDeferredSum = 0;
+    this.mixResHighDeferredPeak = 0;
+    this.mixResHighChunkBakeSum = 0;
+    this.mixResHighChunkBakePeak = 0;
+    this.mixResAfterAwaitSumMs = 0;
     this.mixResCorrN = 0;
     this.mixResCorrSumR = 0;
     this.mixResCorrSumE = 0;
