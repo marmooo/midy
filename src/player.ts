@@ -1109,7 +1109,7 @@ export class Player<
     if (!this.isPlaying) return true;
     let now = 0;
     try {
-      now = this.currentTime();
+      now = this.internalTime();
     } catch {
       return true;
     }
@@ -1148,7 +1148,7 @@ export class Player<
           this.eventLoopLagWarnCount++;
           let songT = 0;
           try {
-            songT = this.currentTime();
+            songT = this.internalTime();
           } catch { /* audio context may be closed */ }
           if (this.debug && this.debugDetail) {
             console.warn(
@@ -1248,7 +1248,7 @@ export class Player<
       if (urg > 0) {
         offlineHold = true;
         try {
-          liveNow = this.currentTime();
+          liveNow = this.internalTime();
         } catch {
           offlineHold = false;
         }
@@ -3559,7 +3559,7 @@ export class Player<
       if (lookAheadCheckTime < t) break;
       // Do not schedule past totalTime (last noteOff + startDelay). Consume
       // any remaining trailing events so the end condition can fire.
-      if (this.totalTime > 0 && t > this.totalTime) {
+      if (this.totalTime > 0 && t > this.internalEndTime()) {
         queueIndex = timeline.length;
         break;
       }
@@ -3903,7 +3903,9 @@ export class Player<
     const paused = this.isPaused;
     this.isPlaying = true;
     this.isPaused = false;
+    this.playbackClockArmed = false;
     this.startTime = audioContext.currentTime;
+    this.playbackClockArmed = true;
     if (paused) {
       this.dispatchEvent(new Event("resumed"));
     } else {
@@ -3946,7 +3948,7 @@ export class Player<
         }
         if (this.isPausing) {
           this.cancelScheduledTasks();
-          this.resumeTime = this.currentTime();
+          // resumeTime already corrected by pause() (startDelay excluded)
           this.neuterBufferSource(bufferSource);
           this.audioModeBufferSource = null;
           // await this.suspendAudioContext();
@@ -3973,6 +3975,7 @@ export class Player<
       }
     }
     this.isPlaying = false;
+    this.playbackClockArmed = false;
     if (exitReason === "paused") {
       this.isPaused = true;
       this.dispatchEvent(new Event("paused"));
@@ -4005,6 +4008,8 @@ export class Player<
     const paused = this.isPaused;
     this.isPlaying = true;
     this.isPaused = false;
+    // Clock stays unarmed during preroll so currentTime() returns resumeTime.
+    this.playbackClockArmed = false;
     // Rebuild channel controller / pitch-bend state for resumeTime.
     // pause keeps residual detune; seek-while-paused only moves resumeTime.
     // Without this, preroll snapshots and live note-ons inherit the wrong
@@ -4025,6 +4030,7 @@ export class Player<
     }
     // Arm playback clock only after head tiles are ready (or preroll skipped).
     this.startTime = audioContext.currentTime;
+    this.playbackClockArmed = true;
     if (isTiledCacheMode(this.cacheMode)) {
       this.startReadyTiledSources();
     }
@@ -4106,6 +4112,7 @@ export class Player<
         await this.stopNotes(now);
         this.stopTiledSources();
         this.prerollUntilSongTime = 0;
+        this.playbackClockArmed = false;
         const nextQueueIndex = this.getQueueIndex(this.resumeTime);
         this.updateStates(queueIndex, nextQueueIndex);
         queueIndex = nextQueueIndex;
@@ -4115,6 +4122,7 @@ export class Player<
           this.initTiledPipeline();
         }
         this.startTime = audioContext.currentTime;
+        this.playbackClockArmed = true;
         if (isTiledCacheMode(this.cacheMode)) {
           this.startReadyTiledSources();
         }
@@ -4131,8 +4139,9 @@ export class Player<
         // keep chunk/segment work (and backlog logs) running past the song end.
         let horizon = now + timeOffset + this.lookAhead +
           this.maxTiledNoteDuration;
-        if (this.totalTime > 0 && horizon > this.totalTime) {
-          horizon = this.totalTime;
+        const internalEnd = this.totalTime / (this.tempo || 1);
+        if (internalEnd > 0 && horizon > internalEnd) {
+          horizon = internalEnd;
         }
         this.updateTiledPipeline(horizon);
       }
@@ -4141,7 +4150,7 @@ export class Player<
       diagLoopN++;
       let songT = 0;
       try {
-        songT = this.currentTime();
+        songT = this.internalTime();
       } catch { /* ignore */ }
       const loopMs = tAfterPipe - tLoop0;
       const inWindow = songT >= this.diagSongTimeLo &&
@@ -4169,6 +4178,7 @@ export class Player<
       this.resetAllStates();
     }
     this.isPlaying = false;
+    this.playbackClockArmed = false;
     if (exitReason === "paused") {
       this.isPaused = true;
       this.dispatchEvent(new Event("paused"));
@@ -5264,11 +5274,10 @@ export class Player<
 
   override tempoChange(tempo: number): void {
     const cacheMode = this.cacheMode;
-    const timeScale = this.tempo / tempo;
-    this.resumeTime = this.resumeTime * timeScale;
+    const pos = this.currentTime();
     this.tempo = tempo;
     this.totalTime = this.calcTotalTime();
-    this.seekTo(this.currentTime() * timeScale);
+    this.seekTo(pos);
     if (
       needsNoteOnDurations(cacheMode)
     ) {
@@ -5299,11 +5308,13 @@ export class Player<
     this.dispatchEvent(new Event("tempoChanged"));
   }
 
-  override currentTime(): number {
-    if (!this.isPlaying) return this.resumeTime;
+  override internalTime(): number {
+    if (!this.isPlaying || !this.playbackClockArmed) return this.resumeTime;
     const now = this.audioContext.currentTime;
     if (this.cacheMode === "audio") {
-      return this.resumeTime + (now - this.startTime) * this.tempo;
+      // Buffer is tempo=1; playbackRate scales wall time. Internal offset is
+      // buffer seconds (= position/tempo), advanced by wall delta.
+      return this.resumeTime + (now - this.startTime);
     }
     return now + this.resumeTime - this.startTime;
   }
@@ -5344,9 +5355,8 @@ export class Player<
     const t0 = performance.now();
     const maxMs = Math.max(0, this.prerollMaxMs | 0);
     const songStart = this.resumeTime;
-    // totalTime can be 0 if calcTotalTime saw no noteOffs yet; fall back to
-    // last timeline event so preroll still covers the head window.
-    let total = this.totalTime;
+    // Preroll axis matches resumeTime (internal = position / tempo).
+    let total = this.totalTime / (this.tempo || 1);
     if (!(total > 0) && this.timeline.length > 0) {
       const inv = 1 / this.tempo;
       total = this.timeline[this.timeline.length - 1].startTime * inv;
@@ -5495,7 +5505,9 @@ export class Player<
     }
     const wallMs = performance.now() - t0;
     const targetEnd = Math.min(
-      this.totalTime > 0 ? this.totalTime : songStart + prerollSec,
+      this.totalTime > 0
+        ? this.totalTime / (this.tempo || 1)
+        : songStart + prerollSec,
       songStart + prerollSec,
     );
     // How far the head is *actually* playable (contiguous ready buffers
@@ -5661,7 +5673,7 @@ export class Player<
     const horizon = Math.max(2, this.chunkBakeHorizonSec);
     let songT = 0;
     try {
-      songT = this.currentTime();
+      songT = this.internalTime();
     } catch {
       return true;
     }
@@ -6060,7 +6072,7 @@ export class Player<
         }
       }
     }
-    this.releasePastSimpleNoteCaches(this.currentTime());
+    this.releasePastSimpleNoteCaches(this.internalTime());
   }
 
   initChunkPipeline(): void {
@@ -6451,7 +6463,7 @@ export class Player<
           this.lastBacklogLogMs = nowWall;
           let songT = 0;
           try {
-            songT = this.currentTime();
+            songT = this.internalTime();
           } catch { /* closed */ }
           const oldest = deferred.length > 0
             ? deferred.reduce(
@@ -6504,7 +6516,7 @@ export class Player<
     this.pumpDeferredChunkBakes();
     // Free simple-note / MixPcmCache entries whose last onset is behind the
     // playhead so memory does not climb for the whole song.
-    this.releasePastSimpleNoteCaches(this.currentTime());
+    this.releasePastSimpleNoteCaches(this.internalTime());
   }
 
   // forAudioOffline=false → realtime "chunk" mode (soft-clamp only; never
@@ -7648,18 +7660,19 @@ export class Player<
         this.totalTime > 0
       ) {
         const bufSec = this.renderedAudioBuffer.duration;
-        if (bufSec + 0.05 < this.totalTime * 0.9) {
+        const expectSec = this.internalEndTime();
+        if (bufSec + 0.05 < expectSec * 0.9) {
           console.warn(
             `[midy] audio bake shorter than song: buffer=${
               bufSec.toFixed(2)
             }s ` +
-              `totalTime=${this.totalTime.toFixed(2)}s — check render path`,
+              `expect=${expectSec.toFixed(2)}s — check render path`,
           );
         } else if (this.debug) {
           console.log(
             `[midy] audio bake ok: buffer=${bufSec.toFixed(2)}s ` +
-              `totalTime=${
-                this.totalTime.toFixed(2)
+              `expect=${
+                expectSec.toFixed(2)
               }s frames=${this.renderedAudioBuffer.length}`,
           );
         }
@@ -7864,7 +7877,7 @@ export class Player<
     // scheduling walk here, so pad generously rather than measuring exactly
     // (renderFastMode's windowed mixer does the tight per-note version).
     const tailMargin = Math.max(0, this.maxTiledNoteDuration) + 10;
-    const totalDuration = Math.max(0.001, this.totalTime + tailMargin);
+    const totalDuration = Math.max(0.001, this.internalEndTime() + tailMargin);
     const sampleRate = this.audioContext.sampleRate;
     const offlineContext = new OfflineAudioContext(
       2,
@@ -10563,7 +10576,7 @@ export class Player<
     if (cache.size <= max) return;
 
     const need = cache.size - max;
-    const songT = this.currentTime();
+    const songT = this.internalTime();
     const onsetsMap = this.simpleNoteOnsets;
 
     type Cand = { key: string; score: number };

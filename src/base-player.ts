@@ -1272,6 +1272,12 @@ export class BasePlayer<
   isPaused: boolean = false;
   isStopping: boolean = false;
   isSeeking: boolean = false;
+  /**
+   * True after playNotes/playAudioBuffer has armed startTime.
+   * While isPlaying && !playbackClockArmed (tiled preroll), currentTime()
+   * must not use a stale startTime.
+   */
+  playbackClockArmed: boolean = false;
   // Primary end marker is noteOff. Release-related controllers after the last
   // noteOff (sustain/sostenuto up, all-sound/notes-off) still count via
   // isTotalTimeEvent(); other trailing controllers (e.g. CC7 padding) do not.
@@ -1942,7 +1948,7 @@ export class BasePlayer<
       if (lookAheadCheckTime < t) break;
       // Do not schedule past totalTime (last noteOff + startDelay). Consume
       // any remaining trailing events so the end condition can fire.
-      if (this.totalTime > 0 && t > this.totalTime) {
+      if (this.totalTime > 0 && t > this.internalEndTime()) {
         queueIndex = timeline.length;
         break;
       }
@@ -2196,12 +2202,14 @@ export class BasePlayer<
     const paused = this.isPaused;
     this.isPlaying = true;
     this.isPaused = false;
+    this.playbackClockArmed = false;
     // Rebuild absolute channel state for resumeTime (pause+seek safety).
     {
       const qi = this.getQueueIndex(this.resumeTime);
       this.updateStates(0, qi);
     }
     this.startTime = audioContext.currentTime;
+    this.playbackClockArmed = true;
     if (paused) {
       this.dispatchEvent(new Event("resumed"));
     } else {
@@ -2275,6 +2283,7 @@ export class BasePlayer<
       this.resetAllStates();
     }
     this.isPlaying = false;
+    this.playbackClockArmed = false;
     if (exitReason === "paused") {
       this.isPaused = true;
       this.dispatchEvent(new Event("paused"));
@@ -2631,6 +2640,7 @@ export class BasePlayer<
       this.resetAllStates();
       this.resumeTime = 0;
       this.isPaused = false;
+      this.playbackClockArmed = false;
       this.dispatchEvent(new Event("stopped"));
     }
   }
@@ -2638,8 +2648,12 @@ export class BasePlayer<
   async pause(): Promise<void> {
     if (!this.isPlaying || this.isPaused) return;
     const now = this.audioContext.currentTime;
-    this.resumeTime = now + this.resumeTime - this.startTime;
+    // Persist the full internal playhead (includes the startDelay region).
+    // Saving position/tempo here made resume jump back by ~startDelay, so
+    // on-screen notes vanished and fell again from the top.
+    this.resumeTime = this.internalTime();
     this.startTime = now;
+    this.playbackClockArmed = false;
     this.isPausing = true;
     this.cancelScheduledTasks();
     await this.playPromise;
@@ -2655,8 +2669,13 @@ export class BasePlayer<
     await this.playPromise;
   }
 
-  seekTo(second: number): void {
-    this.resumeTime = second;
+  /**
+   * Seek to a playback position in original-tempo seconds (0 = first note).
+   * Stores the matching internal resume offset used by the scheduler.
+   */
+  seekTo(positionSec: number): void {
+    const tempo = this.tempo || 1;
+    this.resumeTime = Math.max(0, positionSec) / tempo;
     if (this.isPlaying) {
       this.isSeeking = true;
       this.cancelScheduledTasks();
@@ -2664,11 +2683,11 @@ export class BasePlayer<
   }
 
   tempoChange(tempo: number): void {
-    const timeScale = this.tempo / tempo;
-    this.resumeTime = this.resumeTime * timeScale;
+    // Keep the same musical position; only the internal resume offset changes.
+    const pos = this.currentTime();
     this.tempo = tempo;
     this.totalTime = this.calcTotalTime();
-    this.seekTo(this.currentTime() * timeScale);
+    this.seekTo(pos);
     this.dispatchEvent(new Event("tempoChanged"));
   }
 
@@ -2704,23 +2723,48 @@ export class BasePlayer<
     }
   }
 
+  /**
+   * Content duration in original-tempo seconds (same units as currentTime()).
+   */
   calcTotalTime(): number {
     const timeline = this.timeline;
-    const inverseTempo = 1 / this.tempo;
     let totalTime = 0;
     for (let i = 0; i < timeline.length; i++) {
       const event = timeline[i];
       if (!this.isTotalTimeEvent(event)) continue;
-      const t = event.startTime * inverseTempo;
-      if (totalTime < t) totalTime = t;
+      // event.startTime is original-tempo seconds
+      if (totalTime < event.startTime) totalTime = event.startTime;
     }
-    return totalTime + this.startDelay;
+    return totalTime;
   }
 
-  currentTime(): number {
-    if (!this.isPlaying) return this.resumeTime;
+  /**
+   * Song end on the internal (scheduler) timeline, including startDelay.
+   */
+  internalEndTime(): number {
+    return this.totalTime / (this.tempo || 1) + this.startDelay;
+  }
+
+  /**
+   * Internal timeline seconds (includes startDelay region; not scaled by tempo).
+   * Engine/scheduling code should use this, not currentTime().
+   */
+  internalTime(): number {
+    if (!this.isPlaying || !this.playbackClockArmed) return this.resumeTime;
     const now = this.audioContext.currentTime;
     return now + this.resumeTime - this.startTime;
+  }
+
+  /**
+   * Playback position in original-tempo seconds (0 = first note).
+   * Safe during preroll (clock unarmed → resumeTime-based value).
+   *
+   * resumeTime is always on the internal timeline (see seekTo / pause).
+   * pause() stores the full internal playhead so resume continues seamlessly.
+   */
+  currentTime(): number {
+    const tempo = this.tempo || 1;
+    return Math.max(0, (this.internalTime() - this.startDelay) * tempo);
   }
 
   rateToCent(rate: number): number {

@@ -293,11 +293,13 @@ export function registerTimelineTests(
   // -----------------------------------------------------------------------
 
   Deno.test(
-    `[${label}] calcTotalTime returns last noteOff time + startDelay`,
+    `[${label}] calcTotalTime returns last noteOff time (position seconds)`,
     sanOptions,
     () => {
       const player = makePlayer();
       // noteOn tick=0, noteOff tick=960 → t=1.0s at 120bpm/480ppq
+      // totalTime is original-tempo content duration (same units as currentTime()),
+      // not internal end (that is internalEndTime = totalTime/tempo + startDelay).
       const midi = {
         header: { format: 0, numTracks: 1, ticksPerBeat: 480 },
         tracks: [
@@ -322,9 +324,9 @@ export function registerTimelineTests(
       const total = p.calcTotalTime();
       assertAlmostEquals(
         total,
-        1.0 + p.startDelay,
+        1.0,
         1e-4,
-        "totalTime must equal last noteOff time + startDelay",
+        "totalTime must equal last noteOff time in position seconds",
       );
     },
   );
@@ -336,7 +338,7 @@ export function registerTimelineTests(
       const player = makePlayer();
       // noteOn tick=0, noteOff tick=960 (t=1.0s), then a long silent gap
       // (4800 ticks = 5.0s) and a trailing meta/controller event.
-      // totalTime must stay at last noteOff + startDelay, not include the gap.
+      // totalTime must stay at last noteOff (position seconds), not include the gap.
       const midi = {
         header: { format: 0, numTracks: 1, ticksPerBeat: 480 },
         tracks: [
@@ -374,7 +376,7 @@ export function registerTimelineTests(
       const total = p.calcTotalTime();
       assertAlmostEquals(
         total,
-        1.0 + p.startDelay,
+        1.0,
         1e-4,
         "totalTime must not include trailing silence after last noteOff",
       );
@@ -424,9 +426,9 @@ export function registerTimelineTests(
       );
       assertAlmostEquals(
         p.calcTotalTime(),
-        1.0 + p.startDelay,
+        1.0,
         1e-4,
-        "totalTime after trim stays last noteOff + startDelay",
+        "totalTime after trim stays last noteOff time (position seconds)",
       );
     },
   );
@@ -438,8 +440,9 @@ export function registerTimelineTests(
       // Pure logic of the end-of-song gate used in BasePlayer/Player.playNotes:
       // once currentTime exceeds totalTime, remaining timeline events
       // (trailing silence / endOfTrack) are treated as already consumed.
-      const totalTime = 1.5; // last noteOff + startDelay
-      const currentTime = 1.6; // past totalTime
+      // Gate compares position units (currentTime vs totalTime), both without startDelay.
+      const totalTime = 1.0; // last noteOff in position seconds
+      const currentTime = 1.1; // past totalTime
       let queueIndex = 2; // still have trailing events left
       const timelineLength = 5;
 

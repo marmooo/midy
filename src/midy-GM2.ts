@@ -1660,6 +1660,7 @@ export class MidyGM2 extends Player<Note, Channel> {
     const paused = this.isPaused;
     this.isPlaying = true;
     this.isPaused = false;
+    this.playbackClockArmed = false;
     // Preroll tiled tiles BEFORE arming startTime (same as Player.playNotes).
     // Without this, chunk/segment head tiles bake during playback → late starts.
     this.prerollUntilSongTime = 0;
@@ -1670,6 +1671,7 @@ export class MidyGM2 extends Player<Note, Channel> {
       this.initTiledPipeline();
     }
     this.startTime = audioContext.currentTime;
+    this.playbackClockArmed = true;
     if (isTiledCacheMode(this.cacheMode)) {
       this.startReadyTiledSources();
     }
@@ -1760,6 +1762,7 @@ export class MidyGM2 extends Player<Note, Channel> {
         await this.stopNotes(now);
         this.stopTiledSources();
         this.prerollUntilSongTime = 0;
+        this.playbackClockArmed = false;
         const nextQueueIndex = this.getQueueIndex(this.resumeTime);
         this.updateStates(queueIndex, nextQueueIndex);
         queueIndex = nextQueueIndex;
@@ -1769,6 +1772,7 @@ export class MidyGM2 extends Player<Note, Channel> {
           this.initTiledPipeline();
         }
         this.startTime = audioContext.currentTime;
+        this.playbackClockArmed = true;
         if (isTiledCacheMode(this.cacheMode)) {
           this.startReadyTiledSources();
         }
@@ -1798,6 +1802,7 @@ export class MidyGM2 extends Player<Note, Channel> {
       this.lastActiveSensing = 0;
     }
     this.isPlaying = false;
+    this.playbackClockArmed = false;
     if (exitReason === "paused") {
       this.isPaused = true;
       this.dispatchEvent(new Event("paused"));
