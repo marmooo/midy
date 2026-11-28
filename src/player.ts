@@ -12773,8 +12773,13 @@ export class Player<
       const modLfoIsAudible = voiceParams.modLfoToPitch !== 0 ||
         voiceParams.modLfoToFilterFc !== 0 ||
         voiceParams.modLfoToVolume !== 0;
-      if (modLfoIsAudible && 0 < state.modulationDepthMSB) {
+      if (modLfoIsAudible) {
         this.startModulation(channel, note, now);
+      }
+      const vibDepth = (voiceParams.vibLfoToPitch ?? 0) +
+        state.modulationDepthMSB * channel.modulationDepthRange;
+      if (vibDepth !== 0 || state.modulationDepthMSB > 0) {
+        this.startVibrato(channel, note, now);
       }
       if (note.filterEnvelopeNode) {
         note.bufferSource.connect(note.filterEnvelopeNode);
@@ -12812,8 +12817,13 @@ export class Player<
       const modLfoIsAudible = voiceParams.modLfoToPitch !== 0 ||
         voiceParams.modLfoToFilterFc !== 0 ||
         voiceParams.modLfoToVolume !== 0;
-      if (modLfoIsAudible && state.modulationDepthMSB > 0) {
+      if (modLfoIsAudible) {
         this.startModulation(channel, note, now);
+      }
+      const vibDepth2 = (voiceParams.vibLfoToPitch ?? 0) +
+        state.modulationDepthMSB * channel.modulationDepthRange;
+      if (vibDepth2 !== 0 || state.modulationDepthMSB > 0) {
+        this.startVibrato(channel, note, now);
       }
       note.bufferSource!.connect(note.volumeNode);
     }

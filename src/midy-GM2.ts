@@ -304,36 +304,27 @@ type KeyBasedHandler = (
 ) => void;
 
 const voiceParamsHandlers: Record<string, VoiceParamsHandler> = {
+  // mod LFO is instrument-generator driven — do not gate on CC1.
   modLfoToPitch: (channel, note, t) => {
-    if (0 < channel.state.modulationDepthMSB) {
-      channel.player.setModLfoToPitch(channel, note, t);
-    }
+    channel.player.setModLfoToPitch(channel, note, t);
   },
   vibLfoToPitch: (channel, note, t) =>
     channel.player.setVibLfoToPitch(channel, note, t),
   modLfoToFilterFc: (channel, note, t) => {
-    if (0 < channel.state.modulationDepthMSB) {
-      channel.player.setModLfoToFilterFc(channel, note, t);
-    }
+    channel.player.setModLfoToFilterFc(channel, note, t);
   },
   modLfoToVolume: (channel, note, t) => {
-    if (0 < channel.state.modulationDepthMSB) {
-      channel.player.setModLfoToVolume(channel, note, t);
-    }
+    channel.player.setModLfoToVolume(channel, note, t);
   },
   chorusEffectsSend: (channel, note, t) =>
     channel.player.setChorusSend(channel, note, t),
   reverbEffectsSend: (channel, note, t) =>
     channel.player.setReverbSend(channel, note, t),
   delayModLFO: (channel, note, _t) => {
-    if (0 < channel.state.modulationDepthMSB) {
-      channel.player.setDelayModLFO(note);
-    }
+    channel.player.setDelayModLFO(note);
   },
   freqModLFO: (channel, note, t) => {
-    if (0 < channel.state.modulationDepthMSB) {
-      channel.player.setFreqModLFO(note, t);
-    }
+    channel.player.setFreqModLFO(note, t);
   },
   delayVibLFO: (channel, note, _t) => channel.player.setDelayVibLFO(note),
   freqVibLFO: (channel, note, t) => channel.player.setFreqVibLFO(note, t),
@@ -438,8 +429,8 @@ type ChorusEffect = {
 
 export class Note extends BaseNote {
   declare player?: MidyGM2;
-  vibLfo: OscillatorNode | null = null;
-  vibLfoToPitch: GainNode | null = null;
+  override vibLfo: OscillatorNode | null = null;
+  override vibLfoToPitch: GainNode | null = null;
   reverbSend: GainNode | null = null;
   chorusSend: GainNode | null = null;
   portamentoNoteNumber: number = -1;
@@ -2443,7 +2434,11 @@ export class MidyGM2 extends Player<Note, Channel> {
       );
   }
 
-  startVibrato(channel: Channel, note: Note, scheduleTime: number): void {
+  override startVibrato(
+    channel: Channel,
+    note: Note,
+    scheduleTime: number,
+  ): void {
     const audioContext = this.audioContext;
     const { voiceParams } = note;
     if (!voiceParams) return;
@@ -2575,10 +2570,12 @@ export class MidyGM2 extends Player<Note, Channel> {
         this.setDetune(channel, note, now);
       }
       this.startVibrato(channel, note, now);
+      // mod LFO follows SF2 generators; CC1 must not gate it (that coupled the
+      // wheel to modLfoToVolume and dropped level on instruments like Pan Flute).
       const modLfoIsAudible = voiceParams.modLfoToPitch !== 0 ||
         voiceParams.modLfoToFilterFc !== 0 ||
         voiceParams.modLfoToVolume !== 0;
-      if (modLfoIsAudible && 0 < state.modulationDepthMSB) {
+      if (modLfoIsAudible) {
         this.startModulation(channel, note, now);
       }
       if (channel.mono && channel.currentBufferSource) {
@@ -2622,8 +2619,16 @@ export class MidyGM2 extends Player<Note, Channel> {
       note.volumeEnvelopeNode = null;
       note.filterEnvelopeNode = null;
       this.setDetune(channel, note, now);
-      if (0 < state.modulationDepthMSB) {
+      const modLfoIsAudible2 = voiceParams.modLfoToPitch !== 0 ||
+        voiceParams.modLfoToFilterFc !== 0 ||
+        voiceParams.modLfoToVolume !== 0;
+      if (modLfoIsAudible2) {
         this.startModulation(channel, note, now);
+      }
+      if (
+        state.modulationDepthMSB > 0 || (voiceParams.vibLfoToPitch ?? 0) !== 0
+      ) {
+        this.startVibrato(channel, note, now);
       }
       note.bufferSource.connect(note.volumeNode);
     }
@@ -3268,21 +3273,29 @@ export class MidyGM2 extends Player<Note, Channel> {
     scheduleTime: number,
   ): void {
     if (note.modLfoToPitch) {
-      const modLfoToPitch = (note.voiceParams?.modLfoToPitch ?? 0) +
+      // Generator + GM2 LFO pitch control depth. Do not add modulationDepthMSB
+      // (0..1) into cents — that was a unit bug and double-counted the wheel.
+      const depth = (note.voiceParams?.modLfoToPitch ?? 0) +
         this.getLFOPitchDepth(channel);
-      const baseDepth = Math.abs(modLfoToPitch) +
-        channel.state.modulationDepthMSB;
-      const depth = baseDepth * Math.sign(modLfoToPitch);
       const timeConstant = this.perceptualSmoothingTime / 5;
-      note.modLfoToPitch?.gain
+      note.modLfoToPitch.gain
         .cancelAndHoldAtTime(scheduleTime)
         .setTargetAtTime(depth, scheduleTime, timeConstant);
     } else {
-      this.startModulation(channel, note, scheduleTime);
+      const vp = note.voiceParams;
+      const audible = (vp?.modLfoToPitch ?? 0) !== 0 ||
+        (vp?.modLfoToFilterFc ?? 0) !== 0 ||
+        (vp?.modLfoToVolume ?? 0) !== 0 ||
+        this.getLFOPitchDepth(channel) !== 0;
+      if (audible) this.startModulation(channel, note, scheduleTime);
     }
   }
 
-  setVibLfoToPitch(channel: Channel, note: Note, scheduleTime: number): void {
+  override setVibLfoToPitch(
+    channel: Channel,
+    note: Note,
+    scheduleTime: number,
+  ): void {
     if (note.vibLfoToPitch) {
       const vibLfoToPitch = note.voiceParams?.vibLfoToPitch ?? 0;
       const baseDepth = Math.abs(vibLfoToPitch);
@@ -3423,7 +3436,7 @@ export class MidyGM2 extends Player<Note, Channel> {
     );
   }
 
-  setDelayVibLFO(note: Note): void {
+  override setDelayVibLFO(note: Note): void {
     const value = note.voiceParams?.delayVibLFO ?? 0;
     const startTime = note.startTime + value;
     try {
@@ -3431,7 +3444,7 @@ export class MidyGM2 extends Player<Note, Channel> {
     } catch { /* empty */ }
   }
 
-  setFreqVibLFO(note: Note, scheduleTime: number): void {
+  override setFreqVibLFO(note: Note, scheduleTime: number): void {
     const freqVibLFO = note.voiceParams?.freqVibLFO ?? 0;
     note.vibLfo?.frequency
       .cancelScheduledValues(scheduleTime)

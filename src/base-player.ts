@@ -439,6 +439,9 @@ export class Note {
   modLfoToPitch: GainNode | null = null;
   modLfoToFilterFc: GainNode | null = null;
   modLfoToVolume: GainNode | null = null;
+  // Vibrato LFO (SF2 vibLFO) — pitch only. Default CC1 modulator targets this.
+  vibLfo: OscillatorNode | null = null;
+  vibLfoToPitch: GainNode | null = null;
   // Set by Player when a note is absorbed into an offline segment/chunk tile
   // buffer (no per-note AudioBufferSourceNode). BasePlayer treats these as no-ops.
   isTiledGhost: boolean = false;
@@ -1190,36 +1193,35 @@ type VoiceParamsHandler<
 ) => void;
 
 const voiceParamsHandlers: Record<string, VoiceParamsHandler> = {
+  // SF2 mod LFO is driven by instrument generators, not gated by CC1.
+  // CC1 (modulation wheel) drives vib LFO pitch via the default modulator
+  // (and GM2 modulation depth range) — see updateModulation / setVibLfoToPitch.
   modLfoToPitch: (channel, note, t) => {
-    if (0 < channel.state.modulationDepthMSB) {
-      channel.typedPlayer.setModLfoToPitch(channel, note, t);
-    }
+    channel.typedPlayer.setModLfoToPitch(channel, note, t);
   },
-  vibLfoToPitch: (_channel, _note, _t) => {},
+  vibLfoToPitch: (channel, note, t) => {
+    channel.typedPlayer.setVibLfoToPitch(channel, note, t);
+  },
   modLfoToFilterFc: (channel, note, t) => {
-    if (0 < channel.state.modulationDepthMSB) {
-      channel.typedPlayer.setModLfoToFilterFc(channel, note, t);
-    }
+    channel.typedPlayer.setModLfoToFilterFc(channel, note, t);
   },
   modLfoToVolume: (channel, note, t) => {
-    if (0 < channel.state.modulationDepthMSB) {
-      channel.typedPlayer.setModLfoToVolume(channel, note, t);
-    }
+    channel.typedPlayer.setModLfoToVolume(channel, note, t);
   },
   chorusEffectsSend: (_channel, _note, _t) => {},
   reverbEffectsSend: (_channel, _note, _t) => {},
   delayModLFO: (channel, note, _t) => {
-    if (0 < channel.state.modulationDepthMSB) {
-      channel.typedPlayer.setDelayModLFO(note);
-    }
+    channel.typedPlayer.setDelayModLFO(note);
   },
   freqModLFO: (channel, note, t) => {
-    if (0 < channel.state.modulationDepthMSB) {
-      channel.typedPlayer.setFreqModLFO(note, t);
-    }
+    channel.typedPlayer.setFreqModLFO(note, t);
   },
-  delayVibLFO: (_channel, _note, _t) => {},
-  freqVibLFO: (_channel, _note, _t) => {},
+  delayVibLFO: (channel, note, _t) => {
+    channel.typedPlayer.setDelayVibLFO(note);
+  },
+  freqVibLFO: (channel, note, t) => {
+    channel.typedPlayer.setFreqVibLFO(note, t);
+  },
   detune: (channel, note, t) => channel.typedPlayer.setDetune(channel, note, t),
 };
 
@@ -3091,11 +3093,19 @@ export class BasePlayer<
     if (note.filterEnvelopeNode) this.setFilterEnvelope(channel, note, now);
     this.setPitchEnvelope(note, now);
     this.setDetune(channel, note, now);
+    // mod LFO is instrument-driven (always on when destinations are non-zero).
+    // Do NOT gate on CC1 — that was incorrectly coupling the wheel to volume LFO.
     const modLfoIsAudible = voiceParams.modLfoToPitch !== 0 ||
       voiceParams.modLfoToFilterFc !== 0 ||
       voiceParams.modLfoToVolume !== 0;
-    if (modLfoIsAudible && 0 < state.modulationDepthMSB) {
+    if (modLfoIsAudible) {
       this.startModulation(channel, note, now);
+    }
+    // vib LFO: pitch vibrato. Start when generator or CC1 (default modulator) is active.
+    const vibDepth = (voiceParams.vibLfoToPitch ?? 0) +
+      state.modulationDepthMSB * channel.modulationDepthRange;
+    if (vibDepth !== 0 || state.modulationDepthMSB > 0) {
+      this.startVibrato(channel, note, now);
     }
     if (note.filterEnvelopeNode) {
       note.bufferSource.connect(note.filterEnvelopeNode);
@@ -3553,6 +3563,9 @@ export class BasePlayer<
       } catch { /* ignore */ }
       try {
         note.modLfoToVolume?.disconnect?.();
+        note.vibLfo?.stop?.();
+        note.vibLfo?.disconnect?.();
+        note.vibLfoToPitch?.disconnect?.();
       } catch { /* ignore */ }
       try {
         note.modLfoToPitch?.disconnect?.();
@@ -3569,6 +3582,8 @@ export class BasePlayer<
       note.modLfoToPitch = null;
       note.modLfoToFilterFc = null;
       note.modLfoToVolume = null;
+      note.vibLfo = null;
+      note.vibLfoToPitch = null;
     }
   }
 
@@ -3956,16 +3971,18 @@ export class BasePlayer<
 
   setModLfoToPitch(channel: TChannel, note: TNote, scheduleTime: number): void {
     if (note.modLfoToPitch) {
+      // Instrument generator only — CC1 does not scale modLfoToPitch.
       const modLfoToPitch = note.voiceParams?.modLfoToPitch ?? 0;
-      const baseDepth = Math.abs(modLfoToPitch) +
-        channel.state.modulationDepthMSB;
-      const depth = baseDepth * Math.sign(modLfoToPitch);
       const timeConstant = this.perceptualSmoothingTime / 5;
-      note.modLfoToPitch?.gain
+      note.modLfoToPitch.gain
         .cancelAndHoldAtTime(scheduleTime)
-        .setTargetAtTime(depth, scheduleTime, timeConstant);
+        .setTargetAtTime(modLfoToPitch, scheduleTime, timeConstant);
     } else if (note.bufferSource) {
-      this.startModulation(channel, note, scheduleTime);
+      const vp = note.voiceParams;
+      const audible = (vp?.modLfoToPitch ?? 0) !== 0 ||
+        (vp?.modLfoToFilterFc ?? 0) !== 0 ||
+        (vp?.modLfoToVolume ?? 0) !== 0;
+      if (audible) this.startModulation(channel, note, scheduleTime);
     }
   }
 
@@ -3987,6 +4004,8 @@ export class BasePlayer<
     scheduleTime: number,
   ): void {
     const modLfoToVolume = note.voiceParams?.modLfoToVolume ?? 0;
+    // AudioParam is additive: gain oscillates around the envelope value by ±depth.
+    // depth = ratio(cB) - 1 so a ±X cB LFO maps to multiplicative-ish swing.
     const baseDepth = cbToRatio(Math.abs(modLfoToVolume)) - 1;
     const depth = baseDepth * Math.sign(modLfoToVolume);
     const timeConstant = this.perceptualSmoothingTime / 5;
@@ -4006,7 +4025,63 @@ export class BasePlayer<
     const freqModLFO = note.voiceParams?.freqModLFO ?? 0;
     note.modLfo?.frequency
       .cancelScheduledValues(scheduleTime)
-      .setValueAtTime(freqModLFO, scheduleTime);
+      .setValueAtTime(this.centToHz(freqModLFO), scheduleTime);
+  }
+
+  /**
+   * Vibrato LFO (SF2 vibLFO → pitch). Default CC1 modulator targets
+   * vibLfoToPitch; GM2 modulation depth range scales the wheel contribution.
+   */
+  startVibrato(channel: TChannel, note: TNote, scheduleTime: number): void {
+    const audioContext = this.audioContext;
+    const { voiceParams } = note;
+    if (!voiceParams || !note.bufferSource) return;
+    if (note.vibLfo) {
+      this.setVibLfoToPitch(channel, note, scheduleTime);
+      return;
+    }
+    note.vibLfo = new OscillatorNode(audioContext, {
+      frequency: this.centToHz(voiceParams.freqVibLFO),
+    });
+    note.vibLfoToPitch = new GainNode(audioContext);
+    this.setVibLfoToPitch(channel, note, scheduleTime);
+    note.vibLfo.start(note.startTime + voiceParams.delayVibLFO);
+    note.vibLfo.connect(note.vibLfoToPitch);
+    note.vibLfoToPitch.connect(note.bufferSource.detune);
+  }
+
+  setVibLfoToPitch(channel: TChannel, note: TNote, scheduleTime: number): void {
+    if (!note.vibLfoToPitch) {
+      if (note.bufferSource) this.startVibrato(channel, note, scheduleTime);
+      return;
+    }
+    // voiceParams.vibLfoToPitch already includes SF2 modulators evaluated at
+    // the current controller state (default CC1→vibLfoToPitch amount 50).
+    // Also add explicit GM2 range scaling so RPN depth range is honored when
+    // the modulator path used a fixed amount.
+    const gen = note.voiceParams?.vibLfoToPitch ?? 0;
+    const wheel = channel.state.modulationDepthMSB *
+      channel.modulationDepthRange;
+    // Prefer generator (modulator-applied) when non-zero; else wheel*range.
+    const depth = gen !== 0 ? gen : wheel;
+    const timeConstant = this.perceptualSmoothingTime / 5;
+    note.vibLfoToPitch.gain
+      .cancelAndHoldAtTime(scheduleTime)
+      .setTargetAtTime(depth, scheduleTime, timeConstant);
+  }
+
+  setDelayVibLFO(note: TNote): void {
+    const startTime = note.startTime + (note.voiceParams?.delayVibLFO ?? 0);
+    try {
+      note.vibLfo?.start(startTime);
+    } catch { /* empty */ }
+  }
+
+  setFreqVibLFO(note: TNote, scheduleTime: number): void {
+    const freqVibLFO = note.voiceParams?.freqVibLFO ?? 0;
+    note.vibLfo?.frequency
+      .cancelScheduledValues(scheduleTime)
+      .setValueAtTime(this.centToHz(freqVibLFO), scheduleTime);
   }
 
   getControllerState(
@@ -4076,18 +4151,14 @@ export class BasePlayer<
   }
 
   updateModulation(channel: TChannel, scheduleTime: number): void {
-    const depth = channel.state.modulationDepthMSB *
-      channel.modulationDepthRange;
-    const timeConstant = this.perceptualSmoothingTime / 5;
+    // CC1 must only drive vibrato (vibLFO → pitch), not start modLFO.
+    // Starting modLFO here previously enabled instrument modLfoToVolume at
+    // full depth whenever the wheel moved, causing a clear level drop on
+    // instruments like Pan Flute.
     channel.processScheduledNotes((note: TNote) => {
       if (note.renderedBuffer?.isFull || note.isTiledGhost) return;
-      if (note.modLfoToPitch) {
-        note.modLfoToPitch?.gain
-          .cancelAndHoldAtTime(scheduleTime)
-          .setTargetAtTime(depth, scheduleTime, timeConstant);
-      } else if (note.bufferSource) {
-        this.startModulation(channel, note, scheduleTime);
-      }
+      if (!note.bufferSource) return;
+      this.setVibLfoToPitch(channel, note, scheduleTime);
     });
   }
 

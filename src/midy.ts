@@ -1329,22 +1329,16 @@ export class Midy extends MidyGM2 {
   }
 
   override updateModulation(channel: GM2Channel, scheduleTime: number): void {
+    // CC1 must only drive vibrato (vibLFO → pitch).
+    // The previous path called startModulation() when modLfoToPitch was
+    // missing, which spun up instrument modLFO including modLfoToVolume and
+    // dropped level on voices like Pan Flute (~6.6 dB vs fluidsynth).
     const ch = channel as unknown as Channel;
-    const state = ch.state as ControllerState;
-    const depth = state.modulationDepth * ch.modulationDepthRange;
-    const timeConstant = this.perceptualSmoothingTime / 5;
     ch.processScheduledNotes((note) => {
       const n = note as unknown as Note;
-      if (n.renderedBuffer?.isFull || n.isTiledGhost) {
-        return;
-      }
-      if (n.modLfoToPitch) {
-        n.modLfoToPitch.gain
-          .cancelAndHoldAtTime(scheduleTime)
-          .setTargetAtTime(depth, scheduleTime, timeConstant);
-      } else {
-        this.startModulation(ch, n, scheduleTime);
-      }
+      if (n.renderedBuffer?.isFull || n.isTiledGhost) return;
+      if (!n.bufferSource) return;
+      this.setVibLfoToPitch(ch, n, scheduleTime);
     });
   }
 
