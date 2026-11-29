@@ -6029,6 +6029,9 @@ var Note = class {
   modLfoToPitch = null;
   modLfoToFilterFc = null;
   modLfoToVolume = null;
+  // Vibrato LFO (SF2 vibLFO) — pitch only. Default CC1 modulator targets this.
+  vibLfo = null;
+  vibLfoToPitch = null;
   // Set by Player when a note is absorbed into an offline segment/chunk tile
   // buffer (no per-note AudioBufferSourceNode). BasePlayer treats these as no-ops.
   isTiledGhost = false;
@@ -6549,40 +6552,36 @@ function isFilterAudible(initialFilterFc, initialFilterQ, modEnvToFilterFc) {
   return modEnvToFilterFc !== 0 || initialFilterFc < FULLY_OPEN_FILTER_CENTS || initialFilterQ > 0;
 }
 var voiceParamsHandlers = {
+  // SF2 mod LFO is driven by instrument generators, not gated by CC1.
+  // CC1 (modulation wheel) drives vib LFO pitch via the default modulator
+  // (and GM2 modulation depth range) — see updateModulation / setVibLfoToPitch.
   modLfoToPitch: (channel2, note, t2) => {
-    if (0 < channel2.state.modulationDepthMSB) {
-      channel2.typedPlayer.setModLfoToPitch(channel2, note, t2);
-    }
+    channel2.typedPlayer.setModLfoToPitch(channel2, note, t2);
   },
-  vibLfoToPitch: (_channel, _note, _t) => {
+  vibLfoToPitch: (channel2, note, t2) => {
+    channel2.typedPlayer.setVibLfoToPitch(channel2, note, t2);
   },
   modLfoToFilterFc: (channel2, note, t2) => {
-    if (0 < channel2.state.modulationDepthMSB) {
-      channel2.typedPlayer.setModLfoToFilterFc(channel2, note, t2);
-    }
+    channel2.typedPlayer.setModLfoToFilterFc(channel2, note, t2);
   },
   modLfoToVolume: (channel2, note, t2) => {
-    if (0 < channel2.state.modulationDepthMSB) {
-      channel2.typedPlayer.setModLfoToVolume(channel2, note, t2);
-    }
+    channel2.typedPlayer.setModLfoToVolume(channel2, note, t2);
   },
   chorusEffectsSend: (_channel, _note, _t) => {
   },
   reverbEffectsSend: (_channel, _note, _t) => {
   },
   delayModLFO: (channel2, note, _t) => {
-    if (0 < channel2.state.modulationDepthMSB) {
-      channel2.typedPlayer.setDelayModLFO(note);
-    }
+    channel2.typedPlayer.setDelayModLFO(note);
   },
   freqModLFO: (channel2, note, t2) => {
-    if (0 < channel2.state.modulationDepthMSB) {
-      channel2.typedPlayer.setFreqModLFO(note, t2);
-    }
+    channel2.typedPlayer.setFreqModLFO(note, t2);
   },
-  delayVibLFO: (_channel, _note, _t) => {
+  delayVibLFO: (channel2, note, _t) => {
+    channel2.typedPlayer.setDelayVibLFO(note);
   },
-  freqVibLFO: (_channel, _note, _t) => {
+  freqVibLFO: (channel2, note, t2) => {
+    channel2.typedPlayer.setFreqVibLFO(note, t2);
   },
   detune: (channel2, note, t2) => channel2.typedPlayer.setDetune(channel2, note, t2)
 };
@@ -6630,6 +6629,12 @@ var BasePlayer = class _BasePlayer extends EventTarget {
   isPaused = false;
   isStopping = false;
   isSeeking = false;
+  /**
+   * True after playNotes/playAudioBuffer has armed startTime.
+   * While isPlaying && !playbackClockArmed (tiled preroll), currentTime()
+   * must not use a stale startTime.
+   */
+  playbackClockArmed = false;
   // Primary end marker is noteOff. Release-related controllers after the last
   // noteOff (sustain/sostenuto up, all-sound/notes-off) still count via
   // isTotalTimeEvent(); other trailing controllers (e.g. CC7 padding) do not.
@@ -7140,7 +7145,7 @@ var BasePlayer = class _BasePlayer extends EventTarget {
       const event = timeline[queueIndex];
       const t2 = event.startTime * inverseTempo;
       if (lookAheadCheckTime < t2) break;
-      if (this.totalTime > 0 && t2 > this.totalTime) {
+      if (this.totalTime > 0 && t2 > this.internalEndTime()) {
         queueIndex = timeline.length;
         break;
       }
@@ -7341,11 +7346,13 @@ var BasePlayer = class _BasePlayer extends EventTarget {
     const paused = this.isPaused;
     this.isPlaying = true;
     this.isPaused = false;
+    this.playbackClockArmed = false;
     {
       const qi = this.getQueueIndex(this.resumeTime);
       this.updateStates(0, qi);
     }
     this.startTime = audioContext.currentTime;
+    this.playbackClockArmed = true;
     if (paused) {
       this.dispatchEvent(new Event("resumed"));
     } else {
@@ -7414,6 +7421,7 @@ var BasePlayer = class _BasePlayer extends EventTarget {
       this.resetAllStates();
     }
     this.isPlaying = false;
+    this.playbackClockArmed = false;
     if (exitReason === "paused") {
       this.isPaused = true;
       this.dispatchEvent(new Event("paused"));
@@ -7674,14 +7682,16 @@ var BasePlayer = class _BasePlayer extends EventTarget {
       this.resetAllStates();
       this.resumeTime = 0;
       this.isPaused = false;
+      this.playbackClockArmed = false;
       this.dispatchEvent(new Event("stopped"));
     }
   }
   async pause() {
     if (!this.isPlaying || this.isPaused) return;
     const now = this.audioContext.currentTime;
-    this.resumeTime = now + this.resumeTime - this.startTime;
+    this.resumeTime = this.internalTime();
     this.startTime = now;
+    this.playbackClockArmed = false;
     this.isPausing = true;
     this.cancelScheduledTasks();
     await this.playPromise;
@@ -7695,19 +7705,23 @@ var BasePlayer = class _BasePlayer extends EventTarget {
     this.playPromise = this.playNotes();
     await this.playPromise;
   }
-  seekTo(second) {
-    this.resumeTime = second;
+  /**
+   * Seek to a playback position in original-tempo seconds (0 = first note).
+   * Stores the matching internal resume offset used by the scheduler.
+   */
+  seekTo(positionSec) {
+    const tempo = this.tempo || 1;
+    this.resumeTime = Math.max(0, positionSec) / tempo;
     if (this.isPlaying) {
       this.isSeeking = true;
       this.cancelScheduledTasks();
     }
   }
   tempoChange(tempo) {
-    const timeScale = this.tempo / tempo;
-    this.resumeTime = this.resumeTime * timeScale;
+    const pos = this.currentTime();
     this.tempo = tempo;
     this.totalTime = this.calcTotalTime();
-    this.seekTo(this.currentTime() * timeScale);
+    this.seekTo(pos);
     this.dispatchEvent(new Event("tempoChanged"));
   }
   /**
@@ -7740,22 +7754,44 @@ var BasePlayer = class _BasePlayer extends EventTarget {
       timeline.length = last + 1;
     }
   }
+  /**
+   * Content duration in original-tempo seconds (same units as currentTime()).
+   */
   calcTotalTime() {
     const timeline = this.timeline;
-    const inverseTempo = 1 / this.tempo;
     let totalTime = 0;
     for (let i = 0; i < timeline.length; i++) {
       const event = timeline[i];
       if (!this.isTotalTimeEvent(event)) continue;
-      const t2 = event.startTime * inverseTempo;
-      if (totalTime < t2) totalTime = t2;
+      if (totalTime < event.startTime) totalTime = event.startTime;
     }
-    return totalTime + this.startDelay;
+    return totalTime;
   }
-  currentTime() {
-    if (!this.isPlaying) return this.resumeTime;
+  /**
+   * Song end on the internal (scheduler) timeline, including startDelay.
+   */
+  internalEndTime() {
+    return this.totalTime / (this.tempo || 1) + this.startDelay;
+  }
+  /**
+   * Internal timeline seconds (includes startDelay region; not scaled by tempo).
+   * Engine/scheduling code should use this, not currentTime().
+   */
+  internalTime() {
+    if (!this.isPlaying || !this.playbackClockArmed) return this.resumeTime;
     const now = this.audioContext.currentTime;
     return now + this.resumeTime - this.startTime;
+  }
+  /**
+   * Playback position in original-tempo seconds (0 = first note).
+   * Safe during preroll (clock unarmed → resumeTime-based value).
+   *
+   * resumeTime is always on the internal timeline (see seekTo / pause).
+   * pause() stores the full internal playhead so resume continues seamlessly.
+   */
+  currentTime() {
+    const tempo = this.tempo || 1;
+    return Math.max(0, (this.internalTime() - this.startDelay) * tempo);
   }
   rateToCent(rate) {
     return 1200 * Math.log2(rate);
@@ -7992,8 +8028,12 @@ var BasePlayer = class _BasePlayer extends EventTarget {
     this.setPitchEnvelope(note, now);
     this.setDetune(channel2, note, now);
     const modLfoIsAudible = voiceParams.modLfoToPitch !== 0 || voiceParams.modLfoToFilterFc !== 0 || voiceParams.modLfoToVolume !== 0;
-    if (modLfoIsAudible && 0 < state.modulationDepthMSB) {
+    if (modLfoIsAudible) {
       this.startModulation(channel2, note, now);
+    }
+    const vibDepth = (voiceParams.vibLfoToPitch ?? 0) + state.modulationDepthMSB * channel2.modulationDepthRange;
+    if (vibDepth !== 0 || state.modulationDepthMSB > 0) {
+      this.startVibrato(channel2, note, now);
     }
     if (note.filterEnvelopeNode) {
       note.bufferSource.connect(note.filterEnvelopeNode);
@@ -8354,6 +8394,9 @@ var BasePlayer = class _BasePlayer extends EventTarget {
       }
       try {
         note.modLfoToVolume?.disconnect?.();
+        note.vibLfo?.stop?.();
+        note.vibLfo?.disconnect?.();
+        note.vibLfoToPitch?.disconnect?.();
       } catch {
       }
       try {
@@ -8372,6 +8415,8 @@ var BasePlayer = class _BasePlayer extends EventTarget {
       note.modLfoToPitch = null;
       note.modLfoToFilterFc = null;
       note.modLfoToVolume = null;
+      note.vibLfo = null;
+      note.vibLfoToPitch = null;
     }
   }
   /**
@@ -8680,12 +8725,12 @@ var BasePlayer = class _BasePlayer extends EventTarget {
   setModLfoToPitch(channel2, note, scheduleTime) {
     if (note.modLfoToPitch) {
       const modLfoToPitch = note.voiceParams?.modLfoToPitch ?? 0;
-      const baseDepth = Math.abs(modLfoToPitch) + channel2.state.modulationDepthMSB;
-      const depth = baseDepth * Math.sign(modLfoToPitch);
       const timeConstant = this.perceptualSmoothingTime / 5;
-      note.modLfoToPitch?.gain.cancelAndHoldAtTime(scheduleTime).setTargetAtTime(depth, scheduleTime, timeConstant);
+      note.modLfoToPitch.gain.cancelAndHoldAtTime(scheduleTime).setTargetAtTime(modLfoToPitch, scheduleTime, timeConstant);
     } else if (note.bufferSource) {
-      this.startModulation(channel2, note, scheduleTime);
+      const vp = note.voiceParams;
+      const audible = (vp?.modLfoToPitch ?? 0) !== 0 || (vp?.modLfoToFilterFc ?? 0) !== 0 || (vp?.modLfoToVolume ?? 0) !== 0;
+      if (audible) this.startModulation(channel2, note, scheduleTime);
     }
   }
   setModLfoToFilterFc(_channel, note, scheduleTime) {
@@ -8709,7 +8754,50 @@ var BasePlayer = class _BasePlayer extends EventTarget {
   }
   setFreqModLFO(note, scheduleTime) {
     const freqModLFO = note.voiceParams?.freqModLFO ?? 0;
-    note.modLfo?.frequency.cancelScheduledValues(scheduleTime).setValueAtTime(freqModLFO, scheduleTime);
+    note.modLfo?.frequency.cancelScheduledValues(scheduleTime).setValueAtTime(this.centToHz(freqModLFO), scheduleTime);
+  }
+  /**
+   * Vibrato LFO (SF2 vibLFO → pitch). Default CC1 modulator targets
+   * vibLfoToPitch; GM2 modulation depth range scales the wheel contribution.
+   */
+  startVibrato(channel2, note, scheduleTime) {
+    const audioContext = this.audioContext;
+    const { voiceParams } = note;
+    if (!voiceParams || !note.bufferSource) return;
+    if (note.vibLfo) {
+      this.setVibLfoToPitch(channel2, note, scheduleTime);
+      return;
+    }
+    note.vibLfo = new OscillatorNode(audioContext, {
+      frequency: this.centToHz(voiceParams.freqVibLFO)
+    });
+    note.vibLfoToPitch = new GainNode(audioContext);
+    this.setVibLfoToPitch(channel2, note, scheduleTime);
+    note.vibLfo.start(note.startTime + voiceParams.delayVibLFO);
+    note.vibLfo.connect(note.vibLfoToPitch);
+    note.vibLfoToPitch.connect(note.bufferSource.detune);
+  }
+  setVibLfoToPitch(channel2, note, scheduleTime) {
+    if (!note.vibLfoToPitch) {
+      if (note.bufferSource) this.startVibrato(channel2, note, scheduleTime);
+      return;
+    }
+    const gen = note.voiceParams?.vibLfoToPitch ?? 0;
+    const wheel = channel2.state.modulationDepthMSB * channel2.modulationDepthRange;
+    const depth = gen !== 0 ? gen : wheel;
+    const timeConstant = this.perceptualSmoothingTime / 5;
+    note.vibLfoToPitch.gain.cancelAndHoldAtTime(scheduleTime).setTargetAtTime(depth, scheduleTime, timeConstant);
+  }
+  setDelayVibLFO(note) {
+    const startTime = note.startTime + (note.voiceParams?.delayVibLFO ?? 0);
+    try {
+      note.vibLfo?.start(startTime);
+    } catch {
+    }
+  }
+  setFreqVibLFO(note, scheduleTime) {
+    const freqVibLFO = note.voiceParams?.freqVibLFO ?? 0;
+    note.vibLfo?.frequency.cancelScheduledValues(scheduleTime).setValueAtTime(this.centToHz(freqVibLFO), scheduleTime);
   }
   getControllerState(channel2, noteNumber, velocity, polyphonicKeyPressure) {
     const state = new Float32Array(channel2.state.array.length);
@@ -8763,15 +8851,10 @@ var BasePlayer = class _BasePlayer extends EventTarget {
     });
   }
   updateModulation(channel2, scheduleTime) {
-    const depth = channel2.state.modulationDepthMSB * channel2.modulationDepthRange;
-    const timeConstant = this.perceptualSmoothingTime / 5;
     channel2.processScheduledNotes((note) => {
       if (note.renderedBuffer?.isFull || note.isTiledGhost) return;
-      if (note.modLfoToPitch) {
-        note.modLfoToPitch?.gain.cancelAndHoldAtTime(scheduleTime).setTargetAtTime(depth, scheduleTime, timeConstant);
-      } else if (note.bufferSource) {
-        this.startModulation(channel2, note, scheduleTime);
-      }
+      if (!note.bufferSource) return;
+      this.setVibLfoToPitch(channel2, note, scheduleTime);
     });
   }
   panToGain(pan) {
@@ -10760,6 +10843,87 @@ var MixPcmCache = class {
   }
 };
 
+// src/tile-mix-cache.ts
+var TileMixCache = class {
+  map = /* @__PURE__ */ new Map();
+  /** Insertion-order keys for FIFO eviction. */
+  order = [];
+  maxSize;
+  hits = 0;
+  misses = 0;
+  peakSize = 0;
+  /** Tiles skipped because of gainCurve / missing noteKey. */
+  skipped = 0;
+  constructor(maxSize = 384) {
+    this.maxSize = Math.max(0, maxSize | 0);
+  }
+  clear() {
+    this.map.clear();
+    this.order.length = 0;
+  }
+  get size() {
+    return this.map.size;
+  }
+  /**
+   * Build a stable key for a pure-simple tile.
+   * Returns null when the tile should not be cached.
+   */
+  makeKey(entries, destSamples, sampleRate2) {
+    if (entries.length === 0 || destSamples <= 0 || sampleRate2 <= 0) {
+      return null;
+    }
+    let minOff = Infinity;
+    for (let i = 0; i < entries.length; i++) {
+      const e2 = entries[i];
+      if (!e2.noteKey || e2.gainCurve) {
+        this.skipped++;
+        return null;
+      }
+      if (e2.offset < minOff) minOff = e2.offset;
+    }
+    if (!Number.isFinite(minOff)) minOff = 0;
+    const parts = new Array(entries.length);
+    for (let i = 0; i < entries.length; i++) {
+      const e2 = entries[i];
+      const relSamp = Math.round((e2.offset - minOff) * sampleRate2);
+      const gL = Math.round(e2.gainL * 1e3);
+      const gR = Math.round(e2.gainR * 1e3);
+      parts[i] = `${e2.noteKey}@${relSamp}:${gL},${gR}`;
+    }
+    parts.sort();
+    const shiftSamp = Math.round(minOff * sampleRate2);
+    return `${destSamples}|${shiftSamp}|${parts.join(";")}`;
+  }
+  get(key) {
+    const buf = this.map.get(key);
+    if (buf) {
+      this.hits++;
+      return buf;
+    }
+    this.misses++;
+    return void 0;
+  }
+  set(key, buf) {
+    if (this.maxSize <= 0) return;
+    if (this.map.has(key)) {
+      this.map.set(key, buf);
+      return;
+    }
+    while (this.map.size >= this.maxSize && this.order.length > 0) {
+      const oldest = this.order.shift();
+      this.map.delete(oldest);
+    }
+    this.map.set(key, buf);
+    this.order.push(key);
+    if (this.map.size > this.peakSize) this.peakSize = this.map.size;
+  }
+  /** hit rate as percent string, or "n/a". */
+  rateString() {
+    const t2 = this.hits + this.misses;
+    return t2 > 0 ? (100 * this.hits / t2).toFixed(1) : "n/a";
+  }
+};
+
 // src/worklet-protocol.ts
 var MIDY_WORKLET_NAME = "midy-synth-processor";
 var WORKLET_MAX_VOICES = 1024;
@@ -12691,6 +12855,14 @@ var Player = class _Player extends BasePlayer {
   /** Pre-sliced PCM for worker tile mix (see MixPcmCache). */
   mixPcmCache = new MixPcmCache();
   /**
+   * Multi-note tile mix cache (pureTA path). Caches the final mixed
+   * AudioBuffer for identical sets of simple notes so dense repeating
+   * patterns skip mixEntriesToBuffer. See tile-mix-cache.ts.
+   */
+  tileMixCache = new TileMixCache(384);
+  /** Master switch for tile-level mix cache. */
+  tileMixCacheEnabled = true;
+  /**
    * Cap on simpleNoteBufferCache entries. Dense songs can fill 1000+ full
    * note AudioBuffers; peak RSS then triggers multi-second main-thread GC
    * pauses at the preroll boundary. 0 = unlimited (legacy).
@@ -12989,6 +13161,25 @@ var Player = class _Player extends BasePlayer {
   mixResidualWarnMax = 40;
   /** Threshold (ms) for residual warn + highResidualTiles. */
   residualWarnMs = 40;
+  /**
+   * High-residual tile classification (worker path).
+   * path-wait: residual dominates (event-loop / reply lag / pile-up)
+   * worker: workerMs is the largest piece
+   * prepare: prepareMs dominates among prepare/worker/residual
+   * mixed: no single dominant factor
+   */
+  mixResClassPathWait = 0;
+  mixResClassWorker = 0;
+  mixResClassPrepare = 0;
+  mixResClassMixed = 0;
+  /** Sum/peak of deferredBakes snapshot on high-residual tiles. */
+  mixResHighDeferredSum = 0;
+  mixResHighDeferredPeak = 0;
+  /** Sum/peak of chunkBakeActive on high-residual tiles. */
+  mixResHighChunkBakeSum = 0;
+  mixResHighChunkBakePeak = 0;
+  /** afterAwait sum (promise resolve → copyBack start). */
+  mixResAfterAwaitSumMs = 0;
   // Running sums for residual correlation (worker tiles only).
   mixResCorrN = 0;
   mixResCorrSumR = 0;
@@ -13517,7 +13708,7 @@ var Player = class _Player extends BasePlayer {
     if (!this.isPlaying) return true;
     let now = 0;
     try {
-      now = this.currentTime();
+      now = this.internalTime();
     } catch {
       return true;
     }
@@ -13553,7 +13744,7 @@ var Player = class _Player extends BasePlayer {
           this.eventLoopLagWarnCount++;
           let songT = 0;
           try {
-            songT = this.currentTime();
+            songT = this.internalTime();
           } catch {
           }
           if (this.debug && this.debugDetail) {
@@ -13634,7 +13825,7 @@ var Player = class _Player extends BasePlayer {
       if (urg > 0) {
         offlineHold = true;
         try {
-          liveNow = this.currentTime();
+          liveNow = this.internalTime();
         } catch {
           offlineHold = false;
         }
@@ -13820,6 +14011,7 @@ var Player = class _Player extends BasePlayer {
     this.simpleNoteSet.clear();
     this.simpleNoteBufferCache.clear();
     this.mixPcmCache.clear();
+    this.tileMixCache.clear();
     this.simpleNoteCounts.clear();
     this.simpleNoteOnsets.clear();
     this.simpleNoteReleaseOnsets.clear();
@@ -13842,15 +14034,10 @@ var Player = class _Player extends BasePlayer {
     this.timeline = midiData.timeline;
     this.trimTrailingSilence();
     this.totalTime = this.calcTotalTime();
-    if (this.cacheMode === "audio") {
-      const hasSf = Array.isArray(this.soundFonts) && this.soundFonts.length > 0;
-      if (hasSf) {
-        await this.render();
-      } else if (this.debug) {
-        console.log(
-          "[midy] audio bake deferred until soundfonts are loaded (start/render)"
-        );
-      }
+    if (this.cacheMode === "audio" && this.debug) {
+      console.log(
+        "[midy] audio bake deferred until soundfonts are loaded (start/render)"
+      );
     }
   }
   buildNoteOnDurations() {
@@ -15448,7 +15635,7 @@ var Player = class _Player extends BasePlayer {
       const event = timeline[queueIndex];
       const t2 = event.startTime * inverseTempo;
       if (lookAheadCheckTime < t2) break;
-      if (this.totalTime > 0 && t2 > this.totalTime) {
+      if (this.totalTime > 0 && t2 > this.internalEndTime()) {
         queueIndex = timeline.length;
         break;
       }
@@ -15612,6 +15799,7 @@ var Player = class _Player extends BasePlayer {
     this.releaseTiledPlaybackResources();
     this.rawAudioBufferCache.clear();
     this.mixPcmCache.clear();
+    this.tileMixCache.clear();
     this.simpleNoteBufferCache = /* @__PURE__ */ new Map();
     this.simpleNoteCounts = /* @__PURE__ */ new Map();
     this.simpleNoteOnsets = /* @__PURE__ */ new Map();
@@ -15631,6 +15819,7 @@ var Player = class _Player extends BasePlayer {
     this.renderedAudioBuffer = null;
     this.rawAudioBufferCache.clear();
     this.mixPcmCache.clear();
+    this.tileMixCache.clear();
     this.simpleNoteBufferCache = /* @__PURE__ */ new Map();
     this.simpleNoteCounts = /* @__PURE__ */ new Map();
     this.simpleNoteOnsets = /* @__PURE__ */ new Map();
@@ -15687,7 +15876,9 @@ var Player = class _Player extends BasePlayer {
     const paused = this.isPaused;
     this.isPlaying = true;
     this.isPaused = false;
+    this.playbackClockArmed = false;
     this.startTime = audioContext.currentTime;
+    this.playbackClockArmed = true;
     if (paused) {
       this.dispatchEvent(new Event("resumed"));
     } else {
@@ -15726,7 +15917,6 @@ var Player = class _Player extends BasePlayer {
         }
         if (this.isPausing) {
           this.cancelScheduledTasks();
-          this.resumeTime = this.currentTime();
           this.neuterBufferSource(bufferSource);
           this.audioModeBufferSource = null;
           this.isPausing = false;
@@ -15752,6 +15942,7 @@ var Player = class _Player extends BasePlayer {
       }
     }
     this.isPlaying = false;
+    this.playbackClockArmed = false;
     if (exitReason === "paused") {
       this.isPaused = true;
       this.dispatchEvent(new Event("paused"));
@@ -15779,6 +15970,7 @@ var Player = class _Player extends BasePlayer {
     const paused = this.isPaused;
     this.isPlaying = true;
     this.isPaused = false;
+    this.playbackClockArmed = false;
     {
       const qi = this.getQueueIndex(this.resumeTime);
       this.updateStates(0, qi);
@@ -15791,6 +15983,7 @@ var Player = class _Player extends BasePlayer {
       this.initTiledPipeline();
     }
     this.startTime = audioContext.currentTime;
+    this.playbackClockArmed = true;
     if (isTiledCacheMode(this.cacheMode)) {
       this.startReadyTiledSources();
     }
@@ -15861,6 +16054,7 @@ var Player = class _Player extends BasePlayer {
         await this.stopNotes(now);
         this.stopTiledSources();
         this.prerollUntilSongTime = 0;
+        this.playbackClockArmed = false;
         const nextQueueIndex = this.getQueueIndex(this.resumeTime);
         this.updateStates(queueIndex, nextQueueIndex);
         queueIndex = nextQueueIndex;
@@ -15870,6 +16064,7 @@ var Player = class _Player extends BasePlayer {
           this.initTiledPipeline();
         }
         this.startTime = audioContext.currentTime;
+        this.playbackClockArmed = true;
         if (isTiledCacheMode(this.cacheMode)) {
           this.startReadyTiledSources();
         }
@@ -15883,8 +16078,9 @@ var Player = class _Player extends BasePlayer {
       if (isTiledCacheMode(this.cacheMode)) {
         const timeOffset = this.resumeTime - this.startTime;
         let horizon = now + timeOffset + this.lookAhead + this.maxTiledNoteDuration;
-        if (this.totalTime > 0 && horizon > this.totalTime) {
-          horizon = this.totalTime;
+        const internalEnd = this.totalTime / (this.tempo || 1);
+        if (internalEnd > 0 && horizon > internalEnd) {
+          horizon = internalEnd;
         }
         this.updateTiledPipeline(horizon);
       }
@@ -15892,7 +16088,7 @@ var Player = class _Player extends BasePlayer {
       diagLoopN++;
       let songT = 0;
       try {
-        songT = this.currentTime();
+        songT = this.internalTime();
       } catch {
       }
       const loopMs = tAfterPipe - tLoop0;
@@ -15913,6 +16109,7 @@ var Player = class _Player extends BasePlayer {
       this.resetAllStates();
     }
     this.isPlaying = false;
+    this.playbackClockArmed = false;
     if (exitReason === "paused") {
       this.isPaused = true;
       this.dispatchEvent(new Event("paused"));
@@ -16038,6 +16235,10 @@ var Player = class _Player extends BasePlayer {
         console.log(
           `[midy] note-cache | simple: hit=${sHit} miss=${sMiss} rate=${sRate}% peak=${this.simpleNoteCachePeakSize} maxSize=${this.simpleNoteCacheMaxSize} prewarmMiss=${this.simpleNoteCachePrewarmMisses} | complex: hit=${cHit} miss=${cMiss} unique=${cUnique} rate=${cRate}% peak=${this.complexNoteCachePeakSize}`
         );
+        const tmc = this.tileMixCache;
+        console.log(
+          `[midy] tile-mix-cache | hit=${tmc.hits} miss=${tmc.misses} rate=${tmc.rateString()}% peak=${tmc.peakSize} size=${tmc.size} maxSize=${tmc.maxSize} skipped=${tmc.skipped} enabled=${this.tileMixCacheEnabled}`
+        );
         this.logSimpleKeyCoarseningStats();
       }
       if (this.debug) {
@@ -16102,7 +16303,7 @@ var Player = class _Player extends BasePlayer {
           `[midy] worker | tileMix=${this.useWorkerTypedArrayMix} noteBake=${this.useWorkerSimpleNoteBake} (noteBake also used in segment/chunk when dest is long enough) transferable=${this.useWorkerTransferable} poolSize=${poolSize} mixParallelMaxParts=${this.mixParallelMaxParts || "auto"} useSharedDestMix=${this.useSharedDestMix} sharedDest=${BakeWorkerPool.canUseSharedDest()} mixMinEntries=${this.workerMixMinEntries} mixMinEntriesLive=${this.workerMixMinEntriesLive} preferLiveMix=${this.preferWorkerMixDuringLive} preferLiveBake=${this.preferWorkerBakeDuringLive} poolStarted=${!!this.bakeWorkerPool}`
         );
         console.log(
-          `[midy] almost-simple | bend=${this.useAlmostSimplePitchBend} pan=${this.useAlmostSimplePan} taNoteBake=${this.useTypedArraySimpleNoteBake} taChunkMiss=${this.useTypedArrayChunkSimpleMiss} taChunkComplex=${this.useTypedArrayChunkComplexBake} drySimple=${this.useChunkDrySimpleMix} simpleCacheMax=${this.simpleNoteCacheMaxSize} maxChunkBakes=${this.maxConcurrentChunkBakes} maxOffline=${this.maxConcurrentOfflineRenders}`
+          `[midy] almost-simple | bend=${this.useAlmostSimplePitchBend} pan=${this.useAlmostSimplePan} taNoteBake=${this.useTypedArraySimpleNoteBake} taChunkMiss=${this.useTypedArrayChunkSimpleMiss} taChunkComplex=${this.useTypedArrayChunkComplexBake} drySimple=${this.useChunkDrySimpleMix} simpleCacheMax=${this.simpleNoteCacheMaxSize} maxChunkBakes=${this.maxConcurrentChunkBakes} maxOffline=${this.maxConcurrentOfflineRenders} tileMix=${this.tileMixCacheEnabled}`
         );
       }
       const simpleAvg = cb > 0 ? this.chunkBakeSimpleSumMs / cb : 0;
@@ -16226,7 +16427,7 @@ var Player = class _Player extends BasePlayer {
             );
             const fmtR = (v) => Number.isFinite(v) ? v.toFixed(2) : "n/a";
             console.log(
-              `[midy] mix-residual-summary | tiles=${mw} residualAvg=${residualAvg.toFixed(1)}ms residualP50=${pct(0.5).toFixed(1)}ms residualP95=${pct(0.95).toFixed(1)}ms residualMax=${residualMax.toFixed(1)}ms highResidualTiles(>=${this.residualWarnMs}ms)=${this.chunkMixHighResidualTiles} | corr residual\u2194entries=${fmtR(rEntries)} residual\u2194srcSum=${fmtR(rSrc)} | awaitAvg=${awaitAvg.toFixed(1)} workerAvg=${workerAvg.toFixed(1)} copyBackAvg=${copyAvg.toFixed(1)} afterAwait is inside residual (reply lag + event-loop)`
+              `[midy] mix-residual-summary | tiles=${mw} residualAvg=${residualAvg.toFixed(1)}ms residualP50=${pct(0.5).toFixed(1)}ms residualP95=${pct(0.95).toFixed(1)}ms residualMax=${residualMax.toFixed(1)}ms highResidualTiles(>=${this.residualWarnMs}ms)=${this.chunkMixHighResidualTiles} | corr residual\u2194entries=${fmtR(rEntries)} residual\u2194srcSum=${fmtR(rSrc)} | awaitAvg=${awaitAvg.toFixed(1)} workerAvg=${workerAvg.toFixed(1)} copyBackAvg=${copyAvg.toFixed(1)} | residual=await-(queue+post+worker+combine) afterAwait=resolve\u2192copyBack (both are path-wait, not add)`
             );
           }
           const prepTiles = mw;
@@ -16255,6 +16456,28 @@ var Player = class _Player extends BasePlayer {
           const msPerMSrc = srcSum > 0 ? addSum / srcSum * 1e6 : 0;
           console.log(
             `[midy] chunk-mix-cost | tiles=${mt} mixP50=${mixP50.toFixed(1)}ms mixP95=${mixP95.toFixed(1)}ms mixMax=${this.chunkMixMaxMs.toFixed(1)}ms | add=${addSum.toFixed(0)}ms (${mixSum > 0 ? (100 * addSum / mixSum).toFixed(0) : "0"}%) overhead=${overheadSum.toFixed(0)}ms (${mixSum > 0 ? (100 * overheadSum / mixSum).toFixed(0) : "0"}%) | entriesAvg=${entriesAvg.toFixed(1)} srcSamples=${srcSum} ms/Msrc=${msPerMSrc.toFixed(2)} src/entry=${entrySum > 0 ? (srcSum / entrySum).toFixed(0) : "0"}`
+          );
+          const pathWaitSum = this.chunkMixResidualSumMs + this.mixResAfterAwaitSumMs;
+          const prepSum = this.chunkMixPrepareSumMs;
+          const copySum = this.chunkMixCopyBackSumMs;
+          const realAddPct = mixSum > 0 ? 100 * addSum / mixSum : 0;
+          const pathWaitPct = mixSum > 0 ? 100 * pathWaitSum / mixSum : 0;
+          const prepPct = mixSum > 0 ? 100 * prepSum / mixSum : 0;
+          let interpretation = "balanced";
+          if (pathWaitPct >= 50 && pathWaitPct >= realAddPct) {
+            interpretation = "path-wait-dominant (pile-up/event-loop; add is light)";
+          } else if (realAddPct >= 50) {
+            interpretation = "add-dominant (true mix compute)";
+          } else if (prepPct >= 40) {
+            interpretation = "prepare-heavy (slice/assembly)";
+          } else if (pathWaitPct >= 30) {
+            interpretation = "path-wait-significant";
+          }
+          const hi = this.chunkMixHighResidualTiles;
+          const defAvg = hi > 0 ? (this.mixResHighDeferredSum / hi).toFixed(1) : "0";
+          const cbAvg = hi > 0 ? (this.mixResHighChunkBakeSum / hi).toFixed(1) : "0";
+          console.log(
+            `[midy] mix-path-attribution | realAdd=${addSum.toFixed(0)}ms (${realAddPct.toFixed(0)}%) pathWait=${pathWaitSum.toFixed(0)}ms (${pathWaitPct.toFixed(0)}%) prepare=${prepSum.toFixed(0)}ms (${prepPct.toFixed(0)}%) copyBack=${copySum.toFixed(0)}ms | residualSum=${this.chunkMixResidualSumMs.toFixed(0)}ms afterAwaitSum=${this.mixResAfterAwaitSumMs.toFixed(0)}ms | highResidual: n=${hi} class={pathWait=${this.mixResClassPathWait} worker=${this.mixResClassWorker} prepare=${this.mixResClassPrepare} mixed=${this.mixResClassMixed}} deferredAvg=${defAvg} deferredPeak=${this.mixResHighDeferredPeak} chunkBakeAvg=${cbAvg} chunkBakePeak=${this.mixResHighChunkBakePeak} | \u2192 ${interpretation}`
           );
         }
         const mixMainMs = this.chunkMixMainSumMs;
@@ -16514,11 +16737,10 @@ var Player = class _Player extends BasePlayer {
   }
   tempoChange(tempo) {
     const cacheMode = this.cacheMode;
-    const timeScale = this.tempo / tempo;
-    this.resumeTime = this.resumeTime * timeScale;
+    const pos = this.currentTime();
     this.tempo = tempo;
     this.totalTime = this.calcTotalTime();
-    this.seekTo(this.currentTime() * timeScale);
+    this.seekTo(pos);
     if (needsNoteOnDurations(cacheMode)) {
       this.buildNoteOnDurations();
     }
@@ -16529,6 +16751,7 @@ var Player = class _Player extends BasePlayer {
       this.finalizeSimpleNoteClassification();
       this.simpleNoteBufferCache.clear();
       this.mixPcmCache.clear();
+      this.tileMixCache.clear();
       this.complexNoteBufferCache.clear();
       this.buildSimpleNoteCounts();
       this.buildComplexNoteCounts();
@@ -16543,11 +16766,11 @@ var Player = class _Player extends BasePlayer {
     }
     this.dispatchEvent(new Event("tempoChanged"));
   }
-  currentTime() {
-    if (!this.isPlaying) return this.resumeTime;
+  internalTime() {
+    if (!this.isPlaying || !this.playbackClockArmed) return this.resumeTime;
     const now = this.audioContext.currentTime;
     if (this.cacheMode === "audio") {
-      return this.resumeTime + (now - this.startTime) * this.tempo;
+      return this.resumeTime + (now - this.startTime);
     }
     return now + this.resumeTime - this.startTime;
   }
@@ -16583,7 +16806,7 @@ var Player = class _Player extends BasePlayer {
     const t0 = performance.now();
     const maxMs = Math.max(0, this.prerollMaxMs | 0);
     const songStart = this.resumeTime;
-    let total2 = this.totalTime;
+    let total2 = this.totalTime / (this.tempo || 1);
     if (!(total2 > 0) && this.timeline.length > 0) {
       const inv = 1 / this.tempo;
       total2 = this.timeline[this.timeline.length - 1].startTime * inv;
@@ -16700,7 +16923,7 @@ var Player = class _Player extends BasePlayer {
     }
     const wallMs = performance.now() - t0;
     const targetEnd = Math.min(
-      this.totalTime > 0 ? this.totalTime : songStart + prerollSec,
+      this.totalTime > 0 ? this.totalTime / (this.tempo || 1) : songStart + prerollSec,
       songStart + prerollSec
     );
     const headReady = this.measurePrerollHeadReady(songStart, targetEnd);
@@ -16808,7 +17031,7 @@ var Player = class _Player extends BasePlayer {
     const horizon = Math.max(2, this.chunkBakeHorizonSec);
     let songT = 0;
     try {
-      songT = this.currentTime();
+      songT = this.internalTime();
     } catch {
       return true;
     }
@@ -17134,7 +17357,7 @@ var Player = class _Player extends BasePlayer {
         }
       }
     }
-    this.releasePastSimpleNoteCaches(this.currentTime());
+    this.releasePastSimpleNoteCaches(this.internalTime());
   }
   initChunkPipeline() {
     this.chunkState = { openChunk: null, pending: [] };
@@ -17426,7 +17649,7 @@ var Player = class _Player extends BasePlayer {
           this.lastBacklogLogMs = nowWall;
           let songT = 0;
           try {
-            songT = this.currentTime();
+            songT = this.internalTime();
           } catch {
           }
           const oldest = deferred.length > 0 ? deferred.reduce(
@@ -17463,7 +17686,7 @@ var Player = class _Player extends BasePlayer {
       }
     }
     this.pumpDeferredChunkBakes();
-    this.releasePastSimpleNoteCaches(this.currentTime());
+    this.releasePastSimpleNoteCaches(this.internalTime());
   }
   // forAudioOffline=false → realtime "chunk" mode (soft-clamp only; never
   //                         peak-normalize per window)
@@ -17963,77 +18186,126 @@ var Player = class _Player extends BasePlayer {
         mainMs: 0,
         usedWorker: false
       };
-      const liveRealtime = this.isPlaying && !this.chunkPrerollActive && !forAudioOffline;
-      const liveMinEntries = this.workerMixMinEntriesLive > 0 ? this.workerMixMinEntriesLive : this.workerMixMinEntries;
-      const liveMixOnMain = liveRealtime && (!this.preferWorkerMixDuringLive || allEntries.length < liveMinEntries);
-      if (!liveRealtime) {
-        this.liveMixSkipNotRealtime++;
-      } else if (liveMixOnMain) {
-        this.liveMixOnMainCount++;
-      } else {
-        this.liveMixWorkerCount++;
-      }
-      if (this.debug && this.debugDetail && this.liveMixOnMainCount + this.liveMixWorkerCount + this.liveMixSkipNotRealtime <= 12) {
-        console.warn(
-          `[midy] live-mix-decision | onMain=${liveMixOnMain} liveRealtime=${liveRealtime} entries=${allEntries.length} liveMinEntries=${liveMinEntries} workerMixMinEntriesLive=${this.workerMixMinEntriesLive} workerMixMinEntries=${this.workerMixMinEntries} preferWorker=${this.preferWorkerMixDuringLive} isPlaying=${this.isPlaying} preroll=${this.chunkPrerollActive} offline=${forAudioOffline} chunkStart=${chunk.chunkStart.toFixed(2)}s`
-        );
-      }
+      let tileMixHit = false;
+      let tileMixKey = null;
       let buffer2;
-      if (liveMixOnMain) {
-        buffer2 = this.mixEntriesToBufferSync(
-          allEntries,
-          2,
-          bufferLength,
-          sampleRate2,
-          1,
-          mixDetail
-        );
-        mixMs = performance.now() - tMix0;
-        if (mixMs >= 200 && this.debug && this.debugDetail) {
+      if (this.tileMixCacheEnabled && complexCount === 0 && simpleHits.length === simpleCount && simpleCount > 0 && !forAudioOffline) {
+        const tileInputs = new Array(simpleCount);
+        let canKey = true;
+        for (let i = 0; i < simpleCount; i++) {
+          const n = simpleNotes[i];
+          const h = simpleHits[i];
+          if (!h || h.gainCurve) {
+            canKey = false;
+            break;
+          }
+          const bakeMix = this.simpleBakeChannelMixForNote(n);
+          const noteKey = this.makeSimpleNoteKey(n, bakeMix);
+          tileInputs[i] = {
+            noteKey,
+            offset: h.offset,
+            gainL: h.gainL ?? 1,
+            gainR: h.gainR ?? 1
+          };
+        }
+        if (canKey) {
+          tileMixKey = this.tileMixCache.makeKey(
+            tileInputs,
+            bufferLength,
+            sampleRate2
+          );
+          if (tileMixKey) {
+            const cached = this.tileMixCache.get(tileMixKey);
+            if (cached && cached.length === bufferLength) {
+              buffer2 = cached;
+              tileMixHit = true;
+              mixMs = performance.now() - tMix0;
+              mixDetail.mainMs = mixMs;
+              mixDetail.usedWorker = false;
+              mixDetail.entryCount = simpleCount;
+              mixDetail.destSamples = bufferLength;
+            }
+          }
+        }
+      }
+      if (!tileMixHit) {
+        const liveRealtime = this.isPlaying && !this.chunkPrerollActive && !forAudioOffline;
+        const liveMinEntries = this.workerMixMinEntriesLive > 0 ? this.workerMixMinEntriesLive : this.workerMixMinEntries;
+        const liveMixOnMain = liveRealtime && (!this.preferWorkerMixDuringLive || allEntries.length < liveMinEntries);
+        if (!liveRealtime) {
+          this.liveMixSkipNotRealtime++;
+        } else if (liveMixOnMain) {
+          this.liveMixOnMainCount++;
+        } else {
+          this.liveMixWorkerCount++;
+        }
+        if (this.debug && this.debugDetail && this.liveMixOnMainCount + this.liveMixWorkerCount + this.liveMixSkipNotRealtime <= 12) {
           console.warn(
-            `[midy] mix-sync | wall=${mixMs.toFixed(0)}ms main=${mixDetail.mainMs.toFixed(0)}ms chunkStart=${chunk.chunkStart.toFixed(2)}s entries=${allEntries.length}`
+            `[midy] live-mix-decision | onMain=${liveMixOnMain} liveRealtime=${liveRealtime} entries=${allEntries.length} liveMinEntries=${liveMinEntries} workerMixMinEntriesLive=${this.workerMixMinEntriesLive} workerMixMinEntries=${this.workerMixMinEntries} preferWorker=${this.preferWorkerMixDuringLive} isPlaying=${this.isPlaying} preroll=${this.chunkPrerollActive} offline=${forAudioOffline} chunkStart=${chunk.chunkStart.toFixed(2)}s`
           );
         }
-      } else {
-        const lagProbe = this.beginAwaitLagProbe();
-        buffer2 = await this.mixEntriesToBuffer(
-          allEntries,
-          2,
-          bufferLength,
-          sampleRate2,
-          1,
-          mixDetail
-        );
-        const awaitLagMs = lagProbe.sample();
-        const mixWorkMs = mixDetail.usedWorker ? mixDetail.prepareMs + mixDetail.workerMs + mixDetail.copyBackMs + mixDetail.postMs + mixDetail.queueMs : mixDetail.mainMs;
-        mixMs = performance.now() - tMix0;
-        if (mixMs >= 200 && mixMs > mixWorkMs + 50) {
-          if (this.debug && this.debugDetail) {
+        if (liveMixOnMain) {
+          buffer2 = this.mixEntriesToBufferSync(
+            allEntries,
+            2,
+            bufferLength,
+            sampleRate2,
+            1,
+            mixDetail
+          );
+          mixMs = performance.now() - tMix0;
+          if (mixMs >= 200 && this.debug && this.debugDetail) {
             console.warn(
-              `[midy] mix-await-lag | wall=${mixMs.toFixed(0)}ms work=${mixWorkMs.toFixed(0)}ms setTimeout0=${awaitLagMs.toFixed(0)}ms usedWorker=${mixDetail.usedWorker} main=${mixDetail.mainMs.toFixed(0)} residual=${mixDetail.residualMs.toFixed(0)} parts=${mixDetail.parts ?? 1} shared=${!!mixDetail.shared} chunkStart=${chunk.chunkStart.toFixed(2)}s entries=${allEntries.length} chunkBake=${this.chunkBakeActive}`
+              `[midy] mix-sync | wall=${mixMs.toFixed(0)}ms main=${mixDetail.mainMs.toFixed(0)}ms chunkStart=${chunk.chunkStart.toFixed(2)}s entries=${allEntries.length}`
             );
           }
-        }
-      }
-      if (!forAudioOffline && mixDetail.usedWorker) {
-        const addMs = mixDetail.workerMs;
-        const overheadMs = Math.max(0, mixMs - addMs);
-        this.chunkMixOverheadSumMs += overheadMs;
-        if (overheadMs > this.chunkMixOverheadMaxMs) {
-          this.chunkMixOverheadMaxMs = overheadMs;
-        }
-        const ratio = mixMs > 0 ? overheadMs / mixMs : 0;
-        if (overheadMs >= 50 || ratio >= 0.6) {
-          this.chunkMixHighOverheadTiles++;
-          if (this.debug && this.debugDetail) {
-            console.warn(
-              `[midy] mix-overhead | chunkStart=${chunk.chunkStart.toFixed(2)}s mixMs=${mixMs.toFixed(1)} overhead=${overheadMs.toFixed(1)} ratio=${(ratio * 100).toFixed(0)}% prepare=${mixDetail.prepareMs.toFixed(1)} await=${mixDetail.awaitMs.toFixed(1)} queue=${mixDetail.queueMs.toFixed(1)} post=${mixDetail.postMs.toFixed(1)} worker=${mixDetail.workerMs.toFixed(1)} residual=${mixDetail.residualMs.toFixed(1)} copyBack=${mixDetail.copyBackMs.toFixed(1)} parts=${mixDetail.parts ?? 1} timeSplit=${!!mixDetail.timeSplit} shared=${!!mixDetail.shared} combine=${(mixDetail.combineMs ?? 0).toFixed(1)} afterAwait=${(mixDetail.afterAwaitMs ?? 0).toFixed(1)} entries=${mixDetail.entryCount ?? allEntries.length} srcSum=${mixDetail.srcSamplesSum ?? 0} transferable=${mixDetail.transferable} chunkBake=${this.chunkBakeActive} mixAwaiting=${this.mixAwaitingCount}`
-            );
+        } else {
+          const lagProbe = this.beginAwaitLagProbe();
+          buffer2 = await this.mixEntriesToBuffer(
+            allEntries,
+            2,
+            bufferLength,
+            sampleRate2,
+            1,
+            mixDetail
+          );
+          const awaitLagMs = lagProbe.sample();
+          const mixWorkMs = mixDetail.usedWorker ? mixDetail.prepareMs + mixDetail.workerMs + mixDetail.copyBackMs + mixDetail.postMs + mixDetail.queueMs : mixDetail.mainMs;
+          mixMs = performance.now() - tMix0;
+          if (mixMs >= 200 && mixMs > mixWorkMs + 50) {
+            if (this.debug && this.debugDetail) {
+              console.warn(
+                `[midy] mix-await-lag | wall=${mixMs.toFixed(0)}ms work=${mixWorkMs.toFixed(0)}ms setTimeout0=${awaitLagMs.toFixed(0)}ms usedWorker=${mixDetail.usedWorker} main=${mixDetail.mainMs.toFixed(0)} residual=${mixDetail.residualMs.toFixed(0)} parts=${mixDetail.parts ?? 1} shared=${!!mixDetail.shared} chunkStart=${chunk.chunkStart.toFixed(2)}s entries=${allEntries.length} chunkBake=${this.chunkBakeActive}`
+              );
+            }
           }
         }
+        if (!forAudioOffline && mixDetail.usedWorker) {
+          const addMs = mixDetail.workerMs;
+          const overheadMs = Math.max(0, mixMs - addMs);
+          this.chunkMixOverheadSumMs += overheadMs;
+          if (overheadMs > this.chunkMixOverheadMaxMs) {
+            this.chunkMixOverheadMaxMs = overheadMs;
+          }
+          const ratio = mixMs > 0 ? overheadMs / mixMs : 0;
+          if (overheadMs >= 50 || ratio >= 0.6) {
+            this.chunkMixHighOverheadTiles++;
+            if (this.debug && this.debugDetail) {
+              console.warn(
+                `[midy] mix-overhead | chunkStart=${chunk.chunkStart.toFixed(2)}s mixMs=${mixMs.toFixed(1)} overhead=${overheadMs.toFixed(1)} ratio=${(ratio * 100).toFixed(0)}% prepare=${mixDetail.prepareMs.toFixed(1)} await=${mixDetail.awaitMs.toFixed(1)} queue=${mixDetail.queueMs.toFixed(1)} post=${mixDetail.postMs.toFixed(1)} worker=${mixDetail.workerMs.toFixed(1)} residual=${mixDetail.residualMs.toFixed(1)} copyBack=${mixDetail.copyBackMs.toFixed(1)} parts=${mixDetail.parts ?? 1} timeSplit=${!!mixDetail.timeSplit} shared=${!!mixDetail.shared} combine=${(mixDetail.combineMs ?? 0).toFixed(1)} afterAwait=${(mixDetail.afterAwaitMs ?? 0).toFixed(1)} entries=${mixDetail.entryCount ?? allEntries.length} srcSum=${mixDetail.srcSamplesSum ?? 0} transferable=${mixDetail.transferable} chunkBake=${this.chunkBakeActive} mixAwaiting=${this.mixAwaitingCount}`
+              );
+            }
+          }
+        }
+        if (!forAudioOffline && buffer2) {
+          this.softClampBuffer(buffer2);
+        }
+        if (tileMixKey && buffer2) {
+          this.tileMixCache.set(tileMixKey, buffer2);
+        }
       }
-      if (!forAudioOffline) {
-        this.softClampBuffer(buffer2);
+      if (!buffer2) {
+        return null;
       }
       if (trackStats) {
         let topNoteDuration = 0;
@@ -18319,13 +18591,14 @@ var Player = class _Player extends BasePlayer {
       this.renderedAudioBuffer = buffer2 ?? null;
       if (this.cacheMode === "audio" && this.renderedAudioBuffer && this.totalTime > 0) {
         const bufSec = this.renderedAudioBuffer.duration;
-        if (bufSec + 0.05 < this.totalTime * 0.9) {
+        const expectSec = this.internalEndTime();
+        if (bufSec + 0.05 < expectSec * 0.9) {
           console.warn(
-            `[midy] audio bake shorter than song: buffer=${bufSec.toFixed(2)}s totalTime=${this.totalTime.toFixed(2)}s \u2014 check render path`
+            `[midy] audio bake shorter than song: buffer=${bufSec.toFixed(2)}s expect=${expectSec.toFixed(2)}s \u2014 check render path`
           );
         } else if (this.debug) {
           console.log(
-            `[midy] audio bake ok: buffer=${bufSec.toFixed(2)}s totalTime=${this.totalTime.toFixed(2)}s frames=${this.renderedAudioBuffer.length}`
+            `[midy] audio bake ok: buffer=${bufSec.toFixed(2)}s expect=${expectSec.toFixed(2)}s frames=${this.renderedAudioBuffer.length}`
           );
         }
         this.releaseAudioModeBakeCaches();
@@ -18486,7 +18759,7 @@ var Player = class _Player extends BasePlayer {
   async renderWholeSongLive(cacheMode) {
     if (this.timeline.length === 0) return void 0;
     const tailMargin = Math.max(0, this.maxTiledNoteDuration) + 10;
-    const totalDuration2 = Math.max(1e-3, this.totalTime + tailMargin);
+    const totalDuration2 = Math.max(1e-3, this.internalEndTime() + tailMargin);
     const sampleRate2 = this.audioContext.sampleRate;
     const offlineContext = new OfflineAudioContext(
       2,
@@ -19293,6 +19566,26 @@ var Player = class _Player extends BasePlayer {
       this.chunkMixResidualSamplesMs.push(residualMs);
       if (residualMs >= this.residualWarnMs) {
         this.chunkMixHighResidualTiles++;
+        const def = concurrentSnap.deferredBakes;
+        const cb = concurrentSnap.chunkBakeActive;
+        this.mixResHighDeferredSum += def;
+        if (def > this.mixResHighDeferredPeak) {
+          this.mixResHighDeferredPeak = def;
+        }
+        this.mixResHighChunkBakeSum += cb;
+        if (cb > this.mixResHighChunkBakePeak) {
+          this.mixResHighChunkBakePeak = cb;
+        }
+        const prep = prepareMs;
+        if (residualMs >= workerMs && residualMs >= prep && residualMs >= 0.5 * Math.max(awaitMs, 1)) {
+          this.mixResClassPathWait++;
+        } else if (workerMs >= residualMs && workerMs >= prep) {
+          this.mixResClassWorker++;
+        } else if (prep >= residualMs && prep >= workerMs) {
+          this.mixResClassPrepare++;
+        } else {
+          this.mixResClassMixed++;
+        }
       }
       {
         const e2 = mixEntries.length;
@@ -19309,6 +19602,7 @@ var Player = class _Player extends BasePlayer {
       }
       const tCopy0 = performance.now();
       const afterAwaitMs = tCopy0 - tAwaitDone;
+      this.mixResAfterAwaitSumMs += afterAwaitMs;
       {
         const dstL = buffer2.getChannelData(0);
         const srcL = result.left;
@@ -19374,8 +19668,18 @@ var Player = class _Player extends BasePlayer {
       }
       if (residualMs >= this.residualWarnMs && this.debug && this.mixResidualWarnCount < this.mixResidualWarnMax) {
         this.mixResidualWarnCount++;
+        const realAdd = workerMs + combineMs;
+        const pathWait = residualMs + afterAwaitMs;
+        let klass = "mixed";
+        if (residualMs >= workerMs && residualMs >= prepareMs && residualMs >= 0.5 * Math.max(awaitMs, 1)) {
+          klass = "path-wait";
+        } else if (workerMs >= residualMs && workerMs >= prepareMs) {
+          klass = "worker";
+        } else if (prepareMs >= residualMs && prepareMs >= workerMs) {
+          klass = "prepare";
+        }
         console.warn(
-          `[midy] mix-residual | residual=${residualMs.toFixed(0)}ms await=${awaitMs.toFixed(0)}ms queue=${queueMs.toFixed(0)}ms post=${postMs.toFixed(0)}ms worker=${workerMs.toFixed(0)}ms afterAwait=${afterAwaitMs.toFixed(1)}ms prepare=${prepareMs.toFixed(0)}ms copyBack=${copyBackMs.toFixed(0)}ms | entries=${mixEntries.length} destSamples=${bufferLength} srcSamplesSum=${srcSamplesSum} transferable=${transferable} parts=${parts} timeSplit=${timeSplit} shared=${shared} combine=${combineMs.toFixed(1)}ms | concurrent: chunkBake=${concurrentSnap.chunkBakeActive} offline=${concurrentSnap.offlineRenderActive} deferred=${concurrentSnap.deferredBakes} | n=${this.mixResidualWarnCount}/${this.mixResidualWarnMax}`
+          `[midy] mix-residual | class=${klass} realAdd=${realAdd.toFixed(0)}ms pathWait=${pathWait.toFixed(0)}ms (residual=${residualMs.toFixed(0)} afterAwait=${afterAwaitMs.toFixed(1)}) | await=${awaitMs.toFixed(0)} queue=${queueMs.toFixed(0)} post=${postMs.toFixed(0)} worker=${workerMs.toFixed(0)} prepare=${prepareMs.toFixed(0)} copyBack=${copyBackMs.toFixed(0)} | entries=${mixEntries.length} destSamples=${bufferLength} srcSamplesSum=${srcSamplesSum} transferable=${transferable} parts=${parts} timeSplit=${timeSplit} shared=${shared} combine=${combineMs.toFixed(1)} | concurrent: chunkBake=${concurrentSnap.chunkBakeActive} offline=${concurrentSnap.offlineRenderActive} deferred=${concurrentSnap.deferredBakes} | n=${this.mixResidualWarnCount}/${this.mixResidualWarnMax}`
         );
       }
       return buffer2;
@@ -20138,6 +20442,15 @@ var Player = class _Player extends BasePlayer {
     this.chunkMixResidualSamplesMs = [];
     this.chunkMixHighResidualTiles = 0;
     this.mixResidualWarnCount = 0;
+    this.mixResClassPathWait = 0;
+    this.mixResClassWorker = 0;
+    this.mixResClassPrepare = 0;
+    this.mixResClassMixed = 0;
+    this.mixResHighDeferredSum = 0;
+    this.mixResHighDeferredPeak = 0;
+    this.mixResHighChunkBakeSum = 0;
+    this.mixResHighChunkBakePeak = 0;
+    this.mixResAfterAwaitSumMs = 0;
     this.mixResCorrN = 0;
     this.mixResCorrSumR = 0;
     this.mixResCorrSumE = 0;
@@ -20470,7 +20783,7 @@ var Player = class _Player extends BasePlayer {
     const cache = this.simpleNoteBufferCache;
     if (cache.size <= max) return;
     const need = cache.size - max;
-    const songT = this.currentTime();
+    const songT = this.internalTime();
     const onsetsMap = this.simpleNoteOnsets;
     const cands = [];
     for (const [key, val] of cache) {
@@ -22118,8 +22431,12 @@ var Player = class _Player extends BasePlayer {
       }
       this.setDetune(channel2, note, now);
       const modLfoIsAudible = voiceParams.modLfoToPitch !== 0 || voiceParams.modLfoToFilterFc !== 0 || voiceParams.modLfoToVolume !== 0;
-      if (modLfoIsAudible && 0 < state.modulationDepthMSB) {
+      if (modLfoIsAudible) {
         this.startModulation(channel2, note, now);
+      }
+      const vibDepth = (voiceParams.vibLfoToPitch ?? 0) + state.modulationDepthMSB * channel2.modulationDepthRange;
+      if (vibDepth !== 0 || state.modulationDepthMSB > 0) {
+        this.startVibrato(channel2, note, now);
       }
       if (note.filterEnvelopeNode) {
         note.bufferSource.connect(note.filterEnvelopeNode);
@@ -22146,8 +22463,12 @@ var Player = class _Player extends BasePlayer {
         }
       }
       const modLfoIsAudible = voiceParams.modLfoToPitch !== 0 || voiceParams.modLfoToFilterFc !== 0 || voiceParams.modLfoToVolume !== 0;
-      if (modLfoIsAudible && state.modulationDepthMSB > 0) {
+      if (modLfoIsAudible) {
         this.startModulation(channel2, note, now);
+      }
+      const vibDepth2 = (voiceParams.vibLfoToPitch ?? 0) + state.modulationDepthMSB * channel2.modulationDepthRange;
+      if (vibDepth2 !== 0 || state.modulationDepthMSB > 0) {
+        this.startVibrato(channel2, note, now);
       }
       note.bufferSource.connect(note.volumeNode);
     }
@@ -23316,33 +23637,24 @@ var defaultControlValues = new Int8Array([
   ...defaultPressureValues
 ]);
 var voiceParamsHandlers2 = {
+  // mod LFO is instrument-generator driven — do not gate on CC1.
   modLfoToPitch: (channel2, note, t2) => {
-    if (0 < channel2.state.modulationDepthMSB) {
-      channel2.player.setModLfoToPitch(channel2, note, t2);
-    }
+    channel2.player.setModLfoToPitch(channel2, note, t2);
   },
   vibLfoToPitch: (channel2, note, t2) => channel2.player.setVibLfoToPitch(channel2, note, t2),
   modLfoToFilterFc: (channel2, note, t2) => {
-    if (0 < channel2.state.modulationDepthMSB) {
-      channel2.player.setModLfoToFilterFc(channel2, note, t2);
-    }
+    channel2.player.setModLfoToFilterFc(channel2, note, t2);
   },
   modLfoToVolume: (channel2, note, t2) => {
-    if (0 < channel2.state.modulationDepthMSB) {
-      channel2.player.setModLfoToVolume(channel2, note, t2);
-    }
+    channel2.player.setModLfoToVolume(channel2, note, t2);
   },
   chorusEffectsSend: (channel2, note, t2) => channel2.player.setChorusSend(channel2, note, t2),
   reverbEffectsSend: (channel2, note, t2) => channel2.player.setReverbSend(channel2, note, t2),
   delayModLFO: (channel2, note, _t) => {
-    if (0 < channel2.state.modulationDepthMSB) {
-      channel2.player.setDelayModLFO(note);
-    }
+    channel2.player.setDelayModLFO(note);
   },
   freqModLFO: (channel2, note, t2) => {
-    if (0 < channel2.state.modulationDepthMSB) {
-      channel2.player.setFreqModLFO(note, t2);
-    }
+    channel2.player.setFreqModLFO(note, t2);
   },
   delayVibLFO: (channel2, note, _t) => channel2.player.setDelayVibLFO(note),
   freqVibLFO: (channel2, note, t2) => channel2.player.setFreqVibLFO(note, t2),
@@ -24407,6 +24719,7 @@ var MidyGM2 = class _MidyGM2 extends Player {
     const paused = this.isPaused;
     this.isPlaying = true;
     this.isPaused = false;
+    this.playbackClockArmed = false;
     this.prerollUntilSongTime = 0;
     this.prerollUntilPeak = 0;
     if (isTiledCacheMode(this.cacheMode)) {
@@ -24415,6 +24728,7 @@ var MidyGM2 = class _MidyGM2 extends Player {
       this.initTiledPipeline();
     }
     this.startTime = audioContext.currentTime;
+    this.playbackClockArmed = true;
     if (isTiledCacheMode(this.cacheMode)) {
       this.startReadyTiledSources();
     }
@@ -24489,6 +24803,7 @@ var MidyGM2 = class _MidyGM2 extends Player {
         await this.stopNotes(now);
         this.stopTiledSources();
         this.prerollUntilSongTime = 0;
+        this.playbackClockArmed = false;
         const nextQueueIndex = this.getQueueIndex(this.resumeTime);
         this.updateStates(queueIndex, nextQueueIndex);
         queueIndex = nextQueueIndex;
@@ -24498,6 +24813,7 @@ var MidyGM2 = class _MidyGM2 extends Player {
           this.initTiledPipeline();
         }
         this.startTime = audioContext.currentTime;
+        this.playbackClockArmed = true;
         if (isTiledCacheMode(this.cacheMode)) {
           this.startReadyTiledSources();
         }
@@ -24528,6 +24844,7 @@ var MidyGM2 = class _MidyGM2 extends Player {
       this.lastActiveSensing = 0;
     }
     this.isPlaying = false;
+    this.playbackClockArmed = false;
     if (exitReason === "paused") {
       this.isPaused = true;
       this.dispatchEvent(new Event("paused"));
@@ -25136,7 +25453,7 @@ var MidyGM2 = class _MidyGM2 extends Player {
       }
       this.startVibrato(channel2, note, now);
       const modLfoIsAudible = voiceParams.modLfoToPitch !== 0 || voiceParams.modLfoToFilterFc !== 0 || voiceParams.modLfoToVolume !== 0;
-      if (modLfoIsAudible && 0 < state.modulationDepthMSB) {
+      if (modLfoIsAudible) {
         this.startModulation(channel2, note, now);
       }
       if (channel2.mono && channel2.currentBufferSource) {
@@ -25177,8 +25494,12 @@ var MidyGM2 = class _MidyGM2 extends Player {
       note.volumeEnvelopeNode = null;
       note.filterEnvelopeNode = null;
       this.setDetune(channel2, note, now);
-      if (0 < state.modulationDepthMSB) {
+      const modLfoIsAudible2 = voiceParams.modLfoToPitch !== 0 || voiceParams.modLfoToFilterFc !== 0 || voiceParams.modLfoToVolume !== 0;
+      if (modLfoIsAudible2) {
         this.startModulation(channel2, note, now);
+      }
+      if (state.modulationDepthMSB > 0 || (voiceParams.vibLfoToPitch ?? 0) !== 0) {
+        this.startVibrato(channel2, note, now);
       }
       note.bufferSource.connect(note.volumeNode);
     }
@@ -25689,13 +26010,13 @@ var MidyGM2 = class _MidyGM2 extends Player {
   }
   setModLfoToPitch(channel2, note, scheduleTime) {
     if (note.modLfoToPitch) {
-      const modLfoToPitch = (note.voiceParams?.modLfoToPitch ?? 0) + this.getLFOPitchDepth(channel2);
-      const baseDepth = Math.abs(modLfoToPitch) + channel2.state.modulationDepthMSB;
-      const depth = baseDepth * Math.sign(modLfoToPitch);
+      const depth = (note.voiceParams?.modLfoToPitch ?? 0) + this.getLFOPitchDepth(channel2);
       const timeConstant = this.perceptualSmoothingTime / 5;
-      note.modLfoToPitch?.gain.cancelAndHoldAtTime(scheduleTime).setTargetAtTime(depth, scheduleTime, timeConstant);
+      note.modLfoToPitch.gain.cancelAndHoldAtTime(scheduleTime).setTargetAtTime(depth, scheduleTime, timeConstant);
     } else {
-      this.startModulation(channel2, note, scheduleTime);
+      const vp = note.voiceParams;
+      const audible = (vp?.modLfoToPitch ?? 0) !== 0 || (vp?.modLfoToFilterFc ?? 0) !== 0 || (vp?.modLfoToVolume ?? 0) !== 0 || this.getLFOPitchDepth(channel2) !== 0;
+      if (audible) this.startModulation(channel2, note, scheduleTime);
     }
   }
   setVibLfoToPitch(channel2, note, scheduleTime) {
@@ -27427,19 +27748,11 @@ var Midy = class _Midy extends MidyGM2 {
   }
   updateModulation(channel2, scheduleTime) {
     const ch = channel2;
-    const state = ch.state;
-    const depth = state.modulationDepth * ch.modulationDepthRange;
-    const timeConstant = this.perceptualSmoothingTime / 5;
     ch.processScheduledNotes((note) => {
       const n = note;
-      if (n.renderedBuffer?.isFull || n.isTiledGhost) {
-        return;
-      }
-      if (n.modLfoToPitch) {
-        n.modLfoToPitch.gain.cancelAndHoldAtTime(scheduleTime).setTargetAtTime(depth, scheduleTime, timeConstant);
-      } else {
-        this.startModulation(ch, n, scheduleTime);
-      }
+      if (n.renderedBuffer?.isFull || n.isTiledGhost) return;
+      if (!n.bufferSource) return;
+      this.setVibLfoToPitch(ch, n, scheduleTime);
     });
   }
   getPortamentoTime(channel2, note) {
