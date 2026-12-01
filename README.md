@@ -31,6 +31,9 @@ This library provides several files depending on the implementation level.
     (WAV, MP3, AAC, FLAC, Opus)
   - [Humidy](https://marmooo.github.io/humidy/) - GM2 MIDI mixer app
   - [Timidy](https://marmooo.github.io/timidy/) - Timidity++ style MIDI player
+- Sheet music
+  - [alphaTab Player](https://marmooo.github.io/alphatab-player/) - Play sheet
+    music with alphaTab
 - Instruments
   - [Doremi Piano](https://marmooo.github.io/doremi-piano/) - Piano-style MPE
     MIDI controller
