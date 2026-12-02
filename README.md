@@ -36,6 +36,8 @@ This library provides several files depending on the implementation level.
     music with alphaTab
   - [OSMD Player](https://marmooo.github.io/osmd-player/) - Play sheet music
     with OSMD
+  - [Verovio Player](https://marmooo.github.io/verovio-player/) - Play sheet
+    music with Verovio
 - Instruments
   - [Doremi Piano](https://marmooo.github.io/doremi-piano/) - Piano-style MPE
     MIDI controller
