@@ -229,6 +229,14 @@ export class Player<
    */
   simpleNoteMaxDurTicks: Map<string, number> = new Map();
   /**
+   * Secondary cache: derived shorter buffers from a max-duration primary bake.
+   * Key = primaryKey + "|" + durationMs + "|" + soundOff flag.
+   * Avoids re-running deriveShorterSimpleNote for the same (key, duration).
+   */
+  simpleNoteDerivedCache: Map<string, AudioBuffer> = new Map();
+  /** Cap on simpleNoteDerivedCache entries (prefix buffers are smaller than primary). */
+  simpleNoteDerivedCacheMax = 1024;
+  /**
    * When true, simple-note cache keys use the song-measured max durationTicks
    * for the family instead of the individual note's duration. Default true.
    */
@@ -1498,6 +1506,7 @@ export class Player<
     this.noteBakeDurations = [];
     this.simpleNoteSet.clear();
     this.simpleNoteBufferCache.clear();
+    this.simpleNoteDerivedCache.clear();
     this.mixPcmCache.clear();
     this.tileMixCache.clear();
     this.simpleNoteCounts.clear();
@@ -1506,6 +1515,7 @@ export class Player<
     this.simpleNoteCacheReleaseKey.clear();
     this.simpleNoteRemaining.clear();
     this.simpleNoteMaxDurTicks.clear();
+    this.simpleNoteDerivedCache.clear();
     this.complexNoteBufferCache.clear();
     this.complexNoteCounts.clear();
     this.complexNoteRemaining.clear();
@@ -2651,6 +2661,7 @@ export class Player<
     this.simpleNoteCacheReleaseKey.clear();
     this.simpleNoteRemaining.clear();
     this.simpleNoteMaxDurTicks.clear();
+    this.simpleNoteDerivedCache.clear();
     if (!this.simpleNoteCache) return;
     const cacheMode = this.cacheMode;
     if (
@@ -3407,12 +3418,46 @@ export class Player<
    * If the cached/baked buffer is longer than the note's own duration,
    * take a prefix and rebuild the SF2 release so the long tail is not mixed.
    */
+  protected makeSimpleDerivedCacheKey(
+    primaryKey: string,
+    requestedDurationSec: number,
+    soundOff: boolean,
+  ): string {
+    // 1ms quantization is enough; durations come from MIDI ticks.
+    return primaryKey + "|" + (requestedDurationSec * 1000 | 0) + "|" +
+      (soundOff ? "1" : "0");
+  }
+
+  protected simpleNoteDerivedCacheSet(key: string, buf: AudioBuffer): void {
+    if (this.simpleNoteDerivedCache.size >= this.simpleNoteDerivedCacheMax) {
+      // FIFO-ish: drop oldest insertion (Map preserves order).
+      const first = this.simpleNoteDerivedCache.keys().next().value;
+      if (first != null) this.simpleNoteDerivedCache.delete(first);
+    }
+    this.simpleNoteDerivedCache.set(key, buf);
+  }
+
+  /** Drop derived shorter buffers that belong to a primary cache key. */
+  protected purgeSimpleNoteDerivedForPrimary(primaryKey: string): void {
+    if (this.simpleNoteDerivedCache.size === 0) return;
+    const prefix = primaryKey + "|";
+    for (const k of [...this.simpleNoteDerivedCache.keys()]) {
+      if (k.startsWith(prefix)) this.simpleNoteDerivedCache.delete(k);
+    }
+  }
+
+  /**
+   * If the cached/baked buffer is longer than the note's own duration,
+   * take a prefix and rebuild the SF2 release so the long tail is not mixed.
+   * When primaryKey is provided, the derived buffer is memoized.
+   */
   protected maybeDeriveShorterSimple(
     buf: AudioBuffer,
     requestedDurationSec: number,
     voiceParams: VoiceParams | null | undefined,
     sampleRate: number,
     soundOff = false,
+    primaryKey?: string,
   ): AudioBuffer {
     if (
       !this.canShareSimpleByMaxDuration({ voiceParams }) ||
@@ -3420,6 +3465,24 @@ export class Player<
       buf.duration <= requestedDurationSec + 0.02
     ) {
       return buf;
+    }
+    if (primaryKey) {
+      const dKey = this.makeSimpleDerivedCacheKey(
+        primaryKey,
+        requestedDurationSec,
+        soundOff,
+      );
+      const hit = this.simpleNoteDerivedCache.get(dKey);
+      if (hit) return hit;
+      const out = this.deriveShorterSimpleNote(
+        buf,
+        requestedDurationSec,
+        voiceParams,
+        sampleRate,
+        soundOff,
+      );
+      this.simpleNoteDerivedCacheSet(dKey, out);
+      return out;
     }
     return this.deriveShorterSimpleNote(
       buf,
@@ -4144,12 +4207,14 @@ export class Player<
     this.mixPcmCache.clear();
     this.tileMixCache.clear();
     this.simpleNoteBufferCache = new Map();
+    this.simpleNoteDerivedCache = new Map();
     this.simpleNoteCounts = new Map();
     this.simpleNoteOnsets = new Map();
     this.simpleNoteReleaseOnsets = new Map();
     this.simpleNoteCacheReleaseKey = new Map();
     this.simpleNoteRemaining = new Map();
     this.simpleNoteMaxDurTicks = new Map();
+    this.simpleNoteDerivedCache = new Map();
     this.complexNoteBufferCache = new Map();
     this.complexNoteCounts = new Map();
     this.complexNoteRemaining = new Map();
@@ -4175,12 +4240,14 @@ export class Player<
     // still hold the old Map entry lose their only strong path into the shared
     // cache object once we drop this reference.
     this.simpleNoteBufferCache = new Map();
+    this.simpleNoteDerivedCache = new Map();
     this.simpleNoteCounts = new Map();
     this.simpleNoteOnsets = new Map();
     this.simpleNoteReleaseOnsets = new Map();
     this.simpleNoteCacheReleaseKey = new Map();
     this.simpleNoteRemaining = new Map();
     this.simpleNoteMaxDurTicks = new Map();
+    this.simpleNoteDerivedCache = new Map();
     this.complexNoteBufferCache = new Map();
     this.complexNoteCounts = new Map();
     this.complexNoteRemaining = new Map();
@@ -5625,6 +5692,7 @@ export class Player<
     ) {
       this.finalizeSimpleNoteClassification();
       this.simpleNoteBufferCache.clear();
+      this.simpleNoteDerivedCache.clear();
       this.mixPcmCache.clear();
       this.tileMixCache.clear();
       this.complexNoteBufferCache.clear();
@@ -7014,20 +7082,14 @@ export class Player<
             this.noteCacheRecordSimpleHit();
             this.releaseSimpleNoteIfExhausted(key);
             simpleLookupMs += performance.now() - tLookup0;
-            let useBuf = entry;
-            if (
-              this.canShareSimpleByMaxDuration(n) &&
-              n.noteDuration > 0 &&
-              entry.duration > n.noteDuration + 0.02
-            ) {
-              useBuf = this.deriveShorterSimpleNote(
-                entry,
-                n.noteDuration,
-                n.voiceParams,
-                sampleRate,
-                !!n.noteEvent?.soundOff,
-              );
-            }
+            const useBuf = this.maybeDeriveShorterSimple(
+              entry,
+              n.noteDuration,
+              n.voiceParams,
+              sampleRate,
+              !!n.noteEvent?.soundOff,
+              key,
+            );
             const gains = this.chunkNoteMixParams(n, useBuf.length, sampleRate);
             simpleHits.push({
               buffer: useBuf,
@@ -7101,20 +7163,14 @@ export class Player<
                 this.noteCacheRecordSimpleHit();
                 this.releaseSimpleNoteIfExhausted(item.key);
                 {
-                  let useBuf = again;
-                  if (
-                    this.canShareSimpleByMaxDuration(n) &&
-                    n.noteDuration > 0 &&
-                    again.duration > n.noteDuration + 0.02
-                  ) {
-                    useBuf = this.deriveShorterSimpleNote(
-                      again,
-                      n.noteDuration,
-                      n.voiceParams,
-                      sampleRate,
-                      !!n.noteEvent?.soundOff,
-                    );
-                  }
+                  const useBuf = this.maybeDeriveShorterSimple(
+                    again,
+                    n.noteDuration,
+                    n.voiceParams,
+                    sampleRate,
+                    !!n.noteEvent?.soundOff,
+                    item.key,
+                  );
                   const gains = this.chunkNoteMixParams(
                     n,
                     useBuf.length,
@@ -7175,6 +7231,7 @@ export class Player<
                   n.voiceParams,
                   sampleRate,
                   !!n.noteEvent?.soundOff,
+                  item.key,
                 );
                 const syncMs = performance.now() - tSync0;
                 this.simpleMissPathSyncNotes++;
@@ -7233,6 +7290,7 @@ export class Player<
                     p.note.voiceParams,
                     sampleRate,
                     !!p.note.noteEvent?.soundOff,
+                    p.key,
                   );
                   const gains = this.chunkNoteMixParams(
                     p.note,
@@ -10906,6 +10964,7 @@ export class Player<
       if (buf instanceof Promise) continue;
       if (buf instanceof AudioBuffer) this.mixPcmCache.delete(buf);
       cache.delete(key);
+      this.purgeSimpleNoteDerivedForPrimary(key);
       remaining.delete(key);
       cacheToRelease.delete(key);
     }
@@ -11001,6 +11060,7 @@ export class Player<
       }
       this.mixPcmCache.delete(val);
       cache.delete(key);
+      this.purgeSimpleNoteDerivedForPrimary(key);
       evicted++;
     }
   }
@@ -11572,6 +11632,7 @@ export class Player<
         n.voiceParams,
         sampleRate,
         !!n.noteEvent?.soundOff,
+        key,
       );
     const cached = this.simpleNoteBufferCache.get(key);
     if (cached instanceof AudioBuffer) {
@@ -11600,6 +11661,7 @@ export class Player<
       return finish(await renderPromise);
     } catch (err) {
       this.simpleNoteBufferCache.delete(key);
+      this.purgeSimpleNoteDerivedForPrimary(key);
       this.simpleNoteCacheReleaseKey.delete(key);
       throw err;
     }
@@ -11644,8 +11706,11 @@ export class Player<
     const missKeyToSlot = new Map<string, number>();
     // entry indices that share a key with a miss we will bake (aliases)
     const aliasByKey = new Map<string, number[]>();
-    const externalInflight: { idx: number; promise: Promise<AudioBuffer> }[] =
-      [];
+    const externalInflight: {
+      idx: number;
+      key: string;
+      promise: Promise<AudioBuffer>;
+    }[] = [];
 
     // Per-entry requested duration (before max-duration rewrite) so we can
     // derive shorter buffers after baking the canonical long form.
@@ -11664,13 +11729,14 @@ export class Player<
           entries[i].voiceParams,
           this.audioContext.sampleRate,
           !!entries[i].noteEvent?.soundOff,
+          key,
         );
         continue;
       }
       if (cached instanceof Promise) {
         // External (or prior) in-flight — safe to await; we did not create it.
         this.noteCacheRecordSimpleHit();
-        externalInflight.push({ idx: i, promise: cached });
+        externalInflight.push({ idx: i, key, promise: cached });
         continue;
       }
       this.noteCacheRecordSimpleMiss();
@@ -11697,6 +11763,7 @@ export class Player<
           entries[idx].voiceParams,
           this.audioContext.sampleRate,
           !!entries[idx].noteEvent?.soundOff,
+          externalInflight[k].key,
         );
       }
     }
@@ -11779,6 +11846,7 @@ export class Player<
         entries[entryIdx].voiceParams,
         sr,
         !!entries[entryIdx].noteEvent?.soundOff,
+        key,
       );
       const aliases = aliasByKey.get(key);
       if (aliases) {
@@ -11790,6 +11858,7 @@ export class Player<
             entries[ai].voiceParams,
             sr,
             !!entries[ai].noteEvent?.soundOff,
+            key,
           );
         }
       }
@@ -11806,6 +11875,7 @@ export class Player<
 
     const failJob = (job: Job, err: unknown) => {
       this.simpleNoteBufferCache.delete(job.miss.key);
+      this.purgeSimpleNoteDerivedForPrimary(job.miss.key);
       const waiters = resolveMap.get(job.miss.key);
       if (waiters) waiters.reject(err);
     };
@@ -12324,6 +12394,7 @@ export class Player<
               n.voiceParams,
               this.audioContext.sampleRate,
               !!n.noteEvent?.soundOff,
+              this.makeSimpleNoteKey(bakeInput, false),
             );
           }
           // SF2 zone pan so stereo L/R layers mix with correct balance.
