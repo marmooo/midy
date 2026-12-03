@@ -221,6 +221,19 @@ export class Player<
    */
   simpleNoteRemaining: Map<string, number> = new Map();
   /**
+   * Per duration-less simple-note key, the maximum durationTicks observed in
+   * the song (capped by maxNoteBakeDuration). Notes that differ only in
+   * duration share one cache entry baked to this max; shorter notes are
+   * derived by prefix + release re-application.
+   * Key = makeSimpleNoteKeyBase (no durTicks).
+   */
+  simpleNoteMaxDurTicks: Map<string, number> = new Map();
+  /**
+   * When true, simple-note cache keys use the song-measured max durationTicks
+   * for the family instead of the individual note's duration. Default true.
+   */
+  simpleNoteShareByMaxDuration: boolean = true;
+  /**
    * Seconds after a key's *last onset* (release-key timeline) that the buffer
    * is still considered in use. Default is sounding tail only:
    * `tileDuration + maxReleaseTailSec` (~1+8s). Future onsets are kept via the
@@ -1492,6 +1505,7 @@ export class Player<
     this.simpleNoteReleaseOnsets.clear();
     this.simpleNoteCacheReleaseKey.clear();
     this.simpleNoteRemaining.clear();
+    this.simpleNoteMaxDurTicks.clear();
     this.complexNoteBufferCache.clear();
     this.complexNoteCounts.clear();
     this.complexNoteRemaining.clear();
@@ -2636,6 +2650,7 @@ export class Player<
     this.simpleNoteReleaseOnsets.clear();
     this.simpleNoteCacheReleaseKey.clear();
     this.simpleNoteRemaining.clear();
+    this.simpleNoteMaxDurTicks.clear();
     if (!this.simpleNoteCache) return;
     const cacheMode = this.cacheMode;
     if (
@@ -2663,74 +2678,123 @@ export class Player<
     const simpleNoteCounts = this.simpleNoteCounts;
     const simpleNoteOnsets = this.simpleNoteOnsets;
 
-    for (let i = 0; i < timeline.length; i++) {
-      const event = timeline[i];
-      const offset = event.startTime * inverseTempo;
-      this.processTimelineEvent(event, offset, {
-        channels,
-        onNoteOn: (renderChannel: TChannel, noteEvent: TimelineEvent) => {
-          if (!simpleNoteSet.has(i)) return;
-          const noteOnEvent = noteOnEvents[i];
-          if (!noteOnEvent || noteOnEvent.duration <= 0) return;
-
-          // Expand every matching SF2 zone. Singular resolveVoice dropped
-          // secondary layers and left segment/chunk/audio quieter than
-          // note/ads (which already sum all layers via noteOnChannel).
-          const layers = this.resolveVoices(
-            renderChannel,
-            noteEvent.noteNumber!,
-            noteEvent.velocity!,
-          );
-          if (layers.length === 0) return;
-          const ctrl = this.getControllerState(
-            renderChannel,
-            noteEvent.noteNumber!,
-            noteEvent.velocity!,
-            0,
-          );
-          // Long-note prebakes always embed channel mix (isFull → masterVolume).
-          const bakeMix = this.longNoteBakedSet.has(i)
-            ? true
-            : this.simpleBakeChannelMixForNote({
-              noteEvent: noteOnEvent,
-            });
-          for (const layer of layers) {
-            const voice = layer.voice;
-            const voiceParams = getVoiceParams(voice, ctrl);
-            if (!voiceParams) continue;
-            // Same id layout as getVoiceId / MidyGM2.getVoiceId so each zone
-            // hits its own rawAudioBufferCache entry.
-            const instrument = voice.generators.get("instrument") ?? 0;
-            const sampleID = voice.generators.get("sampleID") ?? 0;
-            const audioBufferId = layer.soundFontIndex * (2 ** 31) +
-              instrument * (2 ** 24) + (sampleID << 8);
-            const noteKeyBody = {
-              audioBufferId,
-              noteNumber: noteEvent.noteNumber!,
-              velocity: noteEvent.velocity!,
-              noteDuration: this.noteBakeDurations[i] ??
-                noteOnEvent.duration,
-              noteEvent: noteOnEvent,
-              channelDetune: renderChannel.detune,
-              channelStateArray: renderChannel.state.array,
-              programNumber: renderChannel.programNumber,
-              isDrum: renderChannel.isDrum,
-              voiceParams,
-            };
-            const key = this.makeSimpleNoteKey(noteKeyBody, bakeMix);
-            simpleNoteCounts.set(key, (simpleNoteCounts.get(key) ?? 0) + 1);
-            const onsetList = simpleNoteOnsets.get(key);
-            if (onsetList) onsetList.push(offset);
-            else simpleNoteOnsets.set(key, [offset]);
-            // Release identity is stable across count-walk vs live mix drift.
-            const rKey = this.makeSimpleNoteReleaseKey(noteKeyBody, bakeMix);
-            const rList = this.simpleNoteReleaseOnsets.get(rKey);
-            if (rList) rList.push(offset);
-            else this.simpleNoteReleaseOnsets.set(rKey, [offset]);
-          }
+    // Helper: walk timeline and invoke onNote for each simple note layer.
+    const walkSimpleLayers = (
+      onLayer: (
+        i: number,
+        offset: number,
+        renderChannel: TChannel,
+        noteEvent: TimelineEvent,
+        noteOnEvent: NoteOnEventEntry,
+        bakeMix: boolean,
+        noteKeyBody: {
+          audioBufferId: number;
+          noteNumber: number;
+          velocity: number;
+          noteDuration: number;
+          noteEvent: NoteOnEventEntry;
+          channelDetune: number;
+          channelStateArray: Float32Array;
+          programNumber: number;
+          isDrum: boolean;
+          voiceParams: VoiceParams;
         },
+      ) => void,
+    ) => {
+      for (let i = 0; i < timeline.length; i++) {
+        const event = timeline[i];
+        const offset = event.startTime * inverseTempo;
+        this.processTimelineEvent(event, offset, {
+          channels,
+          onNoteOn: (renderChannel: TChannel, noteEvent: TimelineEvent) => {
+            if (!simpleNoteSet.has(i)) return;
+            const noteOnEvent = noteOnEvents[i];
+            if (!noteOnEvent || noteOnEvent.duration <= 0) return;
+            const layers = this.resolveVoices(
+              renderChannel,
+              noteEvent.noteNumber!,
+              noteEvent.velocity!,
+            );
+            if (layers.length === 0) return;
+            const ctrl = this.getControllerState(
+              renderChannel,
+              noteEvent.noteNumber!,
+              noteEvent.velocity!,
+              0,
+            );
+            const bakeMix = this.longNoteBakedSet.has(i)
+              ? true
+              : this.simpleBakeChannelMixForNote({ noteEvent: noteOnEvent });
+            for (const layer of layers) {
+              const voice = layer.voice;
+              const voiceParams = getVoiceParams(voice, ctrl);
+              if (!voiceParams) continue;
+              const instrument = voice.generators.get("instrument") ?? 0;
+              const sampleID = voice.generators.get("sampleID") ?? 0;
+              const audioBufferId = layer.soundFontIndex * (2 ** 31) +
+                instrument * (2 ** 24) + (sampleID << 8);
+              const noteKeyBody = {
+                audioBufferId,
+                noteNumber: noteEvent.noteNumber!,
+                velocity: noteEvent.velocity!,
+                noteDuration: this.noteBakeDurations[i] ?? noteOnEvent.duration,
+                noteEvent: noteOnEvent,
+                channelDetune: renderChannel.detune,
+                channelStateArray: renderChannel.state.array,
+                programNumber: renderChannel.programNumber,
+                isDrum: renderChannel.isDrum,
+                voiceParams,
+              };
+              onLayer(
+                i,
+                offset,
+                renderChannel,
+                noteEvent,
+                noteOnEvent,
+                bakeMix,
+                noteKeyBody,
+              );
+            }
+          },
+        });
+      }
+    };
+
+    // Pass 1: measure max durationTicks per duration-less family.
+    if (this.simpleNoteShareByMaxDuration) {
+      walkSimpleLayers((_i, _off, _ch, _ne, noteOnEvent, bakeMix, body) => {
+        const baseKey = this.makeSimpleNoteKeyBase(body, bakeMix);
+        const durTicks = noteOnEvent.durationTicks ??
+          Math.round(body.noteDuration * 1000);
+        if (durTicks > 0 && durTicks !== Infinity) {
+          const capped = this.maxNoteBakeDuration > 0
+            ? Math.min(durTicks, Math.round(this.maxNoteBakeDuration * 1000))
+            : durTicks;
+          const prev = this.simpleNoteMaxDurTicks.get(baseKey) ?? 0;
+          if (capped > prev) this.simpleNoteMaxDurTicks.set(baseKey, capped);
+        }
       });
+      // Reset channel state for a clean count walk.
+      for (let ch = 0; ch < numChannels; ch++) {
+        const channel = this.createChannelInstance(ch, settings);
+        channel.player = this;
+        channels[ch] = channel;
+      }
+      if (channels[9]) channels[9].isDrum = true;
     }
+
+    // Pass 2: build counts / onsets with canonical (max-duration) keys.
+    walkSimpleLayers((_i, offset, _ch, _ne, _noe, bakeMix, noteKeyBody) => {
+      const key = this.makeSimpleNoteKey(noteKeyBody, bakeMix);
+      simpleNoteCounts.set(key, (simpleNoteCounts.get(key) ?? 0) + 1);
+      const onsetList = simpleNoteOnsets.get(key);
+      if (onsetList) onsetList.push(offset);
+      else simpleNoteOnsets.set(key, [offset]);
+      const rKey = this.makeSimpleNoteReleaseKey(noteKeyBody, bakeMix);
+      const rList = this.simpleNoteReleaseOnsets.get(rKey);
+      if (rList) rList.push(offset);
+      else this.simpleNoteReleaseOnsets.set(rKey, [offset]);
+    });
 
     // Sort onset lists ascending for binary search in eviction / release.
     for (const list of simpleNoteOnsets.values()) {
@@ -3080,6 +3144,58 @@ export class Player<
     );
   }
 
+  /**
+   * Duration-less key used to group notes that differ only in duration.
+   * Uses a sentinel durationTicks=0 so families collapse together.
+   */
+  makeSimpleNoteKeyBase(
+    n: {
+      audioBufferId?: number;
+      noteNumber: number;
+      velocity: number;
+      noteDuration: number;
+      noteEvent?: NoteOnEventEntry;
+      channelDetune: number;
+      channelStateArray: Float32Array;
+      programNumber: number;
+      isDrum: boolean;
+      voiceParams: VoiceParams;
+    },
+    bakeChannelMix: boolean,
+  ): string {
+    const nBase = {
+      ...n,
+      noteDuration: 0,
+      noteEvent: n.noteEvent
+        ? { ...n.noteEvent, durationTicks: 0, duration: 0 }
+        : undefined,
+    };
+    return this.buildNoteCacheKeyParts(nBase, bakeChannelMix, false).join("|");
+  }
+
+  /**
+   * Max-duration sharing is unsafe when the filter envelope is audible:
+   * note-off starts filter release, which cannot be recovered by volume-only
+   * derive from a longer bake. Those notes keep per-duration keys.
+   */
+  protected canShareSimpleByMaxDuration(
+    n: { voiceParams?: VoiceParams | null },
+  ): boolean {
+    if (!this.simpleNoteShareByMaxDuration) return false;
+    const vp = n.voiceParams;
+    if (!vp) return true;
+    if (
+      isFilterAudible(
+        vp.initialFilterFc,
+        vp.initialFilterQ,
+        vp.modEnvToFilterFc,
+      )
+    ) {
+      return false;
+    }
+    return true;
+  }
+
   makeSimpleNoteKey(
     n: {
       audioBufferId?: number;
@@ -3095,7 +3211,223 @@ export class Player<
     },
     bakeChannelMix: boolean,
   ): string {
+    if (this.canShareSimpleByMaxDuration(n)) {
+      const baseKey = this.makeSimpleNoteKeyBase(n, bakeChannelMix);
+      const maxTicks = this.simpleNoteMaxDurTicks.get(baseKey);
+      if (maxTicks != null && maxTicks > 0 && maxTicks !== Infinity) {
+        const nMax = {
+          ...n,
+          noteDuration: maxTicks / 1000,
+          noteEvent: n.noteEvent
+            ? { ...n.noteEvent, durationTicks: maxTicks }
+            : {
+              duration: maxTicks / 1000,
+              durationTicks: maxTicks,
+              startTime: 0,
+              startTicks: 0,
+              events: [],
+            },
+        };
+        return this.buildNoteCacheKeyParts(nMax, bakeChannelMix, false).join(
+          "|",
+        );
+      }
+    }
     return this.buildNoteCacheKeyParts(n, bakeChannelMix, false).join("|");
+  }
+
+  /**
+   * When simpleNoteShareByMaxDuration is on, return the song-measured max
+   * duration (seconds) for this note's family so the bake matches the
+   * canonical cache key. Otherwise return the note's own duration.
+   */
+  protected resolveSimpleBakeDurationSec(
+    n: {
+      audioBufferId?: number;
+      noteNumber: number;
+      velocity: number;
+      noteDuration: number;
+      noteEvent?: NoteOnEventEntry;
+      channelDetune: number;
+      channelStateArray: Float32Array;
+      programNumber: number;
+      isDrum: boolean;
+      voiceParams: VoiceParams;
+    },
+    bakeChannelMix: boolean,
+  ): number {
+    if (!this.canShareSimpleByMaxDuration(n)) return n.noteDuration;
+    const baseKey = this.makeSimpleNoteKeyBase(n, bakeChannelMix);
+    const maxTicks = this.simpleNoteMaxDurTicks.get(baseKey);
+    if (maxTicks != null && maxTicks > 0 && maxTicks !== Infinity) {
+      // Prefer tempo-stable conversion when durationTicks is available.
+      const ownTicks = n.noteEvent?.durationTicks;
+      if (
+        ownTicks != null && ownTicks > 0 && ownTicks !== Infinity &&
+        n.noteDuration > 0
+      ) {
+        return maxTicks * (n.noteDuration / ownTicks);
+      }
+      return maxTicks / 1000;
+    }
+    return n.noteDuration;
+  }
+
+  /**
+   * Derive a shorter note buffer from a longer cached bake.
+   *
+   * Body [0, noteOff) is identical for any longer bake of the same key, so
+   * it is copied as-is. The release region is rebuilt to match
+   * {@link computeAdsrVolumeGains}: SF2 exponential release from the true
+   * envelope level at note-off, with optional playReleaseCap kill.
+   *
+   * longBuf still carries the long-note ADS envelope past short note-off, so
+   * each release sample is scaled by desiredEnv(t) / longEnv(t).
+   */
+  protected deriveShorterSimpleNote(
+    longBuf: AudioBuffer,
+    requestedDurationSec: number,
+    voiceParams: VoiceParams | null | undefined,
+    sampleRate: number,
+    soundOff = false,
+  ): AudioBuffer {
+    const noteOffTime = Math.max(0, requestedDurationSec);
+    const reqSamples = Math.max(1, Math.ceil(noteOffTime * sampleRate));
+    if (reqSamples >= longBuf.length) return longBuf;
+
+    const releaseVolEnv = voiceParams?.releaseVolEnv ?? 0;
+    // Match classification / bake tail length (incl. classifyReleaseCap).
+    const releaseTailSec = soundOff
+      ? 0
+      : this.classifyReleaseTailSec(releaseVolEnv, false);
+    const releaseSamples = Math.max(
+      0,
+      Math.ceil(releaseTailSec * sampleRate),
+    );
+    const outLen = Math.min(longBuf.length, reqSamples + releaseSamples);
+    if (outLen <= reqSamples) {
+      // Instant cut (soundOff / zero release): just the body prefix.
+      const chCount = longBuf.numberOfChannels as 1 | 2;
+      const out = this.createEmptyBuffer(chCount, reqSamples, sampleRate);
+      for (let c = 0; c < chCount; c++) {
+        out.getChannelData(c).set(
+          longBuf.getChannelData(c).subarray(0, reqSamples),
+        );
+      }
+      return out;
+    }
+
+    const chCount = longBuf.numberOfChannels as 1 | 2;
+    const out = this.createEmptyBuffer(chCount, outLen, sampleRate);
+    for (let c = 0; c < chCount; c++) {
+      const src = longBuf.getChannelData(c);
+      const dst = out.getChannelData(c);
+      const copyLen = Math.min(reqSamples, src.length, outLen);
+      dst.set(src.subarray(0, copyLen));
+    }
+
+    if (!voiceParams) {
+      // No envelope params: exponential from unity over releaseTailSec.
+      const tau = Math.max(1e-4, releaseTailSec * envelopeCurve);
+      for (let c = 0; c < chCount; c++) {
+        const src = longBuf.getChannelData(c);
+        const dst = out.getChannelData(c);
+        for (let i = reqSamples; i < outLen; i++) {
+          const tRel = (i - reqSamples) / sampleRate;
+          const scale = Math.exp(-tRel / tau);
+          dst[i] = (i < src.length ? src[i] : 0) * scale;
+        }
+      }
+      return out;
+    }
+
+    // Envelope curves for the short note-off (desired) and the continuing
+    // long-note ADS path (what is baked into longBuf past short note-off).
+    // attenuationScale=1: relative ratio desired/long cancels absolute scale.
+    const desired = this.computeAdsrVolumeGains(
+      voiceParams,
+      noteOffTime,
+      outLen,
+      sampleRate,
+      1,
+    );
+    // Long bake's note-off is beyond our output so the curve stays on ADS.
+    const longNoteOff = Math.max(
+      noteOffTime + releaseTailSec + 1,
+      longBuf.duration + 1,
+    );
+    const longEnv = this.computeAdsrVolumeGains(
+      voiceParams,
+      longNoteOff,
+      outLen,
+      sampleRate,
+      1,
+    );
+
+    for (let c = 0; c < chCount; c++) {
+      const src = longBuf.getChannelData(c);
+      const dst = out.getChannelData(c);
+      for (let i = reqSamples; i < outLen; i++) {
+        const longG = longEnv[i];
+        const scale = longG > 1e-12 ? desired[i] / longG : 0;
+        dst[i] = (i < src.length ? src[i] : 0) * scale;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Rewrite a BakeNoteEntry so noteDuration / durationTicks match the
+   * song-measured max for this duration-less family (canonical cache key).
+   * No-op when simpleNoteShareByMaxDuration is off or no max is known.
+   */
+  protected withSimpleBakeMaxDuration(
+    n: BakeNoteEntry,
+    bakeChannelMix: boolean,
+  ): BakeNoteEntry {
+    if (!this.canShareSimpleByMaxDuration(n)) return n;
+    const bakeDur = this.resolveSimpleBakeDurationSec(n, bakeChannelMix);
+    if (!(bakeDur > 0) || Math.abs(bakeDur - n.noteDuration) < 1e-9) return n;
+    const baseKey = this.makeSimpleNoteKeyBase(n, bakeChannelMix);
+    const maxTicks = this.simpleNoteMaxDurTicks.get(baseKey);
+    return {
+      ...n,
+      noteDuration: bakeDur,
+      noteEvent: n.noteEvent
+        ? {
+          ...n.noteEvent,
+          duration: bakeDur,
+          durationTicks: maxTicks ?? n.noteEvent.durationTicks,
+        }
+        : n.noteEvent,
+    };
+  }
+
+  /**
+   * If the cached/baked buffer is longer than the note's own duration,
+   * take a prefix and rebuild the SF2 release so the long tail is not mixed.
+   */
+  protected maybeDeriveShorterSimple(
+    buf: AudioBuffer,
+    requestedDurationSec: number,
+    voiceParams: VoiceParams | null | undefined,
+    sampleRate: number,
+    soundOff = false,
+  ): AudioBuffer {
+    if (
+      !this.canShareSimpleByMaxDuration({ voiceParams }) ||
+      !(requestedDurationSec > 0) ||
+      buf.duration <= requestedDurationSec + 0.02
+    ) {
+      return buf;
+    }
+    return this.deriveShorterSimpleNote(
+      buf,
+      requestedDurationSec,
+      voiceParams,
+      sampleRate,
+      soundOff,
+    );
   }
 
   /**
@@ -3817,6 +4149,7 @@ export class Player<
     this.simpleNoteReleaseOnsets = new Map();
     this.simpleNoteCacheReleaseKey = new Map();
     this.simpleNoteRemaining = new Map();
+    this.simpleNoteMaxDurTicks = new Map();
     this.complexNoteBufferCache = new Map();
     this.complexNoteCounts = new Map();
     this.complexNoteRemaining = new Map();
@@ -3847,6 +4180,7 @@ export class Player<
     this.simpleNoteReleaseOnsets = new Map();
     this.simpleNoteCacheReleaseKey = new Map();
     this.simpleNoteRemaining = new Map();
+    this.simpleNoteMaxDurTicks = new Map();
     this.complexNoteBufferCache = new Map();
     this.complexNoteCounts = new Map();
     this.complexNoteRemaining = new Map();
@@ -6680,9 +7014,23 @@ export class Player<
             this.noteCacheRecordSimpleHit();
             this.releaseSimpleNoteIfExhausted(key);
             simpleLookupMs += performance.now() - tLookup0;
-            const gains = this.chunkNoteMixParams(n, entry.length, sampleRate);
+            let useBuf = entry;
+            if (
+              this.canShareSimpleByMaxDuration(n) &&
+              n.noteDuration > 0 &&
+              entry.duration > n.noteDuration + 0.02
+            ) {
+              useBuf = this.deriveShorterSimpleNote(
+                entry,
+                n.noteDuration,
+                n.voiceParams,
+                sampleRate,
+                !!n.noteEvent?.soundOff,
+              );
+            }
+            const gains = this.chunkNoteMixParams(n, useBuf.length, sampleRate);
             simpleHits.push({
-              buffer: entry,
+              buffer: useBuf,
               offset: n.offset,
               gainL: gains.gainL,
               gainR: gains.gainR,
@@ -6753,13 +7101,27 @@ export class Player<
                 this.noteCacheRecordSimpleHit();
                 this.releaseSimpleNoteIfExhausted(item.key);
                 {
+                  let useBuf = again;
+                  if (
+                    this.canShareSimpleByMaxDuration(n) &&
+                    n.noteDuration > 0 &&
+                    again.duration > n.noteDuration + 0.02
+                  ) {
+                    useBuf = this.deriveShorterSimpleNote(
+                      again,
+                      n.noteDuration,
+                      n.voiceParams,
+                      sampleRate,
+                      !!n.noteEvent?.soundOff,
+                    );
+                  }
                   const gains = this.chunkNoteMixParams(
                     n,
-                    again.length,
+                    useBuf.length,
                     sampleRate,
                   );
                   simpleHits.push({
-                    buffer: again,
+                    buffer: useBuf,
                     offset: n.offset,
                     gainL: gains.gainL,
                     gainR: gains.gainR,
@@ -6771,13 +7133,23 @@ export class Player<
                 continue;
               }
             }
+            const bakeMixLive = this.simpleBakeChannelMixForNote(n);
+            const bakeDur = this.resolveSimpleBakeDurationSec(n, bakeMixLive);
             const entry: BakeNoteEntry = {
               channelNumber: n.channelNumber,
               audioBufferId: n.audioBufferId,
               noteNumber: n.noteNumber,
               velocity: n.velocity,
-              noteDuration: n.noteDuration,
-              noteEvent: n.noteEvent,
+              noteDuration: bakeDur,
+              noteEvent: n.noteEvent && bakeDur !== n.noteDuration
+                ? {
+                  ...n.noteEvent,
+                  duration: bakeDur,
+                  durationTicks: this.simpleNoteMaxDurTicks.get(
+                    this.makeSimpleNoteKeyBase(n, bakeMixLive),
+                  ) ?? n.noteEvent.durationTicks,
+                }
+                : n.noteEvent,
               channelDetune: n.channelDetune,
               channelStateArray: n.channelStateArray,
               programNumber: n.programNumber,
@@ -6785,19 +7157,25 @@ export class Player<
               voiceParams: n.voiceParams,
               voice: n.voice,
             };
-            const bakeMixLive = this.simpleBakeChannelMixForNote(n);
             // When preferWorkerBakeDuringLive is set, skip the sync path so
             // tile misses reach bakeSimpleNotesBatch (worker). Previously
             // tryBakeSimpleNoteSync absorbed almost all live misses (raw is
             // usually preloaded), leaving workerBatch=0 despite the flag.
             if (!this.preferWorkerBakeDuringLive) {
               const tSync0 = performance.now();
-              const noteBuf = this.tryBakeSimpleNoteSync(
+              const noteBufRaw = this.tryBakeSimpleNoteSync(
                 entry,
                 bakeMixLive,
                 item.key,
               );
-              if (noteBuf) {
+              if (noteBufRaw) {
+                const noteBuf = this.maybeDeriveShorterSimple(
+                  noteBufRaw,
+                  n.noteDuration,
+                  n.voiceParams,
+                  sampleRate,
+                  !!n.noteEvent?.soundOff,
+                );
                 const syncMs = performance.now() - tSync0;
                 this.simpleMissPathSyncNotes++;
                 this.simpleMissPathSyncMs += syncMs;
@@ -6846,8 +7224,16 @@ export class Player<
               for (let gi = 0; gi < group.length; gi++) {
                 const p = group[gi];
                 simpleLookupMs += p.lookupMs;
-                const noteBuf = bufs[gi] ?? null;
+                let noteBuf = bufs[gi] ?? null;
                 if (noteBuf) {
+                  // Entry was baked at max duration; derive to the note's own length.
+                  noteBuf = this.maybeDeriveShorterSimple(
+                    noteBuf,
+                    p.note.noteDuration,
+                    p.note.voiceParams,
+                    sampleRate,
+                    !!p.note.noteEvent?.soundOff,
+                  );
                   const gains = this.chunkNoteMixParams(
                     p.note,
                     noteBuf.length,
@@ -11172,23 +11558,36 @@ export class Player<
     bakeChannelMix = true,
     fromOuterSlot = false,
   ): Promise<AudioBuffer> {
-    const key = this.makeSimpleNoteKey(n, bakeChannelMix);
-    this.bindSimpleNoteReleaseKey(key, n, bakeChannelMix);
+    // Always look up / bake under the canonical max-duration key, then
+    // derive a shorter buffer for the caller's requested duration.
+    const requestedDur = n.noteDuration;
+    const bakeN = this.withSimpleBakeMaxDuration(n, bakeChannelMix);
+    const key = this.makeSimpleNoteKey(bakeN, bakeChannelMix);
+    this.bindSimpleNoteReleaseKey(key, bakeN, bakeChannelMix);
+    const sampleRate = this.audioContext.sampleRate;
+    const finish = (buf: AudioBuffer): AudioBuffer =>
+      this.maybeDeriveShorterSimple(
+        buf,
+        requestedDur,
+        n.voiceParams,
+        sampleRate,
+        !!n.noteEvent?.soundOff,
+      );
     const cached = this.simpleNoteBufferCache.get(key);
     if (cached instanceof AudioBuffer) {
       this.noteCacheRecordSimpleHit();
-      return cached;
+      return finish(cached);
     }
     if (cached instanceof Promise) {
       this.noteCacheRecordSimpleHit();
-      return await cached;
+      return finish(await cached);
     }
 
     this.noteCacheRecordSimpleMiss();
     const renderPromise = (async () => {
       const buffer = fromOuterSlot
-        ? await this.renderEntryAudioBufferUngated(n, bakeChannelMix)
-        : await this.renderEntryAudioBuffer(n, bakeChannelMix);
+        ? await this.renderEntryAudioBufferUngated(bakeN, bakeChannelMix)
+        : await this.renderEntryAudioBuffer(bakeN, bakeChannelMix);
       this.simpleNoteBufferCache.set(key, buffer);
       this.mixPcmCache.ensure(buffer);
       this.noteCacheTouchPeakSizes();
@@ -11198,7 +11597,7 @@ export class Player<
     this.simpleNoteBufferCache.set(key, renderPromise);
     this.noteCacheTouchPeakSizes();
     try {
-      return await renderPromise;
+      return finish(await renderPromise);
     } catch (err) {
       this.simpleNoteBufferCache.delete(key);
       this.simpleNoteCacheReleaseKey.delete(key);
@@ -11248,15 +11647,24 @@ export class Player<
     const externalInflight: { idx: number; promise: Promise<AudioBuffer> }[] =
       [];
 
+    // Per-entry requested duration (before max-duration rewrite) so we can
+    // derive shorter buffers after baking the canonical long form.
+    const requestedDurs = entries.map((e) => e.noteDuration);
     for (let i = 0; i < entries.length; i++) {
-      const entry = entries[i];
+      const entry = this.withSimpleBakeMaxDuration(entries[i], bakeChannelMix);
       // Use the batch-wide bakeChannelMix so key matches cache writes below.
       const key = this.makeSimpleNoteKey(entry, bakeChannelMix);
       this.bindSimpleNoteReleaseKey(key, entry, bakeChannelMix);
       const cached = this.simpleNoteBufferCache.get(key);
       if (cached instanceof AudioBuffer) {
         this.noteCacheRecordSimpleHit();
-        out[i] = cached;
+        out[i] = this.maybeDeriveShorterSimple(
+          cached,
+          requestedDurs[i],
+          entries[i].voiceParams,
+          this.audioContext.sampleRate,
+          !!entries[i].noteEvent?.soundOff,
+        );
         continue;
       }
       if (cached instanceof Promise) {
@@ -11282,7 +11690,14 @@ export class Player<
         externalInflight.map((x) => x.promise),
       );
       for (let k = 0; k < externalInflight.length; k++) {
-        out[externalInflight[k].idx] = resolved[k];
+        const idx = externalInflight[k].idx;
+        out[idx] = this.maybeDeriveShorterSimple(
+          resolved[k],
+          requestedDurs[idx],
+          entries[idx].voiceParams,
+          this.audioContext.sampleRate,
+          !!entries[idx].noteEvent?.soundOff,
+        );
       }
     }
 
@@ -11355,10 +11770,28 @@ export class Player<
     }>();
 
     const assignOut = (key: string, entryIdx: number, buffer: AudioBuffer) => {
-      out[entryIdx] = buffer;
+      // Cache holds the canonical max-duration buffer; callers get a
+      // derived prefix matching the original requested duration.
+      const sr = this.audioContext.sampleRate;
+      out[entryIdx] = this.maybeDeriveShorterSimple(
+        buffer,
+        requestedDurs[entryIdx],
+        entries[entryIdx].voiceParams,
+        sr,
+        !!entries[entryIdx].noteEvent?.soundOff,
+      );
       const aliases = aliasByKey.get(key);
       if (aliases) {
-        for (let a = 0; a < aliases.length; a++) out[aliases[a]] = buffer;
+        for (let a = 0; a < aliases.length; a++) {
+          const ai = aliases[a];
+          out[ai] = this.maybeDeriveShorterSimple(
+            buffer,
+            requestedDurs[ai],
+            entries[ai].voiceParams,
+            sr,
+            !!entries[ai].noteEvent?.soundOff,
+          );
+        }
       }
     };
 
@@ -11882,7 +12315,16 @@ export class Player<
             // getSimpleNoteBuffer always caches; even one-shot keys are safe
             // here because segment tiles are short and the alternate
             // scheduleSimpleNotesDirect path is unsafe for same-channel polyphony.
+            // Also derives shorter buffers when max-duration sharing is on.
             buf = await this.getSimpleNoteBuffer(bakeInput, false, true); // gate slot held
+          } else {
+            buf = this.maybeDeriveShorterSimple(
+              buf,
+              n.noteDuration,
+              n.voiceParams,
+              this.audioContext.sampleRate,
+              !!n.noteEvent?.soundOff,
+            );
           }
           // SF2 zone pan so stereo L/R layers mix with correct balance.
           const vp = n.voiceParams?.pan ?? 0;
