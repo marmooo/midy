@@ -435,6 +435,21 @@ export class Player<
   chunkBakeMixSumMs: number = 0;
   chunkBakeOacSumMs: number = 0;
   /**
+   * Per-note TypedArray simple-bake cost breakdown (sync + async + batch).
+   * env: ADSR / filter / rate / channel-gain curves
+   * alloc: createEmptyBuffer + src channel slice (memcpy of sample tables)
+   * sample: resample+loop+gains(+filter) loop (main or worker wall)
+   * pan: stereo pan expand after body render
+   * Reset each start with other pipeline stats.
+   */
+  simpleBakeDetailNotes: number = 0;
+  simpleBakeDetailSamples: number = 0;
+  simpleBakeEnvSumMs: number = 0;
+  simpleBakeAllocSumMs: number = 0;
+  simpleBakeSampleSumMs: number = 0;
+  simpleBakePanSumMs: number = 0;
+  simpleBakeFilterNotes: number = 0;
+  /**
    * Chunk simple-miss path breakdown (diagnose bakeMax: main sync vs worker
    * batch vs serial getSimpleNoteBuffer). Reset each start via pipeline stats.
    * - sync: tryBakeSimpleNoteSync hit (main, no await). Skipped when
@@ -5090,6 +5105,30 @@ export class Player<
             `mixSum=${this.chunkBakeMixSumMs.toFixed(0)}ms ` +
             `oacSum=${this.chunkBakeOacSumMs.toFixed(0)}ms`,
         );
+        const n = this.simpleBakeDetailNotes;
+        if (n > 0) {
+          const env = this.simpleBakeEnvSumMs;
+          const alloc = this.simpleBakeAllocSumMs;
+          const sample = this.simpleBakeSampleSumMs;
+          const pan = this.simpleBakePanSumMs;
+          const total = env + alloc + sample + pan;
+          const samples = this.simpleBakeDetailSamples;
+          const pct = (x: number) =>
+            total > 0 ? (100 * x / total).toFixed(0) : "0";
+          console.log(
+            `[midy] simple-bake-detail | notes=${n} ` +
+              `filterNotes=${this.simpleBakeFilterNotes} ` +
+              `samples=${(samples / 1e6).toFixed(2)}M ` +
+              `total=${total.toFixed(0)}ms ` +
+              `| env=${env.toFixed(0)}ms (${pct(env)}%) ` +
+              `alloc=${alloc.toFixed(0)}ms (${pct(alloc)}%) ` +
+              `sample=${sample.toFixed(0)}ms (${pct(sample)}%) ` +
+              `pan=${pan.toFixed(0)}ms (${pct(pan)}%) ` +
+              `| ms/Msample=${
+                samples > 0 ? (sample / samples * 1e6).toFixed(2) : "0"
+              }`,
+          );
+        }
       }
       {
         const mw = this.chunkMixWorkerTiles;
@@ -8769,6 +8808,25 @@ export class Player<
    * rawAudioBufferCache, or if the note needs the OAC path (mod wheel etc.).
    * No await — avoids the multi-second resolved-Promise residual.
    */
+  /** Accumulate TypedArray simple-bake phase timings (miss path only). */
+  protected recordSimpleBakeDetail(
+    length: number,
+    chCount: number,
+    envMs: number,
+    allocMs: number,
+    sampleMs: number,
+    panMs: number,
+    usedFilter: boolean,
+  ): void {
+    this.simpleBakeDetailNotes++;
+    this.simpleBakeDetailSamples += length * Math.max(1, chCount);
+    this.simpleBakeEnvSumMs += envMs;
+    this.simpleBakeAllocSumMs += allocMs;
+    this.simpleBakeSampleSumMs += sampleMs;
+    this.simpleBakePanSumMs += panMs;
+    if (usedFilter) this.simpleBakeFilterNotes++;
+  }
+
   protected tryBakeSimpleNoteSync(
     entry: BakeNoteEntry,
     bakeChannelMix: boolean,
@@ -8844,6 +8902,7 @@ export class Player<
       filterDcGain = qDc.dcGain;
     }
 
+    const tEnv0 = performance.now();
     let channelGain = 1;
     let panLeft = 1;
     let panRight = 1;
@@ -8918,6 +8977,7 @@ export class Player<
     const startOffsetSrc = voiceParams.sample.type === "compressed"
       ? voiceParams.start / audioBuffer.sampleRate
       : 0;
+    const envMs = performance.now() - tEnv0;
 
     // Never return null just to prefer the worker. liveRealtime used to skip
     // awaiting the deferred path; null became missCount>0 and forced the WHOLE
@@ -8925,11 +8985,14 @@ export class Player<
     // bake here when the sample is ready. Worker remains available via
     // getSimpleNoteBuffer when the caller can await.
 
+    const tAlloc0 = performance.now();
     const body = this.createEmptyBuffer(
       audioBuffer.numberOfChannels,
       length,
       sampleRate,
     );
+    const allocMs = performance.now() - tAlloc0;
+    const tSample0 = performance.now();
     this.renderSampleTypedArray(
       audioBuffer,
       body,
@@ -8943,11 +9006,14 @@ export class Player<
       filterQ,
       rateMultipliers,
     );
+    const sampleMs = performance.now() - tSample0;
 
     let out: AudioBuffer;
+    let panMs = 0;
     if (!bakeChannelMix) {
       out = body;
     } else {
+      const tPan0 = performance.now();
       const stereo = this.createEmptyBuffer(2, length, sampleRate);
       const srcL = body.getChannelData(0);
       // Stereo sources: keep both channels and apply pan as balance.
@@ -8968,7 +9034,17 @@ export class Player<
         }
       }
       out = stereo;
+      panMs = performance.now() - tPan0;
     }
+    this.recordSimpleBakeDetail(
+      length,
+      out.numberOfChannels,
+      envMs,
+      allocMs,
+      sampleMs,
+      panMs,
+      filterFreqs != null,
+    );
 
     if (this.simpleNoteCache && cacheKey) {
       this.simpleNoteBufferCache.set(cacheKey, out);
@@ -10472,6 +10548,13 @@ export class Player<
     this.chunkBakeComplexSumMs = 0;
     this.chunkBakeMixSumMs = 0;
     this.chunkBakeOacSumMs = 0;
+    this.simpleBakeDetailNotes = 0;
+    this.simpleBakeDetailSamples = 0;
+    this.simpleBakeEnvSumMs = 0;
+    this.simpleBakeAllocSumMs = 0;
+    this.simpleBakeSampleSumMs = 0;
+    this.simpleBakePanSumMs = 0;
+    this.simpleBakeFilterNotes = 0;
     this.simpleMissPathSyncNotes = 0;
     this.simpleMissPathWorkerBatchNotes = 0;
     this.simpleMissPathWorkerBatchJobs = 0;
@@ -11881,29 +11964,47 @@ export class Player<
     };
 
     const expandToBuffer = (job: Job, mono: Float32Array): AudioBuffer => {
+      const tPan0 = performance.now();
+      let buffer: AudioBuffer;
       if (!bakeChannelMix) {
-        const buffer = this.createEmptyBuffer(1, job.length, job.sampleRate);
+        buffer = this.createEmptyBuffer(1, job.length, job.sampleRate);
         buffer.copyToChannel(mono as Float32Array<ArrayBuffer>, 0);
-        return buffer;
-      }
-      const buffer = this.createEmptyBuffer(2, job.length, job.sampleRate);
-      const left = buffer.getChannelData(0);
-      const right = buffer.getChannelData(1);
-      if (job.panCurveLeft && job.panCurveRight) {
-        for (let i = 0; i < job.length; i++) {
-          const s = mono[i];
-          left[i] = s * job.panCurveLeft[i];
-          right[i] = s * job.panCurveRight[i];
-        }
       } else {
-        const pl = job.panLeft;
-        const pr = job.panRight;
-        for (let i = 0; i < job.length; i++) {
-          const s = mono[i];
-          left[i] = s * pl;
-          right[i] = s * pr;
+        buffer = this.createEmptyBuffer(2, job.length, job.sampleRate);
+        const left = buffer.getChannelData(0);
+        const right = buffer.getChannelData(1);
+        if (job.panCurveLeft && job.panCurveRight) {
+          for (let i = 0; i < job.length; i++) {
+            const s = mono[i];
+            left[i] = s * job.panCurveLeft[i];
+            right[i] = s * job.panCurveRight[i];
+          }
+        } else {
+          const pl = job.panLeft;
+          const pr = job.panRight;
+          for (let i = 0; i < job.length; i++) {
+            const s = mono[i];
+            left[i] = s * pl;
+            right[i] = s * pr;
+          }
         }
       }
+      const panMs = performance.now() - tPan0;
+      const entryAny = job.miss.entry as BakeNoteEntry & {
+        _bakeEnvMs?: number;
+        _bakeAllocMs?: number;
+        _bakeFilter?: boolean;
+        _bakeSampleMs?: number;
+      };
+      this.recordSimpleBakeDetail(
+        job.length,
+        buffer.numberOfChannels,
+        entryAny._bakeEnvMs ?? 0,
+        entryAny._bakeAllocMs ?? 0,
+        entryAny._bakeSampleMs ?? 0,
+        panMs,
+        !!entryAny._bakeFilter,
+      );
       return buffer;
     };
 
@@ -12049,6 +12150,17 @@ export class Player<
           // Main TypedArray batch still serial across notes inside renderChunkOnMain.
           this.simpleMissPathSerialNotes += owned.length;
           this.simpleMissPathSerialMs += performance.now() - tChunk0;
+        }
+        // Attribute sample-loop wall time evenly across notes in this chunk
+        // (worker batch is one postMessage; main path is serial inside).
+        {
+          const sampleChunkMs = performance.now() - tChunk0;
+          const per = owned.length > 0 ? sampleChunkMs / owned.length : 0;
+          for (let k = 0; k < owned.length; k++) {
+            (owned[k].miss.entry as BakeNoteEntry & {
+              _bakeSampleMs?: number;
+            })._bakeSampleMs = per;
+          }
         }
         for (let k = 0; k < owned.length; k++) {
           finishJob(owned[k], expandToBuffer(owned[k], monos[k]));
@@ -12210,6 +12322,7 @@ export class Player<
       }
     }
 
+    const tEnv0 = performance.now();
     const gains = this.computeAdsrVolumeGains(
       voiceParams,
       noteOffTime,
@@ -12232,13 +12345,6 @@ export class Player<
       ? voiceParams.start / audioBuffer.sampleRate
       : 0;
 
-    const srcChCount = audioBuffer.numberOfChannels;
-    const srcChannels: Float32Array[] = new Array(srcChCount);
-    for (let c = 0; c < srcChCount; c++) {
-      // Always slice: sample tables are shared across notes.
-      srcChannels[c] = audioBuffer.getChannelData(c).slice();
-    }
-
     let rateMultipliers: Float32Array | null = null;
     if (onlyBend && entry.noteEvent) {
       // Must match tryBakeSimpleNoteSync / renderSimpleNoteTypedArray:
@@ -12258,6 +12364,25 @@ export class Player<
         totalDuration,
       );
     }
+    const envMs = performance.now() - tEnv0;
+
+    const tAlloc0 = performance.now();
+    const srcChCount = audioBuffer.numberOfChannels;
+    const srcChannels: Float32Array[] = new Array(srcChCount);
+    for (let c = 0; c < srcChCount; c++) {
+      // Always slice: sample tables are shared across notes.
+      srcChannels[c] = audioBuffer.getChannelData(c).slice();
+    }
+    const allocMs = performance.now() - tAlloc0;
+    // Stash for batch path to record after sample/pan complete.
+    (entry as BakeNoteEntry & {
+      _bakeEnvMs?: number;
+      _bakeAllocMs?: number;
+      _bakeFilter?: boolean;
+    })._bakeEnvMs = envMs;
+    (entry as BakeNoteEntry & { _bakeAllocMs?: number })._bakeAllocMs = allocMs;
+    (entry as BakeNoteEntry & { _bakeFilter?: boolean })._bakeFilter =
+      filterFreqs != null;
 
     const params: RenderSampleParams = {
       srcChannels,
@@ -12716,6 +12841,7 @@ export class Player<
       }
     }
 
+    const tEnv0 = performance.now();
     let rateMultipliers: Float32Array | null = null;
     if (onlyBend && entry.noteEvent) {
       const state = entry.channelStateArray;
@@ -12752,6 +12878,9 @@ export class Player<
     const startOffsetSrc = voiceParams.sample.type === "compressed"
       ? voiceParams.start / audioBuffer.sampleRate
       : 0;
+    // channelGain / pan curves above are part of envelope prep; fold any
+    // residual by measuring from rate/gains only (curves already built).
+    const envMs = performance.now() - tEnv0;
 
     // Match OAC: dry = 1ch destination, mix = stereo after pan expand.
     // Render body as mono then expand when bakeChannelMix.
@@ -12759,11 +12888,14 @@ export class Player<
     // per-sample resample/filter loop runs on a worker; curves stay here.
     // Rate-curve (almost-simple bend) is also worker-capable: long onlyBend
     // notes were starving the main event loop when forced on-thread.
+    const tAlloc0 = performance.now();
     const body = this.createEmptyBuffer(
       audioBuffer.numberOfChannels,
       length,
       sampleRate,
     );
+    const allocMs = performance.now() - tAlloc0;
+    const tSample0 = performance.now();
     await this.renderSampleTypedArrayMaybeWorker(
       audioBuffer,
       body,
@@ -12777,11 +12909,22 @@ export class Player<
       filterQ,
       rateMultipliers,
     );
+    const sampleMs = performance.now() - tSample0;
 
     if (!bakeChannelMix) {
+      this.recordSimpleBakeDetail(
+        length,
+        body.numberOfChannels,
+        envMs,
+        allocMs,
+        sampleMs,
+        0,
+        filterFreqs != null,
+      );
       return body;
     }
 
+    const tPan0 = performance.now();
     const stereo = this.createEmptyBuffer(2, length, sampleRate);
     const srcL = body.getChannelData(0);
     const srcR = body.numberOfChannels > 1 ? body.getChannelData(1) : srcL;
@@ -12798,6 +12941,16 @@ export class Player<
         right[i] = srcR[i] * panRight;
       }
     }
+    const panMs = performance.now() - tPan0;
+    this.recordSimpleBakeDetail(
+      length,
+      stereo.numberOfChannels,
+      envMs,
+      allocMs,
+      sampleMs,
+      panMs,
+      filterFreqs != null,
+    );
     return stereo;
   }
 
