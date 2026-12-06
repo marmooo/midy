@@ -309,7 +309,7 @@ export class Player<
   // Typical single-note cost is often ~1–2 (duration + release tail). Dense
   // 1s windows can sum to 50+. Budget ~12–24 splits outliers without
   // one-note tiles. Tune from [midy] chunk-tile-shape costAvg / notesAvg.
-  chunkCostBudget: number = 16;
+  chunkCostBudget: number = 8;
   // Extra weight for complex (automation) notes in the cost estimate.
   chunkComplexCostWeight: number = 1.75;
   maxTiledNoteDuration: number = 4;
@@ -876,7 +876,7 @@ export class Player<
   // Soft cap on notes per chunk tile. When adding a *new onset group* would
   // exceed this, close and start a new tile (same-timestamp chords stay).
   // 0 = disabled. Guards against one huge dense chord/arpeggio tile.
-  maxChunkNotes: number = 24;
+  maxChunkNotes: number = 18;
   // Log a detailed breakdown when a single tile bake exceeds this (ms).
   // Fired under `debug` alone (does not require debugDetail).
   // 0 = disable. Default 40 catches current bakeMax outliers (~45ms); raise
