@@ -5499,6 +5499,7 @@ export class Player<
       entry: BakeNoteEntry;
       count: number;
       earliest: number;
+      duration: number;
     };
     // All simple keys seen while walking; earliest onset tracked.
     const allKeys = new Map<string, Cand>();
@@ -5559,9 +5560,18 @@ export class Player<
                 prev.earliest = offset;
                 prev.entry = entry;
               }
+              // Keep the longer instance as the duration hint for sort.
+              const d = entry.noteDuration;
+              if (d > prev.duration) prev.duration = d;
               continue;
             }
-            allKeys.set(key, { key, entry, count, earliest: offset });
+            allKeys.set(key, {
+              key,
+              entry,
+              count,
+              earliest: offset,
+              duration: entry.noteDuration,
+            });
           }
         },
       });
@@ -5589,8 +5599,16 @@ export class Player<
       if (a.earliest !== b.earliest) return a.earliest - b.earliest;
       return b.count - a.count;
     };
+    // Head: protect song start (earliest first).
     head.sort(byEarliestThenCount);
-    rest.sort(byEarliestThenCount);
+    // Rest: longer notes first — these miss late and dominate bakeMax when
+    // left uncached. Tie-break: earlier onset, then higher reuse count.
+    const byDurationDescThenEarliest = (a: Cand, b: Cand): number => {
+      if (a.duration !== b.duration) return b.duration - a.duration;
+      if (a.earliest !== b.earliest) return a.earliest - b.earliest;
+      return b.count - a.count;
+    };
+    rest.sort(byDurationDescThenEarliest);
 
     const t0 = performance.now();
     let stoppedEarly = false;
