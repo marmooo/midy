@@ -25,13 +25,15 @@ This library provides several files depending on the implementation level.
   - [@marmooo/piano-visualizer](https://marmooo.github.io/piano-visualizer) -
     Beautiful piano visualizer
   - [@marmooo/midi-player](https://marmooo.github.io/midi-player/) - GUI library
-  - [Free MIDI](https://marmooo.github.io/free-midi/) - Free MIDI search for
-    everyone. Free to listen, copy, play, etc.
+  - [Free MIDI](https://marmooo.github.io/free-midi/) - A collection of free
+    MIDI files
   - [midi2audio](https://marmooo.github.io/midi2audio/) - Convert MIDI to audio
     (WAV, MP3, AAC, FLAC, Opus)
   - [Humidy](https://marmooo.github.io/humidy/) - GM2 MIDI mixer app
   - [Timidy](https://marmooo.github.io/timidy/) - Timidity++ style MIDI player
 - Sheet music
+  - [Free Scores](https://marmooo.github.io/free-scores/) - A collection of free
+    sheet music
   - [alphaTab Player](https://marmooo.github.io/alphatab-player/) - Play sheet
     music with alphaTab
   - [OSMD Player](https://marmooo.github.io/osmd-player/) - Play sheet music
