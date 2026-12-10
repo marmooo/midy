@@ -273,25 +273,56 @@ export class Player<
    * Velocity quantization step for simple-note cache keys (item 5).
    * Velocities are rounded to the nearest multiple of this step in the key,
    * and the bake renders at the quantized velocity (see
-   * velocityAdjustedVoiceParams), so key and bake always agree.
-   * Step 4: gain error ≤ ~0.3 dB at normal velocities (60–127; larger
-   * only on near-silent notes), filter cutoff shift ≤ ~38 cents.
-   * Assumes only the SF2 default velocity modulators (velocity →
-   * initialAttenuation amount 960 concave, velocity → initialFilterFc
-   * amount -2400 linear); a bank with custom velocity modulators would
-   * need the step set to 0/1. Set to 0 or 1 to disable (exact velocity).
+   * quantizedBakeVoiceParams), so key and bake always agree. The bake
+   * re-resolves the voice at the quantized velocity through the soundfont
+   * library, so a bank's own velocity modulators are honoured with their
+   * real amounts — no need to set the step to 0/1 for such banks. (The
+   * formula fallback velocityAdjustedVoiceParams hardcodes the SF2
+   * defaults only and is wrong for them; see its comment.)
+   * Set to 0 or 1 to disable (exact velocity).
    *
    * The step is defined in 7-bit units and scaled by velocityMax / 127,
    * so the same setting keeps ~32 bins (and the same relative error) for
    * MIDI 2.0 16-bit velocities too — quantization is defined on normalized
-   * velocity, never on the raw 0–127 range.
+   * velocity, never on the raw 0–127 range. For MIDI 2.0, quantization is
+   * not just an optimization but a precondition for caching: with 16-bit
+   * velocities the exact-velocity key space (65536) almost never hits.
    *
-   * Disabled (0) for now: parts B/C (gain-curve tiles, shift-relative
-   * tile keys) are verified first; set to 4 to enable quantization once
-   * B/C are confirmed working. With 0, keys use exact velocity and the
-   * bake is untouched, so this code is a pure no-op.
+   * Audibility (why step 4). Velocity drives two modulators, and the
+   * quantization error shows up in both. The figures below are for the
+   * SF2 *default* amounts (attenuation 960, filterFc -2400); a bank that
+   * adds its own velocity modulators scales them — GeneralUser GS
+   * "Stereo Grand" has effective amounts 1800 / -6200 (defaults plus
+   * preset 840 / -3800), so its gain error is ~1.9x and its filter error
+   * ~2.6x the default figures, and the measured true v=18→20 level
+   * change there is +2.87 dB (not the +0.92 dB gain-only default figure).
+   * - Gain (initialAttenuation): error = 20*log10(v/vq) dB, so it grows
+   *   at low velocity — ≤ ~0.3 dB at v≥60, ~0.5 dB at v≈32, ~1 dB at
+   *   v≈16 (larger only on near-silent notes).
+   * - Filter (initialFilterFc): error = 2400/127 ≈ 18.9 cents per
+   *   velocity unit, uniform at any velocity — ≤ ~38 cents (2.2% in
+   *   frequency) at step 4. It shifts the whole filter envelope, not
+   *   just a static cutoff.
+   * Loudness JND is ~0.5–1 dB for isolated tones and ~1–3 dB for one
+   * voice in a mix (simultaneous masking within critical bands plus
+   * temporal masking); cutoff JND is ~1–3% isolated and ~2–4x higher
+   * in polyphony. So step 4 is inaudible in a mix and borderline only
+   * on very quiet notes in isolated A/B. The error is per-note random
+   * (like tiny humanization), never a systematic level/brightness shift.
+   * The filter shift is the real cost of quantization: gain error is in
+   * principle mix-compensable (multiply by v/vq at mix time), filter
+   * shift is not (it would need a re-bake or a per-note post-filter).
+   * Step 2 is inaudible essentially everywhere but halves the key
+   * saving; step 8 is defensible in dense mixes only (gain ≤1 dB for
+   * v≥37, filter ≤76 cents).
+   *
+   * Benefit is file-dependent: files whose velocities are already coarse
+   * (most game BGMs) gain ~0% at step 4, while files with dense velocity
+   * variation gain up to ~64% fewer keys. Enabled at 4 after parts B/C
+   * were verified working (2026-12-11 bench: B −37%/−41% bakeAvg on
+   * gain-automated songs).
    */
-  simpleNoteVelocityQuantStep = 0;
+  simpleNoteVelocityQuantStep = 4;
   /**
    * Maximum velocity of the current input: 127 for MIDI 1.0 (default),
    * 65535 for MIDI 2.0. Velocity quantization scales with this range.
@@ -1592,6 +1623,10 @@ export class Player<
     offlinePlayer.cacheMode = "none";
     offlinePlayer.offlineRenderOnly = lightweight;
     offlinePlayer.useAlmostSimplePitchBend = this.useAlmostSimplePitchBend;
+    // Same for velocity quantization (item 5): offline bakes must use the
+    // outer player's step, not the default 0.
+    offlinePlayer.simpleNoteVelocityQuantStep =
+      this.simpleNoteVelocityQuantStep;
     offlineContext.suspend = () => Promise.resolve();
     offlineContext.resume = () => Promise.resolve();
     offlinePlayer.soundFonts = this.soundFonts;
@@ -3805,6 +3840,16 @@ export class Player<
    * step boundary; otherwise returns a shallow copy with only the two
    * velocity-modulated fields shifted (initialAttenuation,
    * initialFilterFc). The shared voiceParams object is never mutated.
+   *
+   * NOTE: this uses the SF2 *default* modulator amounts only
+   * (attenuation 960, filterFc -2400). It is only a fallback for entries
+   * without a Voice (see quantizedBakeVoiceParams). A bank may add its
+   * own preset/instrument velocity modulators on top of the defaults —
+   * GeneralUser GS "Stereo Grand" does exactly that, so its effective
+   * amounts are 1800 / -6200 and this fallback under-corrects by
+   * ~0.8 dB gain and ~60 cents filter (v=18→20 measured 2026-12-11).
+   * Prefer quantizedBakeVoiceParams, which re-resolves through the
+   * soundfont library and is exact for any bank.
    */
   protected velocityAdjustedVoiceParams(
     voiceParams: VoiceParams,
@@ -3823,6 +3868,45 @@ export class Player<
         (Player.velocityFilterCentsNorm(vnQ) -
           Player.velocityFilterCentsNorm(vn)),
     };
+  }
+
+  /**
+   * VoiceParams a simple-note bake should use when velocity quantization
+   * is on: the voice resolved at the QUANTIZED velocity (item 5).
+   *
+   * Re-resolving through getVoiceParams (which runs the soundfont
+   * library's transformAllParams) is exact for any bank: it applies the
+   * bank's own velocity modulators with their real amounts, including
+   * preset/instrument modulators that ADD to the SF2 defaults. The
+   * formula fallback (velocityAdjustedVoiceParams) hardcodes the defaults
+   * only and is wrong for such banks — GeneralUser GS "Stereo Grand"
+   * has effective amounts 1800 / -6200 (defaults 960 / -2400 plus preset
+   * 840 / -3800), so the fallback bakes v=18 at +0.92 dB / +38 cents
+   * instead of the true +1.72 dB / +98 cents, and a shared v=20 note
+   * comes out -1.51 dB (measured 2026-12-11). Re-resolving also covers
+   * any other velocity modulator a bank might define, which the two-field
+   * formula cannot.
+   *
+   * The controller state is the entry's channel snapshot with only the
+   * velocity (and key) replaced, so CC7/CC11/pan/etc. stay exactly as
+   * the bake already uses them. Returns the entry's voiceParams unchanged
+   * when quantization is off, the velocity is already on a step boundary,
+   * or the entry carries no Voice (fallback to the formula then).
+   */
+  protected quantizedBakeVoiceParams(entry: BakeNoteEntry): VoiceParams {
+    const vQ = this.quantizedVelocity(entry.velocity);
+    if (vQ === entry.velocity) return entry.voiceParams;
+    const voice = entry.voice;
+    if (!voice) {
+      return this.velocityAdjustedVoiceParams(
+        entry.voiceParams,
+        entry.velocity,
+      );
+    }
+    const state = entry.channelStateArray.slice();
+    state[2] = vQ / 127;
+    state[3] = entry.noteNumber / 127;
+    return getVoiceParams(voice, state);
   }
 
   // Shared key body for simple + complex note caches.
@@ -3852,7 +3936,7 @@ export class Player<
       ? Math.round(n.channelDetune)
       : Math.round(n.channelDetune * 100) / 100;
     // Simple keys quantize velocity (item 5); the bake renders at the same
-    // quantized velocity via velocityAdjustedVoiceParams, so key and bake
+    // quantized velocity via quantizedBakeVoiceParams, so key and bake
     // agree. Complex keys keep exact velocity (their bakes are not
     // adjusted).
     const velKey = complex ? n.velocity : this.quantizedVelocity(n.velocity);
@@ -8708,6 +8792,11 @@ export class Player<
     // renderWholeSongLive always bakes with the default (false), so A/B
     // flag-on vs flag-off compares identical audio (onset-bent, bend-up, …).
     offlinePlayer.useAlmostSimplePitchBend = this.useAlmostSimplePitchBend;
+    // Same for velocity quantization (item 5): the offline player builds
+    // its own cache keys and bakes, so without this copy it always uses
+    // the default step 0 and the render ignores the setting entirely.
+    offlinePlayer.simpleNoteVelocityQuantStep =
+      this.simpleNoteVelocityQuantStep;
     // Absolute time base: no real-time start delay / resume offset.
     offlinePlayer.startTime = 0;
     offlinePlayer.resumeTime = 0;
@@ -9128,11 +9217,10 @@ export class Player<
     cacheKey: string,
   ): AudioBuffer | null {
     // Item 5: bake at the quantized velocity so the buffer matches its
-    // (quantized) cache key.
-    const voiceParams = this.velocityAdjustedVoiceParams(
-      entry.voiceParams,
-      entry.velocity,
-    );
+    // (quantized) cache key. Re-resolves through the soundfont library
+    // so bank-specific velocity modulators are honoured (see
+    // quantizedBakeVoiceParams).
+    const voiceParams = this.quantizedBakeVoiceParams(entry);
     if (!voiceParams) return null;
     // TypedArray path only when mod wheel is idle (same gate as async path).
     const modDepth = entry.channelStateArray?.[128 + 1] ?? 0;
@@ -12350,13 +12438,12 @@ export class Player<
     const requestedDur = n.noteDuration;
     // Item 5: bake at the quantized velocity so the buffer matches its
     // (quantized) cache key — covers both the TypedArray and the OAC
-    // fallback renders below. Fresh object; never mutate the caller's entry.
+    // fallback renders below. Fresh object; never mutate the caller's
+    // entry. Re-resolves through the soundfont library so bank-specific
+    // velocity modulators are honoured (see quantizedBakeVoiceParams).
     const bakeN: BakeNoteEntry = {
       ...this.withSimpleBakeMaxDuration(n, bakeChannelMix),
-      voiceParams: this.velocityAdjustedVoiceParams(
-        n.voiceParams,
-        n.velocity,
-      ),
+      voiceParams: this.quantizedBakeVoiceParams(n),
     };
     const key = this.makeSimpleNoteKey(bakeN, bakeChannelMix);
     this.bindSimpleNoteReleaseKey(key, bakeN, bakeChannelMix);
@@ -12896,11 +12983,10 @@ export class Player<
     panCurveRight: Float32Array | null;
   }> {
     // Item 5: bake at the quantized velocity so the buffer matches its
-    // (quantized) cache key.
-    const voiceParams = this.velocityAdjustedVoiceParams(
-      entry.voiceParams,
-      entry.velocity,
-    );
+    // (quantized) cache key. Re-resolves through the soundfont library
+    // so bank-specific velocity modulators are honoured (see
+    // quantizedBakeVoiceParams).
+    const voiceParams = this.quantizedBakeVoiceParams(entry);
     const releaseEndDuration = entry.noteEvent?.soundOff
       ? 0
       : voiceParams.releaseVolEnv * envelopeCurve * 5;

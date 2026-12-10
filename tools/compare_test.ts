@@ -7,6 +7,7 @@
 //   compare-pitch_test.ts        pitch bend, RPN pitch-bend range
 //   compare-controllers_test.ts  CC7/10/11, sustain, all-off, CC1 modulation
 //   compare-dynamics_test.ts     velocity soft/loud
+//   compare-velocity-quant_test.ts velocity quantization (step 4) sound diff
 //   compare-polyphony_test.ts    two-note polyphony
 //
 // Scenario MIDI builders live in gen-midi-scenarios.ts (incl. modulation).
@@ -16,6 +17,7 @@
 //                tools/compare-pitch_test.ts \
 //                tools/compare-controllers_test.ts \
 //                tools/compare-dynamics_test.ts \
+//                tools/compare-velocity-quant_test.ts \
 //                tools/compare-polyphony_test.ts \
 //                tools/compare-almost-simple_test.ts
 //

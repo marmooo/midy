@@ -81,11 +81,13 @@ function bytesFromBase64(base64) {
  *   cacheMode: "none"|"note"|"segment"|"chunk"|"audio"|"worklet",
  *   sampleRate?: number,
  *   useAlmostSimplePitchBend?: boolean,
+ *   simpleNoteVelocityQuantStep?: number,
  *   timingOnly?: boolean,
  * }} params
  * @returns {Promise<{
  *   wavBase64?: string,
  *   useAlmostSimplePitchBend: boolean,
+ *   simpleNoteVelocityQuantStep: number,
  *   cacheMode: string,
  *   loadMidiMs: number,
  *   renderMs: number,
@@ -117,10 +119,21 @@ async function renderMidyMode(params) {
     }
     player.useAlmostSimplePitchBend = !!params.useAlmostSimplePitchBend;
   }
-  // Echo so headless tests can prove the flag took effect (see page console).
+  if (params.simpleNoteVelocityQuantStep != null) {
+    if (typeof player.simpleNoteVelocityQuantStep === "undefined") {
+      throw new Error(
+        "simpleNoteVelocityQuantStep requested but Midy build has no such property — rebuild dist/midy.js from patched player.ts",
+      );
+    }
+    player.simpleNoteVelocityQuantStep =
+      params.simpleNoteVelocityQuantStep | 0;
+  }
+  // Echo so headless tests can prove the flags took effect (see page console).
   console.log(
     `[midy-harness] useAlmostSimplePitchBend=${player.useAlmostSimplePitchBend} ` +
-      `(requested=${params.useAlmostSimplePitchBend}) cacheMode=${params.cacheMode}`,
+      `(requested=${params.useAlmostSimplePitchBend}) ` +
+      `simpleNoteVelocityQuantStep=${player.simpleNoteVelocityQuantStep} ` +
+      `(requested=${params.simpleNoteVelocityQuantStep}) cacheMode=${params.cacheMode}`,
   );
   if (
     params.useAlmostSimplePitchBend != null &&
@@ -128,6 +141,15 @@ async function renderMidyMode(params) {
   ) {
     throw new Error(
       `useAlmostSimplePitchBend did not stick: requested=${params.useAlmostSimplePitchBend} actual=${player.useAlmostSimplePitchBend}`,
+    );
+  }
+  if (
+    params.simpleNoteVelocityQuantStep != null &&
+    player.simpleNoteVelocityQuantStep !==
+      (params.simpleNoteVelocityQuantStep | 0)
+  ) {
+    throw new Error(
+      `simpleNoteVelocityQuantStep did not stick: requested=${params.simpleNoteVelocityQuantStep} actual=${player.simpleNoteVelocityQuantStep}`,
     );
   }
 
@@ -172,6 +194,7 @@ async function renderMidyMode(params) {
 
   const out = {
     useAlmostSimplePitchBend: !!player.useAlmostSimplePitchBend,
+    simpleNoteVelocityQuantStep: player.simpleNoteVelocityQuantStep,
     cacheMode: params.cacheMode,
     loadSfMs,
     loadMidiMs,

@@ -54,6 +54,9 @@ export interface RenderMidyModeOptions {
   sampleRate?: number;
   /** Enable almost-simple pitch-bend TypedArray path for this render. */
   useAlmostSimplePitchBend?: boolean;
+  /** Velocity quantization step for simple-note cache keys (item 5A).
+   * 0 disables quantization; set before loadMIDI by the harness. */
+  simpleNoteVelocityQuantStep?: number;
   /** Show the browser window instead of headless — handy for debugging a
    * harness that silently produces nothing. Default: false. */
   headed?: boolean;
@@ -537,6 +540,7 @@ function parseRenderResult(
   result: string | {
     wavBase64: string;
     useAlmostSimplePitchBend?: boolean;
+    simpleNoteVelocityQuantStep?: number;
     cacheMode?: string;
   },
   options: RenderMidyModeOptions,
@@ -548,6 +552,13 @@ function parseRenderResult(
       console.warn(
         "[render-midy-headless] harness returned bare base64; " +
           "cannot verify useAlmostSimplePitchBend was applied. " +
+          "Update tools/midy-harness.js.",
+      );
+    }
+    if (options.simpleNoteVelocityQuantStep != null) {
+      console.warn(
+        "[render-midy-headless] harness returned bare base64; " +
+          "cannot verify simpleNoteVelocityQuantStep was applied. " +
           "Update tools/midy-harness.js.",
       );
     }
@@ -563,6 +574,20 @@ function parseRenderResult(
       if (actual !== requested) {
         throw new Error(
           `useAlmostSimplePitchBend mismatch: requested=${requested} ` +
+            `actual=${actual}. Rebuild dist/midy.js and ensure harness sets the flag.`,
+        );
+      }
+    }
+    if (options.simpleNoteVelocityQuantStep != null) {
+      const actual = result.simpleNoteVelocityQuantStep;
+      const requested = options.simpleNoteVelocityQuantStep | 0;
+      console.log(
+        `[render-midy-headless] simpleNoteVelocityQuantStep ` +
+          `requested=${requested} actual=${actual} mode=${options.cacheMode}`,
+      );
+      if (actual !== requested) {
+        throw new Error(
+          `simpleNoteVelocityQuantStep mismatch: requested=${requested} ` +
             `actual=${actual}. Rebuild dist/midy.js and ensure harness sets the flag.`,
         );
       }
@@ -623,10 +648,12 @@ export async function renderMidyMode(
             cacheMode: options.cacheMode,
             sampleRate: options.sampleRate ?? 48000,
             useAlmostSimplePitchBend: options.useAlmostSimplePitchBend,
+            simpleNoteVelocityQuantStep: options.simpleNoteVelocityQuantStep,
           },
         ) as string | {
           wavBase64: string;
           useAlmostSimplePitchBend?: boolean;
+          simpleNoteVelocityQuantStep?: number;
           cacheMode?: string;
         };
         return parseRenderResult(result, options);
@@ -656,10 +683,12 @@ export async function renderMidyMode(
         cacheMode: options.cacheMode,
         sampleRate: options.sampleRate ?? 48000,
         useAlmostSimplePitchBend: options.useAlmostSimplePitchBend,
+        simpleNoteVelocityQuantStep: options.simpleNoteVelocityQuantStep,
       },
     ) as string | {
       wavBase64: string;
       useAlmostSimplePitchBend?: boolean;
+      simpleNoteVelocityQuantStep?: number;
       cacheMode?: string;
     };
     return parseRenderResult(result, options);
@@ -691,7 +720,7 @@ if (import.meta.main) {
   const args = parseArgs(Deno.args);
   if (!args["harness-dir"] || !args.midi || !args.sf2 || !args.out) {
     console.error(
-      "usage: deno run -A tools/render-midy-headless.ts --harness-dir <dir> --midi <path> --sf2 <path> --mode <cacheMode> --out <path> [--root-dir .] [--rate 48000] [--headed]",
+      "usage: deno run -A tools/render-midy-headless.ts --harness-dir <dir> --midi <path> --sf2 <path> --mode <cacheMode> --out <path> [--root-dir .] [--rate 48000] [--quant-step N] [--headed]",
     );
     Deno.exit(1);
   }
@@ -702,6 +731,9 @@ if (import.meta.main) {
     soundFontPath: args.sf2,
     cacheMode: (args.mode as CacheMode) ?? "segment",
     sampleRate: args.rate ? Number(args.rate) : undefined,
+    simpleNoteVelocityQuantStep: args["quant-step"]
+      ? Number(args["quant-step"])
+      : undefined,
     headed: args.headed === "true",
     executablePath: args["executable-path"],
   });

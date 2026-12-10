@@ -11,10 +11,7 @@
 // Usage:
 //   deno test -A tests/tile-mix-cache_test.ts
 
-import {
-  assertEquals,
-  assertNotEquals,
-} from "./mock-shared.ts";
+import { assertEquals, assertNotEquals } from "./mock-shared.ts";
 import { assertStrictEquals } from "@std/assert";
 import { TileMixCache } from "../src/tile-mix-cache.ts";
 

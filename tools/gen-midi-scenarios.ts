@@ -1012,6 +1012,55 @@ export function buildVelocityDynamicsMidi(options?: {
 }
 
 /**
+ * Velocity-quantization scenario (item 5A): six single piano notes whose
+ * velocities sit at the worst-case rounding points of step-4 quantization
+ * (≡ 2 mod 4 → |v − vq| = 2, the maximum error), plus two step-4-boundary
+ * controls (≡ 0 mod 4) where quantization is a no-op. Notes run quiet-first
+ * so each measurement window's predecessor tail is quieter than the note
+ * itself (the loudest predecessor tail stays ≪ the measured note).
+ *
+ * Timeline (seconds, note 60, 1s spacing, 0.8s each):
+ *   0.0  v=18  → 20  (worst gain case, +0.92 dB; filter +38 cents)
+ *   1.0  v=20  (control: step-4 boundary; under step 8 it would move to
+ *              24, gain +1.58 dB — so this also catches a step-size change)
+ *   2.0  v=34  → 36  (gain +0.49 dB; filter +38 cents)
+ *   3.0  v=66  → 68  (gain +0.26 dB; filter +38 cents)
+ *   4.0  v=102 → 104 (gain +0.17 dB; filter +38 cents)
+ *   5.0  v=100 (control: step-4 boundary; under step 8 it would move to
+ *              104, gain +0.34 dB)
+ *   (+ tail)
+ */
+export function buildVelocityQuantMidi(options?: {
+  noteNumber?: number;
+  channel?: number;
+  program?: number;
+  noteDuration?: number;
+  spacing?: number;
+  tailSilence?: number;
+}): Uint8Array {
+  const channel = options?.channel ?? 0;
+  const noteDuration = options?.noteDuration ?? 0.8;
+  const spacing = options?.spacing ?? 1.0;
+  const noteNumber = options?.noteNumber ?? 60;
+  const velocities = [18, 20, 34, 66, 102, 100];
+  return buildScenarioMidi({
+    notes: velocities.map((velocity, i) => ({
+      time: i * spacing,
+      channel,
+      noteNumber,
+      velocity,
+      duration: noteDuration,
+    })),
+    controllers: [
+      { time: 0, channel, controllerType: 7, value: 100 },
+      { time: 0, channel, controllerType: 11, value: 100 },
+    ],
+    programs: { [channel]: options?.program ?? 0 },
+    tailSilence: options?.tailSilence ?? 1.5,
+  });
+}
+
+/**
  * Sustain pedal scenario: note-off while sustain is held, then pedal release.
  * Without sustain the note would be silent after note-off; with sustain it
  * must keep sounding until pedal up.
