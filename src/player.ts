@@ -62,6 +62,33 @@ import { TileMixCache, type TileMixEntryInput } from "./tile-mix-cache.ts";
 import { isAudioWorkletUsable, WorkletEngine } from "./worklet-engine.ts";
 import { WORKLET_MAX_VOICES } from "./worklet-protocol.ts";
 
+/** Item 4 — curve scratch pool kinds (see the pool comment above the builders). */
+type CurveKind = "gains" | "freqs" | "rates";
+type CurveScratch = Record<CurveKind, Float32Array[]>;
+
+/**
+ * Grow-only scratch for one curve kind at one slot; returns a view of
+ * exactly `length`. A detached buffer (worker transferable mode took it)
+ * is detected via byteLength 0 and replaced, never handed out detached.
+ * The returned view is scratch: the caller must consume it (copy /
+ * transfer / render) before the same (kind, slot) is acquired again.
+ */
+function acquireCurveScratch(
+  scratch: CurveScratch,
+  kind: CurveKind,
+  slot: number,
+  length: number,
+): Float32Array {
+  const slots = scratch[kind];
+  let buf = slots[slot];
+  if (!buf || buf.byteLength === 0 || buf.length < length) {
+    const cap = Math.max(length, (buf?.length ?? 0) * 2);
+    buf = new Float32Array(cap);
+    slots[slot] = buf;
+  }
+  return buf.subarray(0, length);
+}
+
 /** Per-tile mix phase timings filled by mixEntriesToBuffer (chunk-heavy logs). */
 type MixTileDetail = {
   prepareMs: number;
@@ -9048,6 +9075,8 @@ export class Player<
         length,
         sampleRate,
         totalDuration,
+        // Item 4: pooled scratch (slot 0, single-note path).
+        this.acquireCurveBuffer("rates", 0, length),
       );
     }
 
@@ -9057,6 +9086,8 @@ export class Player<
       length,
       sampleRate,
       filterDcGain * (channelGainCurve ? 1 : channelGain),
+      // Item 4: pooled scratch (slot 0, single-note path).
+      this.acquireCurveBuffer("gains", 0, length),
     );
     if (channelGainCurve) {
       for (let i = 0; i < length; i++) gains[i] *= channelGainCurve[i];
@@ -9066,6 +9097,9 @@ export class Player<
       length,
       sampleRate,
       noteOffTime,
+      // Item 4: pooled scratch (slot 0); only when audible, otherwise
+      // the curve is null and no scratch is needed.
+      filterAudible ? this.acquireCurveBuffer("freqs", 0, length) : undefined,
     );
     const startOffsetSrc = voiceParams.sample.type === "compressed"
       ? voiceParams.start / audioBuffer.sampleRate
@@ -9750,6 +9784,52 @@ export class Player<
     }
   }
 
+  // Item 4 — per-note curve scratch pool.
+  //
+  // computeAdsrVolumeGains / computeFilterFreqCurve / computePitchBendRateCurve
+  // used to allocate a fresh Float32Array(destLen) per baked note (up to
+  // ~200 notes per tile batch, each 100KB+). The builders now accept an
+  // optional `out` buffer and fill it instead of allocating; callers get
+  // that buffer from a grow-only scratch pool.
+  //
+  // Ownership rules (read before reusing a slot):
+  // - A returned view is scratch: valid only until the same (kind, slot)
+  //   is acquired again, or until its consumer has copied / transferred /
+  //   rendered it. Nobody may retain a view across those points.
+  // - Slot 0 of the shared pool is the single-note slot
+  //   (tryBakeSimpleNoteSync, renderSimpleNoteTypedArray). Its consumers
+  //   copy or transfer the curves synchronously before the first await
+  //   (worker pool slices or transfers inside renderSample /
+  //   renderSamplesBatch; Wasm copies into wasm memory; the main-thread
+  //   render is synchronous), so a concurrent single-note bake cannot
+  //   clobber a view that is still in flight.
+  // - Batch slots (0..MAX_NOTES_PER_BATCH-1, one per chunk position) live
+  //   in a scratch record owned by one bakeSimpleNotesBatch call. Chunks
+  //   render (and their postMessage copies/transfers) before the next
+  //   chunk's prepares begin, so reuse across chunks is safe. A separate
+  //   record per call means concurrent tile bakes cannot alias each other.
+  // - Worker transferable mode detaches the gains/filterFreqs buffer it is
+  //   given (rate curves are sliced first, so they survive). acquire
+  //   detects a detached buffer (byteLength 0) and allocates a fresh one,
+  //   so a pooled buffer is never handed out detached — a zero-length rate
+  //   view would otherwise silently drop the bend (wrong pitch).
+  // - Deliberately NOT pooled: the long-note trim path (two ADSR curves
+  //   alive at once) and the gain/pan channel curves (retained in mix
+  //   entries across the tile mix). Those keep fresh allocations.
+  // - Deliberately NOT cached/shared across notes: identical curves for
+  //   same length/velocity would alias, and worker transfer would detach
+  //   the shared entry. Pool reuse across sequential bakes is the safe
+  //   form of "same length reuse".
+  private curveScratch: CurveScratch = { gains: [], freqs: [], rates: [] };
+
+  protected acquireCurveBuffer(
+    kind: CurveKind,
+    slot: number,
+    length: number,
+  ): Float32Array {
+    return acquireCurveScratch(this.curveScratch, kind, slot, length);
+  }
+
   // Build a per-sample channel gain curve for almost-simple notes with
   // mid-note CC7/CC11. Absolute SF2 concave gains (same as updateChannelVolume);
   // voice params no longer include vol/expr modulators (channel owns them).
@@ -9784,17 +9864,26 @@ export class Player<
     steps.sort((a, b) => a.t - b.t);
     // Channel owns absolute SF2 vol/expr (see updateChannelVolume);
     // bake the absolute trajectory so dry-mix notes stay correct.
-    const invSr = 1 / sampleRate;
-    let si = 0;
+    // Item 4 block-rate: the curve is piecewise constant (one gain per
+    // step), so fill each step's sample range instead of assigning
+    // per sample. Same values; a step boundary may land one sample
+    // either way when it is not sample-aligned (inaudible).
     const refGain = DEFAULT_SF2_VOLUME_EXPR_GAIN;
-    let curGain = sf2VolumeExprGain(steps[0].vol, steps[0].expr) / refGain;
-    for (let i = 0; i < length; i++) {
-      const t = i * invSr;
-      while (si + 1 < steps.length && steps[si + 1].t <= t + 1e-9) {
-        si++;
-        curGain = sf2VolumeExprGain(steps[si].vol, steps[si].expr) / refGain;
-      }
-      curve[i] = curGain;
+    let start = 0;
+    for (let s = 0; s < steps.length; s++) {
+      const gain = sf2VolumeExprGain(steps[s].vol, steps[s].expr) / refGain;
+      const nextT = s + 1 < steps.length ? steps[s + 1].t : tMax;
+      const end = Math.min(length, Math.ceil(nextT * sampleRate));
+      if (end > start) curve.fill(gain, start, end);
+      start = Math.max(start, end);
+    }
+    if (start < length) {
+      const last = steps[steps.length - 1];
+      curve.fill(
+        sf2VolumeExprGain(last.vol, last.expr) / refGain,
+        start,
+        length,
+      );
     }
     return curve;
   }
@@ -9826,19 +9915,23 @@ export class Player<
       steps.push({ t, pan: raw });
     }
     steps.sort((a, b) => a.t - b.t);
-    const invSr = 1 / sampleRate;
-    let si = 0;
-    let curPan = steps[0].pan;
-    let cur = this.panToGain(curPan);
-    for (let i = 0; i < length; i++) {
-      const t = i * invSr;
-      while (si + 1 < steps.length && steps[si + 1].t <= t + 1e-9) {
-        si++;
-        curPan = steps[si].pan;
-        cur = this.panToGain(curPan);
+    // Item 4 block-rate: piecewise constant per step, fill each step's
+    // sample range (same values as the per-sample loop).
+    let start = 0;
+    for (let s = 0; s < steps.length; s++) {
+      const cur = this.panToGain(steps[s].pan);
+      const nextT = s + 1 < steps.length ? steps[s + 1].t : tMax;
+      const end = Math.min(length, Math.ceil(nextT * sampleRate));
+      if (end > start) {
+        left.fill(cur.gainLeft, start, end);
+        right.fill(cur.gainRight, start, end);
       }
-      left[i] = cur.gainLeft;
-      right[i] = cur.gainRight;
+      start = Math.max(start, end);
+    }
+    if (start < length) {
+      const cur = this.panToGain(steps[steps.length - 1].pan);
+      left.fill(cur.gainLeft, start, length);
+      right.fill(cur.gainRight, start, length);
     }
     return { left, right };
   }
@@ -9879,8 +9972,12 @@ export class Player<
     length: number,
     sampleRate: number,
     tMax: number,
+    out?: Float32Array,
   ): Float32Array {
-    const rates = new Float32Array(length);
+    // Item 4: fill a caller-provided scratch buffer instead of allocating.
+    const rates = out && out.length >= length
+      ? out.subarray(0, length)
+      : new Float32Array(length);
     type Step = { t: number; abs: number };
     // Reconstruct absolute 0..16383 from normalized storage (value/16383).
     const onsetAbs = Math.max(
@@ -9912,7 +10009,6 @@ export class Player<
         compact.push(s);
       }
     }
-    const invSr = 1 / sampleRate;
     const centsPerUnit = pitchWheelSensitivity * 12800;
     const absRate = (abs: number): number => {
       const signed = (abs - 8192) / 8192;
@@ -9924,15 +10020,20 @@ export class Player<
     // detuneWithoutPitchWheel). Relative-to-onset was fragile when the
     // onset snapshot and channelDetune disagreed — mid-note returns to
     // center then stayed at the onset pitch (onset-bent chunk failure).
-    let si = 0;
-    let curAbs = compact[0].abs;
-    for (let i = 0; i < length; i++) {
-      const t = i * invSr;
-      while (si + 1 < compact.length && compact[si + 1].t <= t + 1e-9) {
-        si++;
-        curAbs = compact[si].abs;
-      }
-      rates[i] = absRate(curAbs);
+    // Item 4 block-rate: the curve is piecewise constant (one rate per
+    // step), so fill each step's sample range instead of assigning
+    // per sample. Same values; a step boundary may land one sample
+    // either way when it is not sample-aligned (inaudible).
+    let start = 0;
+    for (let s = 0; s < compact.length; s++) {
+      const rate = absRate(compact[s].abs);
+      const nextT = s + 1 < compact.length ? compact[s + 1].t : tMax;
+      const end = Math.min(length, Math.ceil(nextT * sampleRate));
+      if (end > start) rates.fill(rate, start, end);
+      start = Math.max(start, end);
+    }
+    if (start < length) {
+      rates.fill(absRate(compact[compact.length - 1].abs), start, length);
     }
     return rates;
   }
@@ -9997,8 +10098,12 @@ export class Player<
     length: number,
     sampleRate: number,
     attenuationScale = 1,
+    out?: Float32Array,
   ): Float32Array {
-    const gains = new Float32Array(length);
+    // Item 4: fill a caller-provided scratch buffer instead of allocating.
+    const gains = out && out.length >= length
+      ? out.subarray(0, length)
+      : new Float32Array(length);
     const attackVolume = cbToRatio(-voiceParams.initialAttenuation) *
       attenuationScale;
     const sustainVolume = attackVolume *
@@ -10045,41 +10150,62 @@ export class Player<
     }
     const killStart = capPlay ? Math.max(noteOffTime, capEnd) : Infinity;
     const killEnd = killStart + killSec;
-    for (let i = 0; i < length; i++) {
+    // Item 4 block-rate: the envelope is constant over delay / hold /
+    // sustain (and over the killed tail), so fill those stretches and
+    // run the per-sample Math.pow / Math.exp only inside the attack /
+    // decay / release ramps, with the same formulas as before. Segment
+    // boundaries are sample indices of the same time comparisons, so a
+    // boundary sample may land one index either way when it is not
+    // sample-aligned; the ramp formulas are continuous there, so the
+    // value difference is at most one ramp step (inaudible).
+    const idx = (t: number): number =>
+      Math.max(0, Math.min(length, Math.ceil(t * sampleRate)));
+    const relStart = idx(noteOffTime);
+    // Pre-release: delay (0) / attack (ramp) / hold / decay (ramp) / sustain.
+    const d1 = Math.min(relStart, idx(delay));
+    const a1 = Math.min(relStart, idx(attackEnd));
+    const h1 = Math.min(relStart, idx(holdEnd));
+    const dec1 = Math.min(relStart, idx(decayEnd));
+    if (d1 > 0) gains.fill(0, 0, d1);
+    for (let i = d1; i < a1; i++) {
       const t = i * invSr;
-      if (t < noteOffTime) {
-        if (t < delay) {
-          gains[i] = 0;
-        } else if (t < attackEnd) {
-          const frac = attackDur > 0 ? (t - delay) / attackDur : 1;
-          const startG = 1e-6;
-          gains[i] = startG * Math.pow(attackVolume / startG, frac);
-        } else if (t < holdEnd) {
-          gains[i] = attackVolume;
-        } else if (t < decayEnd) {
-          const frac = decayDur > 0 ? (t - holdEnd) / decayDur : 1;
-          gains[i] = attackVolume *
-            Math.pow(sustainVolume / attackVolume, frac);
-        } else {
-          gains[i] = sustainVolume;
-        }
-      } else if (capPlay && t >= killStart) {
-        if (t >= killEnd || killSec <= 0) {
-          gains[i] = 0;
-        } else {
-          const g0 = (timeConstant <= 0 || gainAtNoteOff === 0)
-            ? 0
-            : gainAtNoteOff *
-              Math.exp(-(killStart - noteOffTime) / timeConstant);
-          gains[i] = g0 * (1 - (t - killStart) / killSec);
-        }
-      } else {
-        if (timeConstant <= 0 || gainAtNoteOff === 0) {
-          gains[i] = 0;
-        } else {
+      const frac = attackDur > 0 ? (t - delay) / attackDur : 1;
+      const startG = 1e-6;
+      gains[i] = startG * Math.pow(attackVolume / startG, frac);
+    }
+    if (h1 > a1) gains.fill(attackVolume, a1, h1);
+    for (let i = h1; i < dec1; i++) {
+      const t = i * invSr;
+      const frac = decayDur > 0 ? (t - holdEnd) / decayDur : 1;
+      gains[i] = attackVolume *
+        Math.pow(sustainVolume / attackVolume, frac);
+    }
+    if (relStart > dec1) gains.fill(sustainVolume, dec1, relStart);
+    // Release: exponential decay, then (when capped) a linear kill to 0.
+    if (relStart < length) {
+      if (timeConstant <= 0 || gainAtNoteOff === 0) {
+        gains.fill(0, relStart, length);
+      } else if (!capPlay) {
+        for (let i = relStart; i < length; i++) {
+          const t = i * invSr;
           gains[i] = gainAtNoteOff *
             Math.exp(-(t - noteOffTime) / timeConstant);
         }
+      } else {
+        const k1 = Math.max(relStart, idx(killStart));
+        const k2 = Math.max(k1, idx(killEnd));
+        for (let i = relStart; i < k1; i++) {
+          const t = i * invSr;
+          gains[i] = gainAtNoteOff *
+            Math.exp(-(t - noteOffTime) / timeConstant);
+        }
+        const g0 = gainAtNoteOff *
+          Math.exp(-(killStart - noteOffTime) / timeConstant);
+        for (let i = k1; i < k2; i++) {
+          const t = i * invSr;
+          gains[i] = g0 * (1 - (t - killStart) / killSec);
+        }
+        if (length > k2) gains.fill(0, k2, length);
       }
     }
     return gains;
@@ -10092,6 +10218,7 @@ export class Player<
     length: number,
     sampleRate: number,
     noteOffTime: number | null,
+    out?: Float32Array,
   ): Float32Array | null {
     if (
       !isFilterAudible(
@@ -10118,7 +10245,10 @@ export class Player<
     const decayDur = voiceParams.decayModEnv;
     const releaseDur = voiceParams.releaseModEnv;
     const invSr = 1 / sampleRate;
-    const freqs = new Float32Array(length);
+    // Item 4: fill a caller-provided scratch buffer instead of allocating.
+    const freqs = out && out.length >= length
+      ? out.subarray(0, length)
+      : new Float32Array(length);
 
     const freqAt = (t: number): number => {
       if (t < delay) return baseFreq;
@@ -10142,23 +10272,51 @@ export class Player<
       freqAtNoteOff = freqAt(noteOffTime);
     }
 
-    for (let i = 0; i < length; i++) {
+    // Item 4 block-rate: fill the constant stretches (delay / hold /
+    // sustain / settled release) and run the per-sample Math.pow only
+    // inside the attack / decay / release ramps, with the same formulas.
+    // Segment boundaries are sample indices of the same time comparisons
+    // (see computeAdsrVolumeGains); the ramps are continuous there.
+    const idx = (t: number): number =>
+      Math.max(0, Math.min(length, Math.ceil(t * sampleRate)));
+    const relStart = noteOffTime != null ? idx(noteOffTime) : length;
+    const d1 = Math.min(relStart, idx(delay));
+    const a1 = Math.min(relStart, idx(attackEnd));
+    const h1 = Math.min(relStart, idx(holdEnd));
+    const dec1 = Math.min(relStart, idx(decayEnd));
+    if (d1 > 0) freqs.fill(baseFreq, 0, d1);
+    for (let i = d1; i < a1; i++) {
       const t = i * invSr;
-      if (noteOffTime != null && t >= noteOffTime) {
-        // exponentialRamp freqAtNoteOff -> baseFreq over releaseModEnv
-        if (releaseDur <= 0) {
-          freqs[i] = baseFreq;
-        } else {
-          const frac = Math.min(1, (t - noteOffTime) / releaseDur);
-          if (freqAtNoteOff <= 0) {
-            freqs[i] = baseFreq;
-          } else {
-            freqs[i] = freqAtNoteOff *
-              Math.pow(baseFreq / freqAtNoteOff, frac);
-          }
-        }
+      const frac = attackDur > 0 ? (t - delay) / attackDur : 1;
+      freqs[i] = baseFreq <= 0
+        ? peekFreq
+        : baseFreq * Math.pow(peekFreq / baseFreq, frac);
+    }
+    if (h1 > a1) freqs.fill(peekFreq, a1, h1);
+    for (let i = h1; i < dec1; i++) {
+      const t = i * invSr;
+      const frac = decayDur > 0 ? (t - holdEnd) / decayDur : 1;
+      freqs[i] = peekFreq <= 0
+        ? sustainFreq
+        : peekFreq * Math.pow(sustainFreq / peekFreq, frac);
+    }
+    if (relStart > dec1) freqs.fill(sustainFreq, dec1, relStart);
+    if (relStart < length && noteOffTime != null) {
+      // exponentialRamp freqAtNoteOff -> baseFreq over releaseModEnv
+      if (releaseDur <= 0 || freqAtNoteOff <= 0) {
+        freqs.fill(baseFreq, relStart, length);
       } else {
-        freqs[i] = freqAt(t);
+        const r1 = Math.max(
+          relStart,
+          Math.min(length, idx(noteOffTime + releaseDur)),
+        );
+        for (let i = relStart; i < r1; i++) {
+          const t = i * invSr;
+          const frac = Math.min(1, (t - noteOffTime) / releaseDur);
+          freqs[i] = freqAtNoteOff *
+            Math.pow(baseFreq / freqAtNoteOff, frac);
+        }
+        if (length > r1) freqs.fill(baseFreq, r1, length);
       }
     }
     return freqs;
@@ -12214,6 +12372,11 @@ export class Player<
     };
     const sampleRate = this.audioContext.sampleRate;
     const maxPer = BakeWorkerPool.MAX_NOTES_PER_BATCH;
+    // Item 4: batch-owned curve scratch. One slot per chunk position
+    // (1..maxPer); chunks render before the next chunk's prepares begin,
+    // so slots are safe to reuse across chunks. A record per call (not
+    // the shared single-note pool) keeps concurrent tile bakes apart.
+    const batchScratch: CurveScratch = { gains: [], freqs: [], rates: [] };
     // Live default: main-thread note bake (avoid multi-second residual).
     // preferWorkerBakeDuringLive opts into worker batches during live.
     const liveRealtime = this.isPlaying && !this.chunkPrerollActive;
@@ -12372,9 +12535,14 @@ export class Player<
           if (out[m.entryIdx] !== null) continue;
         }
 
+        // Item 4: slot = position in this chunk (0..maxPer-1). If this
+        // note is skipped after prepare (cache hit found meanwhile),
+        // the slot is reused by the next note — its params were discarded.
         const prepared = await this.prepareSimpleNoteRenderParams(
           m.entry,
           bakeChannelMix,
+          batchScratch,
+          chunk.length,
         );
         // Yield: let pending mix onmessage / other tile work run.
         await Promise.resolve();
@@ -12518,10 +12686,18 @@ export class Player<
   /**
    * Build RenderSampleParams + pan expand metadata for a simple note.
    * Curves stay on main; only the resample/filter loop is worker-eligible.
+   *
+   * Item 4: `scratch` is the caller-owned batch scratch record and
+   * `curveSlot` is this note's position within the current chunk. The
+   * returned params hold scratch views, so the caller must render (or
+   * post, which copies/transfers synchronously) the chunk before the
+   * next chunk reuses those slots.
    */
   private async prepareSimpleNoteRenderParams(
     entry: BakeNoteEntry,
     bakeChannelMix: boolean,
+    scratch: CurveScratch,
+    curveSlot: number,
   ): Promise<{
     length: number;
     params: RenderSampleParams;
@@ -12635,6 +12811,8 @@ export class Player<
       length,
       sampleRate,
       filterDcGain * (channelGainCurve ? 1 : channelGain),
+      // Item 4: batch scratch view (slot = chunk position).
+      acquireCurveScratch(scratch, "gains", curveSlot, length),
     );
     if (channelGainCurve) {
       for (let i = 0; i < length; i++) {
@@ -12646,6 +12824,10 @@ export class Player<
       length,
       sampleRate,
       noteOffTime,
+      // Item 4: batch scratch view; only when audible.
+      filterAudible
+        ? acquireCurveScratch(scratch, "freqs", curveSlot, length)
+        : undefined,
     );
     const startOffsetSrc = voiceParams.sample.type === "compressed"
       ? voiceParams.start / audioBuffer.sampleRate
@@ -12668,6 +12850,8 @@ export class Player<
         length,
         sampleRate,
         totalDuration,
+        // Item 4: batch scratch view (slot = chunk position).
+        acquireCurveScratch(scratch, "rates", curveSlot, length),
       );
     }
     const envMs = performance.now() - tEnv0;
@@ -13160,6 +13344,8 @@ export class Player<
         length,
         sampleRate,
         totalDuration,
+        // Item 4: pooled scratch (slot 0, single-note path).
+        this.acquireCurveBuffer("rates", 0, length),
       );
     }
 
@@ -13169,6 +13355,8 @@ export class Player<
       length,
       sampleRate,
       filterDcGain * (channelGainCurve ? 1 : channelGain),
+      // Item 4: pooled scratch (slot 0, single-note path).
+      this.acquireCurveBuffer("gains", 0, length),
     );
     if (channelGainCurve) {
       for (let i = 0; i < length; i++) {
@@ -13180,6 +13368,8 @@ export class Player<
       length,
       sampleRate,
       noteOffTime,
+      // Item 4: pooled scratch (slot 0); only when audible.
+      filterAudible ? this.acquireCurveBuffer("freqs", 0, length) : undefined,
     );
     const startOffsetSrc = voiceParams.sample.type === "compressed"
       ? voiceParams.start / audioBuffer.sampleRate
