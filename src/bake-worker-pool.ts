@@ -367,6 +367,7 @@ export class BakeWorkerPool {
 var __wasmExports = null;
 var __wasmMemory = null;
 var __wasmReady = false;
+var __wasmRenderReady = false; // sc_render_sample present (old binaries lack it)
 var __wasmFailed = false;
 var __wasmHeap = 65536; // bump cursor in bytes (leave low memory for tables)
 
@@ -394,6 +395,9 @@ function ensureWasm(b64) {
     __wasmExports = exp;
     __wasmMemory = exp.memory;
     __wasmReady = true;
+    // Old embedded binaries (before sc_render_sample) still accelerate
+    // mix; only the render path falls back to JS in that case.
+    __wasmRenderReady = typeof exp.sc_render_sample === "function";
     return true;
   }).catch(function(err) {
     console.error("[midy bake-wasm]", err && err.message ? err.message : err);
@@ -490,6 +494,64 @@ function wasmMix(destLen, destChCount, entries) {
     destRight.set(new Float32Array(__wasmMemory.buffer, destRPtr, destLen));
   }
   return { left: destLeft, right: destRight };
+}
+
+// WASM single-note render (sc_render_sample, one call per dest channel).
+// Same per-channel semantics as renderOneSample below: linear-interp
+// resample + loop wrap + optional lowpass + per-sample gains, with the
+// phase in double inside the C function. Gains / filterFreqs /
+// rateMultipliers are shared across channels and are copied once.
+// Returns null when WASM render is unavailable (old binary) or throws,
+// so the caller falls back to the JS loop.
+function wasmRenderSample(p) {
+  if (!__wasmReady || !__wasmRenderReady) return null;
+  var e = __wasmExports;
+  var destLen = p.destLen | 0;
+  var destChCount = p.destChCount | 0;
+  var srcChCount = p.srcChannels.length;
+  var f32Bytes = 4;
+  var cursor = 65536; // leave low region alone (same as wasmMix)
+  var destPtrs = [];
+  var srcPtrs = [];
+  var c, i;
+  for (c = 0; c < destChCount; c++) { destPtrs.push(cursor); cursor += destLen * f32Bytes; }
+  for (c = 0; c < srcChCount; c++) { srcPtrs.push(cursor); cursor += p.srcChannels[c].length * f32Bytes; }
+  var gainsPtr = cursor; cursor += p.gains.length * f32Bytes;
+  var filterPtr = 0;
+  if (p.filterFreqs) { filterPtr = cursor; cursor += p.filterFreqs.length * f32Bytes; }
+  var ratePtr = 0;
+  if (p.rateMultipliers) { ratePtr = cursor; cursor += p.rateMultipliers.length * f32Bytes; }
+  wasmGrowFor(cursor + 65536);
+  // Grow may detach old buffer views — only create views after grow.
+  for (c = 0; c < srcChCount; c++) {
+    new Float32Array(__wasmMemory.buffer, srcPtrs[c], p.srcChannels[c].length).set(p.srcChannels[c]);
+  }
+  new Float32Array(__wasmMemory.buffer, gainsPtr, p.gains.length).set(p.gains);
+  if (p.filterFreqs) {
+    new Float32Array(__wasmMemory.buffer, filterPtr, p.filterFreqs.length).set(p.filterFreqs);
+  }
+  if (p.rateMultipliers) {
+    new Float32Array(__wasmMemory.buffer, ratePtr, p.rateMultipliers.length).set(p.rateMultipliers);
+  }
+  for (c = 0; c < destChCount; c++) {
+    var sc = Math.min(c, srcChCount - 1);
+    e.sc_render_sample(
+      destPtrs[c], destLen,
+      srcPtrs[sc], p.srcChannels[sc].length,
+      p.srcRate, p.destRate, p.playbackRate,
+      p.isLoop ? 1 : 0, p.loopStartSrc, p.loopEndSrc, p.startOffsetSrc,
+      gainsPtr, filterPtr, p.filterQ, ratePtr
+    );
+  }
+  var out = [];
+  var transfer = [];
+  for (i = 0; i < destChCount; i++) {
+    var dst = new Float32Array(destLen);
+    dst.set(new Float32Array(__wasmMemory.buffer, destPtrs[i], destLen));
+    out.push(dst);
+    transfer.push(dst.buffer);
+  }
+  return { channels: out, transfer: transfer };
 }
 
 
@@ -753,6 +815,16 @@ function handleMixBatch(msg) {
 }
 
 function renderOneSample(p) {
+  // Prefer WASM for longer notes (copy-in/out overhead otherwise dominates,
+  // same 2048 threshold as wasmMix). Any failure falls back to the JS loop.
+  if (__wasmReady && __wasmRenderReady && (p.destLen | 0) >= 2048) {
+    try {
+      var rendered = wasmRenderSample(p);
+      if (rendered) return rendered;
+    } catch (err) {
+      // Fall through to JS below.
+    }
+  }
   var srcChannels = p.srcChannels;
   var srcRate = p.srcRate;
   var destRate = p.destRate;

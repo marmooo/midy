@@ -56,6 +56,7 @@ import {
   type RenderSampleParams,
 } from "./bake-worker-pool.ts";
 
+import { SYNTH_CORE_WASM_BASE64 } from "./bake-wasm.ts";
 import { MixPcmCache } from "./mix-pcm-cache.ts";
 import { TileMixCache, type TileMixEntryInput } from "./tile-mix-cache.ts";
 import { isAudioWorkletUsable, WorkletEngine } from "./worklet-engine.ts";
@@ -832,6 +833,19 @@ export class Player<
   useWorkerSimpleNoteBake: boolean = true;
 
   private bakeWorkerPool: BakeWorkerPool | null = null;
+
+  // Main-thread WASM single-note render (sc_render_sample). Lazily
+  // instantiated once (fire-and-forget from preloadSamples); until it is
+  // ready, renderSampleTypedArray stays on the JS loop. Old embedded
+  // binaries without sc_render_sample are detected and never retried.
+  // The worker pool has its own per-worker instance with the same rule.
+  private renderWasmExports: {
+    sc_render_sample: (...args: number[]) => void;
+    memory: WebAssembly.Memory;
+  } | null = null;
+  private renderWasmReady = false;
+  private renderWasmInitStarted = false;
+  private renderWasmUnavailable = false;
   /**
    * Pending tile-level mix jobs waiting for mixBatch (up to
    * BakeWorkerPool.MAX_TILES_PER_MIX_BATCH). Single-job path flushes
@@ -10180,6 +10194,153 @@ export class Player<
     };
   }
 
+  // Lazily instantiate sc_render_sample on the main thread.
+  // Fire-and-forget: callers check renderWasmReady and stay on the JS
+  // loop until it is ready. Old embedded binaries without
+  // sc_render_sample are detected once and never retried.
+  protected warmupRenderWasm(): void {
+    if (
+      this.renderWasmReady || this.renderWasmInitStarted ||
+      this.renderWasmUnavailable
+    ) return;
+    this.renderWasmInitStarted = true;
+    if (
+      !SYNTH_CORE_WASM_BASE64 ||
+      SYNTH_CORE_WASM_BASE64.startsWith("PLACEHOLDER")
+    ) {
+      this.renderWasmUnavailable = true;
+      return;
+    }
+    try {
+      const bin = atob(SYNTH_CORE_WASM_BASE64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      // NOTE: do not use `WebAssembly.instantiate(bytes, {})` here.
+      // With a Uint8Array, Deno's overload resolution picks
+      // Promise<Instance>, so `r.instance` fails type-check (TS2339);
+      // compile + new Instance is unambiguous.
+      WebAssembly.compile(bytes).then((module) => {
+        const instance = new WebAssembly.Instance(module, {});
+        const exp = instance.exports as unknown as {
+          sc_render_sample?: (...args: number[]) => void;
+          memory: WebAssembly.Memory;
+        };
+        if (typeof exp.sc_render_sample !== "function") {
+          this.renderWasmUnavailable = true;
+          return;
+        }
+        this.renderWasmExports = exp as {
+          sc_render_sample: (...args: number[]) => void;
+          memory: WebAssembly.Memory;
+        };
+        this.renderWasmReady = true;
+      }).catch(() => {
+        this.renderWasmUnavailable = true;
+      });
+    } catch {
+      this.renderWasmUnavailable = true;
+    }
+  }
+
+  // Single-note render via sc_render_sample. Returns true when WASM
+  // rendered the whole note, false to fall back to the JS loop.
+  // Layout mirrors the worker's wasmRenderSample (bake-worker-pool.ts):
+  // dest channels, then source channels, then gains / filterFreqs /
+  // rateMultipliers, starting at byte offset 65536.
+  protected tryRenderSampleWasm(
+    srcBuffer: AudioBuffer,
+    dest: AudioBuffer,
+    playbackRate: number,
+    isLoop: boolean,
+    loopStartSrc: number,
+    loopEndSrc: number,
+    startOffsetSrc: number,
+    gains: Float32Array,
+    filterFreqs: Float32Array | null,
+    filterQ: number,
+    rateMultipliers: Float32Array | null,
+  ): boolean {
+    const exp = this.renderWasmExports;
+    if (!exp || !this.renderWasmReady) return false;
+    try {
+      const memory = exp.memory;
+      const destLen = dest.length;
+      const srcChCount = srcBuffer.numberOfChannels;
+      const destChCount = dest.numberOfChannels;
+      const f32Bytes = 4;
+      let cursor = 65536;
+      const destPtrs: number[] = [];
+      const srcPtrs: number[] = [];
+      for (let c = 0; c < destChCount; c++) {
+        destPtrs.push(cursor);
+        cursor += destLen * f32Bytes;
+      }
+      const srcChannels: Float32Array[] = new Array(srcChCount);
+      for (let c = 0; c < srcChCount; c++) {
+        srcChannels[c] = srcBuffer.getChannelData(c);
+        srcPtrs.push(cursor);
+        cursor += srcBuffer.length * f32Bytes;
+      }
+      const gainsPtr = cursor;
+      cursor += gains.length * f32Bytes;
+      let filterPtr = 0;
+      if (filterFreqs) {
+        filterPtr = cursor;
+        cursor += filterFreqs.length * f32Bytes;
+      }
+      let ratePtr = 0;
+      if (rateMultipliers) {
+        ratePtr = cursor;
+        cursor += rateMultipliers.length * f32Bytes;
+      }
+      const pagesNeeded = Math.ceil((cursor + 65536) / 65536);
+      const curPages = memory.buffer.byteLength / 65536;
+      if (pagesNeeded > curPages) memory.grow(pagesNeeded - curPages);
+      // Grow may detach old buffer views — only create views after grow.
+      for (let c = 0; c < srcChCount; c++) {
+        new Float32Array(memory.buffer, srcPtrs[c], srcBuffer.length)
+          .set(srcChannels[c]);
+      }
+      new Float32Array(memory.buffer, gainsPtr, gains.length).set(gains);
+      if (filterFreqs) {
+        new Float32Array(memory.buffer, filterPtr, filterFreqs.length)
+          .set(filterFreqs);
+      }
+      if (rateMultipliers) {
+        new Float32Array(memory.buffer, ratePtr, rateMultipliers.length)
+          .set(rateMultipliers);
+      }
+      for (let c = 0; c < destChCount; c++) {
+        const sc = Math.min(c, srcChCount - 1);
+        exp.sc_render_sample(
+          destPtrs[c],
+          destLen,
+          srcPtrs[sc],
+          srcBuffer.length,
+          srcBuffer.sampleRate,
+          dest.sampleRate,
+          playbackRate,
+          isLoop ? 1 : 0,
+          loopStartSrc,
+          loopEndSrc,
+          startOffsetSrc,
+          gainsPtr,
+          filterPtr,
+          filterQ,
+          ratePtr,
+        );
+      }
+      for (let c = 0; c < destChCount; c++) {
+        dest.getChannelData(c).set(
+          new Float32Array(memory.buffer, destPtrs[c], destLen),
+        );
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   // Render pitched + looped sample, optional time-varying lowpass, then volume.
   // Graph order matches WebAudio: source -> biquad -> gain.
   protected renderSampleTypedArray(
@@ -10201,6 +10362,27 @@ export class Player<
     const srcRate = srcBuffer.sampleRate;
     const destRate = dest.sampleRate;
     const destLen = dest.length;
+    // WASM render for longer notes (same 2048 threshold as the worker);
+    // short notes stay on the JS loop, and anything WASM cannot do
+    // (old binary, not yet instantiated) falls through below.
+    this.warmupRenderWasm();
+    if (
+      this.renderWasmReady &&
+      destLen >= BakeWorkerPool.MIN_SAMPLES_FOR_RENDER &&
+      this.tryRenderSampleWasm(
+        srcBuffer,
+        dest,
+        playbackRate,
+        isLoop,
+        loopStartSrc,
+        loopEndSrc,
+        startOffsetSrc,
+        gains,
+        filterFreqs,
+        filterQ,
+        rateMultipliers,
+      )
+    ) return;
     const srcChCount = srcBuffer.numberOfChannels;
     const destChCount = dest.numberOfChannels;
     const srcChannels: Float32Array[] = new Array(srcChCount);
@@ -10430,6 +10612,9 @@ export class Player<
   }
 
   async preloadSamples(): Promise<void> {
+    // Start the main-thread WASM render instance early so it is ready
+    // by the first bake; renderSampleTypedArray falls back to JS until then.
+    this.warmupRenderWasm();
     if (this.voiceCounter.size === 0) this.cacheVoiceIds();
     const entries = this.preloadEntries;
     const cache = this.rawAudioBufferCache;

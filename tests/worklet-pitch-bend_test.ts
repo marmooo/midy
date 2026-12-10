@@ -6,7 +6,9 @@
 //   deno test -A tests/worklet-pitch-bend_test.ts
 
 import { assertAlmostEquals, assertEquals } from "./mock-shared.ts";
+import type { VoiceParams } from "../src/base-player.ts";
 import { Note, Player } from "../src/player.ts";
+import type { WorkletEngine } from "../src/worklet-engine.ts";
 
 type VoiceParamCall = {
   voiceId: number;
@@ -14,7 +16,6 @@ type VoiceParamCall = {
   gain?: number;
   pan?: number;
 };
-
 
 /** Absolute PB 0..16383 → rate multiplier at default ±2 semitone (200 cent) range. */
 function rateAtDefaultRange(absolute: number): number {
@@ -30,15 +31,14 @@ function makePlayer(): Player {
 function installMockWorkletEngine(player: Player): VoiceParamCall[] {
   const calls: VoiceParamCall[] = [];
   // Minimal stub: only setVoiceParams is exercised by updateChannelDetune.
-  // deno-lint-ignore no-explicit-any
-  (player as any).workletEngine = {
+  player.workletEngine = {
     setVoiceParams(
       voiceId: number,
       p: { gain?: number; pan?: number; playbackRate?: number },
     ) {
       calls.push({ voiceId, ...p });
     },
-  };
+  } as unknown as WorkletEngine;
   return calls;
 }
 
@@ -58,11 +58,10 @@ function attachWorkletNote(
   );
   note.workletVoiceId = voiceId;
   // Minimal voiceParams: only fields read by calcNoteDetune / rate fold.
-  // deno-lint-ignore no-explicit-any
   note.voiceParams = {
     playbackRate: basePlaybackRate,
     detune: voiceDetune,
-  } as any;
+  } as unknown as VoiceParams;
   if (!ch.activeNotes[noteNumber]) ch.activeNotes[noteNumber] = [];
   ch.activeNotes[noteNumber].push(note);
   return note;
@@ -143,7 +142,6 @@ Deno.test("bufferSource notes still get setDetune; worklet notes do not need buf
     player.audioContext.currentTime,
   );
   const detuneValues: number[] = [];
-  // deno-lint-ignore no-explicit-any
   bufNote.bufferSource = {
     detune: {
       cancelAndHoldAtTime() {
@@ -154,9 +152,11 @@ Deno.test("bufferSource notes still get setDetune; worklet notes do not need buf
         return this;
       },
     },
-  } as any;
-  // deno-lint-ignore no-explicit-any
-  bufNote.voiceParams = { playbackRate: 1, detune: 0 } as any;
+  } as unknown as AudioBufferSourceNode;
+  bufNote.voiceParams = {
+    playbackRate: 1,
+    detune: 0,
+  } as unknown as VoiceParams;
   if (!ch.activeNotes[61]) ch.activeNotes[61] = [];
   ch.activeNotes[61].push(bufNote);
 
@@ -168,7 +168,7 @@ Deno.test("bufferSource notes still get setDetune; worklet notes do not need buf
   assertEquals(detuneValues[detuneValues.length - 1] < -100, true);
 });
 
-Deno.test("player-level setPitchBend (MPE entry) reaches worklet voice", async () => {
+Deno.test("player-level setPitchBend (MPE entry) reaches worklet voice", () => {
   // Midy subclasses wire player.setPitchBend → forMPEZone → channel.setPitchBend.
   // Base Player exposes the same channel path used inside that fan-out.
   const player = makePlayer();

@@ -121,6 +121,53 @@ void sc_mix_add(
     const float *curve
 );
 
+/* -------------------------------------------------------------------------
+ * Offline bake single-note render (one channel)
+ *
+ * Mirrors the JS renderSampleTypedArray / renderOneSample per-channel loop
+ * in src/player.ts and src/bake-worker-pool.ts:
+ *   linear-interp resample + optional loop wrap + optional time-varying
+ *   RBJ lowpass (Transposed Direct Form II, coeffs refreshed when the
+ *   filter frequency moves >1%) + per-sample gains.
+ *
+ *   dest:       output, length dest_len (not cleared first; overwritten)
+ *   src:        source PCM for this channel, length src_len
+ *   src_rate / dest_rate: sample rates (playbackRate is pitch, not rate)
+ *   playback_rate: pitch scale (1.0 = original pitch)
+ *   is_loop:    1 = wrap phase into [loop_start, loop_end)
+ *   loop_start_src / loop_end_src / start_offset_src: seconds
+ *   gains:      per-sample gain, length dest_len (required, not null)
+ *   filter_freqs: per-sample lowpass frequency in Hz, length dest_len,
+ *               or 0 = no filter (dest[i] = x * gains[i])
+ *   filter_q:   lowpass Q (only used when filter_freqs is non-null)
+ *   rate_multipliers: per-sample rate scale relative to playbackRate,
+ *               length dest_len, or 0 = constant rate
+ *
+ * No SIMD across samples: the filter state and the phase are serial, so
+ * the win over JS is a tight C loop (no Math.floor / % / bounds checks
+ * per sample, no per-sample object access), not vectorisation.
+ * The phase accumulator is double (as in JS): a float phase drifts
+ * ~1e-3 samples over a 1s note, which is audible in loop+rate-curve
+ * renders.
+ * ------------------------------------------------------------------------- */
+void sc_render_sample(
+    float *dest,
+    int32_t dest_len,
+    const float *src,
+    int32_t src_len,
+    float src_rate,
+    float dest_rate,
+    float playback_rate,
+    int32_t is_loop,
+    float loop_start_src,
+    float loop_end_src,
+    float start_offset_src,
+    const float *gains,
+    const float *filter_freqs,
+    float filter_q,
+    const float *rate_multipliers
+);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1176,6 +1176,140 @@ void sc_mix_add(
 
 
 
+/* -------------------------------------------------------------------------
+ * Offline bake single-note render — mirrors JS renderSampleTypedArray /
+ * renderOneSample (one channel). See synth_core.h for the contract.
+ * ------------------------------------------------------------------------- */
+
+/* cos/sin via Taylor on [0, pi/2] (accurate to ~1e-6 there), reflected
+ * for w0 in (pi/2, pi]. Freestanding: no libm on wasm. */
+static void sc_render_cos_sin(float w0, float *cosw, float *sinw) {
+  float x = w0;
+  float sign_cos = 1.0f;
+  if (x > SC_PI * 0.5f) {
+    x = SC_PI - x;
+    sign_cos = -1.0f;
+  }
+  {
+    float x2 = x * x;
+    *cosw = sign_cos *
+        (1.0f + x2 * (-0.5f + x2 * (0.041666666f + x2 * (-0.0013888889f + x2 * 0.000024801587f))));
+    *sinw = x * (1.0f + x2 * (-0.16666667f + x2 * (0.008333333f + x2 * (-0.0001984127f + x2 * 0.0000027557319f))));
+  }
+}
+
+/* RBJ lowpass coeffs, same formula as JS biquadLowpassCoeffs
+ * (clamp [1, nyquist-1], a0 normalised to 1). Unlike lowpass_coeffs()
+ * above, there is no near-Nyquist bypass snap here: bake must match the
+ * JS bake path, which computes the real coeffs up to nyquist-1. */
+static void sc_render_biquad_coeffs(
+    float freq, float q, float sr,
+    float *b0, float *b1, float *b2, float *a1, float *a2
+) {
+  float nyq = sr * 0.5f;
+  float w0, cosw, sinw, alpha, b0n, b1n, a0, inv_a0;
+  if (freq < 1.0f) freq = 1.0f;
+  if (freq > nyq - 1.0f) freq = nyq - 1.0f;
+  w0 = SC_TWO_PI * freq / sr;
+  sc_render_cos_sin(w0, &cosw, &sinw);
+  alpha = sinw / (2.0f * (q < 0.001f ? 0.001f : q));
+  b0n = (1.0f - cosw) * 0.5f;
+  b1n = 1.0f - cosw;
+  a0 = 1.0f + alpha;
+  if (a0 < 1e-12f) a0 = 1e-12f;
+  inv_a0 = 1.0f / a0;
+  *b0 = b0n * inv_a0;
+  *b1 = b1n * inv_a0;
+  *b2 = b0n * inv_a0;
+  *a1 = (-2.0f * cosw) * inv_a0;
+  *a2 = (1.0f - alpha) * inv_a0;
+}
+
+void sc_render_sample(
+    float *dest,
+    int32_t dest_len,
+    const float *src,
+    int32_t src_len,
+    float src_rate,
+    float dest_rate,
+    float playback_rate,
+    int32_t is_loop,
+    float loop_start_src,
+    float loop_end_src,
+    float start_offset_src,
+    const float *gains,
+    const float *filter_freqs,
+    float filter_q,
+    const float *rate_multipliers
+) {
+  /* Phase in double: JS srcPos is a double, and a float phase accumulates
+   * ~1e-3 sample error over a 1s note (float spacing at 48k is ~0.004),
+   * which shows up as audible phase drift in the loop+rate-curve case.
+   * Sample values stay float; only the phase is double. */
+  double loop_start_sample, loop_end_sample, loop_len_sample, start_sample;
+  double base_step, src_pos;
+  float z1 = 0.0f, z2 = 0.0f;
+  float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f;
+  float last_freq = -1.0f;
+  int32_t i;
+  int32_t use_filter = filter_freqs != 0;
+  int32_t use_rate_curve = rate_multipliers != 0;
+
+  if (!dest || dest_len <= 0 || !src || src_len <= 0 || !gains) return;
+  if (src_rate <= 0.0f || dest_rate <= 0.0f) return;
+  if (!(playback_rate > 1e-6f && playback_rate < 64.0f)) return;
+
+  loop_start_sample = (double)loop_start_src * (double)src_rate;
+  loop_end_sample = (double)loop_end_src * (double)src_rate;
+  loop_len_sample = loop_end_sample - loop_start_sample;
+  start_sample = (double)start_offset_src * (double)src_rate;
+  base_step = (double)playback_rate * ((double)src_rate / (double)dest_rate);
+  src_pos = start_sample;
+
+  for (i = 0; i < dest_len; i++) {
+    double pos = src_pos;
+    float x = 0.0f;
+    double step;
+    if (is_loop && loop_len_sample > 0.0 && pos >= loop_end_sample) {
+      double over = pos - loop_start_sample;
+      /* over > 0 here (pos >= loop_end > loop_start), so truncation
+       * of over/loop_len is a floor — no fmod (no libm on wasm). */
+      double cycles = (double)(int32_t)(over / loop_len_sample);
+      pos = loop_start_sample + (over - cycles * loop_len_sample);
+      if (pos < loop_start_sample) pos += loop_len_sample;
+    }
+    if (pos >= 0.0 && pos < (double)(src_len - 1)) {
+      int32_t i0 = (int32_t)pos;
+      float frac = (float)(pos - (double)i0);
+      x = src[i0] + (src[i0 + 1] - src[i0]) * frac;
+    } else if (pos >= 0.0 && pos < (double)src_len) {
+      x = src[(int32_t)pos];
+    }
+
+    if (use_filter) {
+      float freq = filter_freqs[i];
+      float y;
+      if (last_freq < 0.0f ||
+          freq - last_freq > last_freq * 0.01f ||
+          last_freq - freq > last_freq * 0.01f) {
+        sc_render_biquad_coeffs(freq, filter_q, dest_rate,
+                                &b0, &b1, &b2, &a1, &a2);
+        last_freq = freq;
+      }
+      /* Transposed Direct Form II — same as JS. */
+      y = b0 * x + z1;
+      z1 = b1 * x - a1 * y + z2;
+      z2 = b2 * x - a2 * y;
+      dest[i] = y * gains[i];
+    } else {
+      dest[i] = x * gains[i];
+    }
+
+    step = use_rate_curve ? base_step * rate_multipliers[i] : base_step;
+    src_pos += step;
+  }
+}
+
 #if defined(SC_THREADS) && SC_THREADS
 #include <pthread.h>
 typedef struct {
@@ -1199,6 +1333,85 @@ static void *sc_thread_process_job(void *arg) {
 #ifdef SC_NATIVE_MAIN
 #include <stdio.h>
 #include <time.h>
+#include <math.h>
+
+/* Reference for sc_render_sample, mirroring the JS loop in double
+ * precision (libm cos/sin). Returns 0 on pass, 1 on failure. */
+static int render_sample_selfcheck(void) {
+  enum { RLEN = 48000, DLEN = 48000 };
+  static float src[RLEN];
+  static float dst[DLEN];
+  static float gains[DLEN];
+  static float freqs[DLEN];
+  static float rates[DLEN];
+  int i;
+  double maxdiff;
+  /* Case 1: plain resample, playback 1.5, gains ramp, no filter/curve. */
+  for (i = 0; i < RLEN; i++) src[i] = 0.1f * (float)sin(2.0 * M_PI * 440.0 * i / 48000.0);
+  for (i = 0; i < DLEN; i++) gains[i] = 0.5f + 0.5f * (float)i / (float)DLEN;
+  sc_render_sample(dst, DLEN, src, RLEN, 48000.0f, 48000.0f, 1.5f,
+                   0, 0, 0, 0, gains, 0, 0.7071f, 0);
+  maxdiff = 0;
+  for (i = 0; i < DLEN; i++) {
+    double pos = 1.5 * i;
+    double x = 0;
+    if (pos >= 0 && pos < RLEN - 1) {
+      int i0 = (int)pos;
+      x = src[i0] + (src[i0 + 1] - src[i0]) * (pos - i0);
+    } else if (pos >= 0 && pos < RLEN) {
+      x = src[(int)pos];
+    }
+    double want = x * gains[i];
+    double d = fabs((double)dst[i] - want);
+    if (d > maxdiff) maxdiff = d;
+  }
+  printf("render_sample plain: maxdiff=%.8f (tol 2e-5)\n", maxdiff);
+  if (maxdiff > 2e-5) return 1;
+  /* Case 2: loop + rate curve + constant 1000 Hz lowpass. */
+  for (i = 0; i < DLEN; i++) {
+    freqs[i] = 1000.0f;
+    rates[i] = 1.0f + 0.1f * (float)sin(i * 0.001);
+  }
+  sc_render_sample(dst, DLEN, src, RLEN, 48000.0f, 48000.0f, 1.0f,
+                   1, 0.0f, 0.5f, 0.0f, gains, freqs, 0.7071f, rates);
+  {
+    double w0 = 2.0 * M_PI * 1000.0 / 48000.0;
+    double cosw = cos(w0), sinw = sin(w0);
+    double alpha = sinw / (2.0 * 0.7071);
+    double b0n = (1 - cosw) * 0.5, a0 = 1 + alpha, inv = 1 / a0;
+    double b0 = b0n * inv, b1 = (1 - cosw) * inv, b2 = b0n * inv;
+    double a1 = (-2 * cosw) * inv, a2 = (1 - alpha) * inv;
+    double z1 = 0, z2 = 0, src_pos = 0;
+    double base = 48000.0 / 48000.0;
+    maxdiff = 0;
+    for (i = 0; i < DLEN; i++) {
+      double pos = src_pos;
+      if (pos >= 0.5 * 48000) {
+        double over = pos - 0;
+        pos = fmod(over, 0.5 * 48000);
+      }
+      double x = 0;
+      if (pos >= 0 && pos < RLEN - 1) {
+        int i0 = (int)pos;
+        x = src[i0] + (src[i0 + 1] - src[i0]) * (pos - i0);
+      } else if (pos >= 0 && pos < RLEN) {
+        x = src[(int)pos];
+      }
+      double y = b0 * x + z1;
+      z1 = b1 * x - a1 * y + z2;
+      z2 = b2 * x - a2 * y;
+      double want = y * gains[i];
+      double d = fabs((double)dst[i] - want);
+      if (d > maxdiff) maxdiff = d;
+      src_pos += base * rates[i];
+    }
+  }
+  printf("render_sample loop+filter+rate-curve: maxdiff=%.8f (tol 5e-5)\n", maxdiff);
+  if (maxdiff > 5e-5) return 1;
+  printf("render_sample selfcheck OK\n");
+  return 0;
+}
+
 int main(void) {
   float *pcm;
   int32_t sid, started, i, quantums = 1000;
@@ -1208,6 +1421,10 @@ int main(void) {
   double us_per_q, budget_us;
 
   sc_init();
+  if (render_sample_selfcheck() != 0) {
+    printf("render_sample selfcheck FAILED\n");
+    return 1;
+  }
   sc_set_sample_rate(48000);
   pcm = sc_sample_alloc(length);
   if (!pcm) { printf("alloc fail\n"); return 1; }
@@ -1244,6 +1461,31 @@ int main(void) {
     printf("mix_add N=%d iters=%d us/iter=%.2f (%.1f Mfloats/s) simd=%d\n",
            MIX_N, MIX_ITERS, us,
            (MIX_N * 2.0) / (us > 0 ? us : 1.0), SC_HAS_SIMD);
+  }
+
+  {
+    /* Single-note render bench: 1s @ 48k, gains ramp + 1kHz lowpass. */
+    enum { R_N = 48000, R_ITERS = 200 };
+    static float rsrc[R_N], rdst[R_N], rgains[R_N], rfreqs[R_N];
+    int k;
+    clock_t rt0, rt1;
+    double rus;
+    for (k = 0; k < R_N; k++) {
+      rsrc[k] = 0.1f * (float)sin(2.0 * M_PI * 440.0 * k / 48000.0);
+      rgains[k] = 0.5f + 0.5f * (float)k / (float)R_N;
+      rfreqs[k] = 1000.0f;
+    }
+    rt0 = clock();
+    for (k = 0; k < R_ITERS; k++) {
+      sc_render_sample(rdst, R_N, rsrc, R_N, 48000.0f, 48000.0f, 1.0f,
+                       0, 0, 0, 0, rgains, rfreqs, 0.7071f, 0);
+    }
+    rt1 = clock();
+    rus = (double)(rt1 - rt0) / CLOCKS_PER_SEC * 1e6 / R_ITERS;
+    printf("render_sample N=%d iters=%d us/iter=%.2f (%.1f Mfloats/s) simd=%d peak=%.4f\n",
+           R_N, R_ITERS, rus,
+           (R_N * 1.0) / (rus > 0 ? rus : 1.0), SC_HAS_SIMD,
+           (double)rdst[1000]);
   }
 
 #if defined(SC_THREADS) && SC_THREADS

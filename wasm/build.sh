@@ -40,6 +40,7 @@ WASM_EXPORTS=(
   -Wl,--export=sc_simple_vq
   -Wl,--export=sc_mix_clear
   -Wl,--export=sc_mix_add
+  -Wl,--export=sc_render_sample
 )
 
 build_native() {
