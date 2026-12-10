@@ -2051,11 +2051,28 @@ export class Player<
     const longSet = new Set<number>();
     let adsFallback = 0;
     let releaseCapped = 0;
+    let complexWorklet = 0;
     for (let i = 0; i < tiledVoiceParams.length; i++) {
       const voiceParams = tiledVoiceParams[i];
       if (!voiceParams) continue;
       // Exclusive-class: never tile (handled by exclusive note-bake below).
       if ((voiceParams.exclusiveClass ?? 0) !== 0) continue;
+      // Complex notes (waveform automation: modulation / brightness /
+      // sound CCs / SysEx, etc.) are NOT tiled and NOT note-baked: they
+      // fall through to the worklet hybrid in setNoteAudioNode
+      // (shouldRouteNoteToWorkletHybrid), which is the live path for
+      // notes in neither tiledBakedSet nor longNoteBakedSet. Simple and
+      // almost-simple notes (pitch-bend / pan / gain only, when the
+      // almost-simple TA curves are enabled) stay tiled:
+      // hasWaveformAutomation already returns false for them.
+      // Offline export keeps its OAC per-note fallback because
+      // AudioWorklet is unusable on OfflineAudioContext
+      // (isAudioWorkletUsable returns false there).
+      const noteEvent = noteOnEvents[i];
+      if (noteEvent && this.hasWaveformAutomation(noteEvent)) {
+        complexWorklet++;
+        continue;
+      }
       const duration = noteOnDurations[i] ?? 0;
       // All Sound Off ends the voice with no release tail.
       const soundOff = !!noteOnEvents[i]?.soundOff;
@@ -2088,6 +2105,7 @@ export class Player<
       console.warn(
         `[midy] segment-classify | tiled=${this.tiledBakedSet.size} ` +
           `noteBake=${this.longNoteBakedSet.size} ` +
+          `complexWorklet=${complexWorklet} ` +
           `workletOffline=${adsFallback} ` +
           `releaseCapped=${releaseCapped} ` +
           `exclBake=${
@@ -2170,6 +2188,14 @@ export class Player<
     for (const list of groups.values()) {
       for (let j = 0; j < list.length; j++) {
         const i = list[j];
+        // Complex exclusive notes go to the worklet hybrid instead of
+        // the per-note bake path (same rule as
+        // finalizeSegmentClassification). BasePlayer's exclusive choke
+        // still applies via soundOffNote, which handles worklet voices.
+        if (
+          noteOnEvents[i] &&
+          this.hasWaveformAutomation(noteOnEvents[i]!)
+        ) continue;
         const start = noteOnEvents[i]!.startTime;
         const natural = noteOnDurations[i] ?? 0;
         let held = natural;

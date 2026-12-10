@@ -312,3 +312,100 @@ Deno.test("exclusive-bake: different channels do not choke each other", () => {
   assertEquals(player.noteBakeDurations[0], 1.0);
   assertEquals(player.noteBakeDurations[1], 1.0);
 });
+
+// Complex notes (waveform automation) go to the worklet hybrid, not tiles
+// or note-bake: they must be in neither tiledBakedSet nor longNoteBakedSet.
+function ccEvent(
+  ticks: number,
+  controllerType: number,
+  value: number,
+): TimelineEvent {
+  return {
+    type: "controller",
+    ticks,
+    startTime: ticks,
+    controllerType,
+    value,
+  };
+}
+
+Deno.test("complex-worklet: short complex note (CC1) is neither tiled nor note-baked", () => {
+  const player = makePlayer();
+  player.cacheMode = "chunk";
+  player.maxTiledNoteDuration = 8;
+  seedClassification(player, [{ duration: 1.0 }]);
+  player.noteOnEvents[0]!.events = [ccEvent(50, 1, 64)];
+  player.finalizeSegmentClassification();
+
+  assertEquals(player.tiledBakedSet.has(0), false, "complex → not tiled");
+  assertEquals(
+    player.longNoteBakedSet.has(0),
+    false,
+    "complex → not note-baked",
+  );
+  assertEquals(
+    player.hasWorkletHybridCandidates(),
+    true,
+    "complex note is a worklet hybrid candidate",
+  );
+});
+
+Deno.test("complex-worklet: long complex note is not note-baked either", () => {
+  const player = makePlayer();
+  player.cacheMode = "chunk";
+  player.maxTiledNoteDuration = 8;
+  seedClassification(player, [{ duration: 8.0, releaseVolEnv: 0.2 }]);
+  player.noteOnEvents[0]!.events = [ccEvent(50, 1, 64)];
+  player.finalizeSegmentClassification();
+
+  assertEquals(player.tiledBakedSet.has(0), false);
+  assertEquals(
+    player.longNoteBakedSet.has(0),
+    false,
+    "long complex → worklet, not note-bake",
+  );
+});
+
+Deno.test("complex-worklet: pitch-bend-only (almost-simple) still tiles", () => {
+  const player = makePlayer();
+  player.cacheMode = "chunk";
+  player.maxTiledNoteDuration = 8;
+  seedClassification(player, [{ duration: 1.0 }]);
+  player.noteOnEvents[0]!.events = [{
+    type: "pitchBend",
+    ticks: 100,
+    startTime: 100,
+    value: 9000,
+  }];
+  player.finalizeSegmentClassification();
+
+  assertEquals(
+    player.tiledBakedSet.has(0),
+    true,
+    "bend-only is almost-simple → tiled",
+  );
+  assertEquals(player.longNoteBakedSet.has(0), false);
+});
+
+Deno.test("complex-worklet: complex exclusive note is not note-baked", () => {
+  const player = makePlayer();
+  player.cacheMode = "chunk";
+  player.maxTiledNoteDuration = 8;
+  seedClassification(player, [{
+    duration: 1.5,
+    exclusiveClass: 1,
+    channel: 9,
+    noteNumber: 42,
+    startTime: 0,
+  }]);
+  player.noteOnEvents[0]!.events = [ccEvent(50, 1, 64)];
+  player.finalizeSegmentClassification();
+
+  assertEquals(player.tiledBakedSet.has(0), false);
+  assertEquals(player.longNoteBakedSet.has(0), false);
+  assertEquals(
+    player.noteBakeDurations[0],
+    undefined,
+    "complex exclusive → no bake duration",
+  );
+});
