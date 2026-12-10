@@ -397,6 +397,27 @@ export class Player<
   chunkLateSumMs: number = 0;
   chunkLateMaxMs: number = 0;
   chunkDroppedLate: number = 0;
+  /**
+   * Live (post-preroll) tiles that baked with simple cache misses.
+   * late/dropped can stay 0 while these still cause thin or silent audio.
+   */
+  chunkLiveColdTiles: number = 0;
+  /** Sum of simpleMissesBaked on live cold tiles. */
+  chunkLiveColdMissNotes: number = 0;
+  /** Sum of simpleMissBakeMs on live cold tiles. */
+  chunkLiveColdMissBakeMs: number = 0;
+  /** Max simpleMissesBaked on a single live tile. */
+  chunkLiveColdMaxMissNotes: number = 0;
+  /** Max miss/(hit+miss+direct) ratio on a single live tile (0..1). */
+  chunkLiveColdMaxMissRatio: number = 0;
+  /**
+   * debug: emit per-tile `live-cold-tile` when missBake >= this, or
+   * miss ratio >= liveColdTileLogMinRatio, or missBakeMs >= liveColdTileLogMinMs.
+   * Aggregate counters always accumulate when missBake > 0 on live tiles.
+   */
+  liveColdTileLogMinMisses: number = 4;
+  liveColdTileLogMinRatio: number = 0.25;
+  liveColdTileLogMinMs: number = 20;
   // Gate wait vs work for realtime chunk bakes (sums over tiles).
   chunkGateWaitSumMs: number = 0;
   chunkGateWaitMaxMs: number = 0;
@@ -4874,6 +4895,7 @@ export class Player<
         const lagN = this.eventLoopLagSamples;
         const lagAvg = lagN > 0 ? this.eventLoopLagExcessSumMs / lagN : 0;
         const glitch = lateN + this.chunkDroppedLate;
+        const liveCold = this.chunkLiveColdTiles;
         const mixMainMs = this.chunkMixMainSumMs;
         const mixWorkerMs = this.chunkMixWorkerSumMs;
         const mixTotal = mixMainMs + mixWorkerMs;
@@ -4887,6 +4909,8 @@ export class Player<
           console.log(
             `[midy] play-load | mode=${this.cacheMode}` +
               ` glitch=${glitch} (late+dropped)` +
+              ` liveCold=${liveCold}` +
+              ` liveColdMiss=${this.chunkLiveColdMissNotes}` +
               ` glitchMaxMs=${this.chunkLateMaxMs.toFixed(1)}` +
               ` mainBusyMs=${mainBusyMs.toFixed(0)}` +
               ` mainBusyPct=${mainBusyPct.toFixed(2)}%` +
@@ -4975,6 +4999,17 @@ export class Player<
             `prerollUntil=${this.prerollUntilSongTime.toFixed(2)}s ` +
             `prerollPeak=${this.prerollUntilPeak.toFixed(2)}s ` +
             `prerollSec=${this.prerollSec}`,
+        );
+        // Live cold tiles: missBake during post-preroll bakes (can be silent
+        // with late=0 dropped=0). Use for short-song dropout diagnosis.
+        console.log(
+          `[midy] live-cold | tiles=${this.chunkLiveColdTiles} ` +
+            `missNotes=${this.chunkLiveColdMissNotes} ` +
+            `missBakeMs=${this.chunkLiveColdMissBakeMs.toFixed(0)} ` +
+            `maxMissNotes=${this.chunkLiveColdMaxMissNotes} ` +
+            `maxMissRatio=${
+              (this.chunkLiveColdMaxMissRatio * 100).toFixed(0)
+            }%`,
         );
         // diag: gate / mix-overhead / noteBake summaries
         {
@@ -10541,6 +10576,11 @@ export class Player<
     this.chunkLateSumMs = 0;
     this.chunkLateMaxMs = 0;
     this.chunkDroppedLate = 0;
+    this.chunkLiveColdTiles = 0;
+    this.chunkLiveColdMissNotes = 0;
+    this.chunkLiveColdMissBakeMs = 0;
+    this.chunkLiveColdMaxMissNotes = 0;
+    this.chunkLiveColdMaxMissRatio = 0;
     this.chunkGateWaitSumMs = 0;
     this.chunkGateWaitMaxMs = 0;
     this.chunkWorkSumMs = 0;
@@ -10817,6 +10857,43 @@ export class Player<
     } else {
       const j = (Math.random() * this.chunkBakeCount) | 0;
       if (j < samples.length) samples[j] = ms;
+    }
+
+    // Live cold tile: schedule may be on-time (late=0) while simple notes
+    // miss inside the tile — audible thin/silence without dropped counters.
+    {
+      const live = this.isPlaying && !this.chunkPrerollActive;
+      const missBake = parts?.simpleMissesBaked ?? 0;
+      if (live && missBake > 0) {
+        const hits = parts?.simpleHits ?? 0;
+        const missDirect = parts?.simpleMissesDirect ?? 0;
+        const simpleTotal = hits + missBake + missDirect;
+        const ratio = simpleTotal > 0 ? missBake / simpleTotal : 0;
+        const sMissBake = parts?.simpleMissBakeMs ?? 0;
+        this.chunkLiveColdTiles++;
+        this.chunkLiveColdMissNotes += missBake;
+        this.chunkLiveColdMissBakeMs += sMissBake;
+        if (missBake > this.chunkLiveColdMaxMissNotes) {
+          this.chunkLiveColdMaxMissNotes = missBake;
+        }
+        if (ratio > this.chunkLiveColdMaxMissRatio) {
+          this.chunkLiveColdMaxMissRatio = ratio;
+        }
+        const logMiss = missBake >= this.liveColdTileLogMinMisses ||
+          ratio >= this.liveColdTileLogMinRatio ||
+          sMissBake >= this.liveColdTileLogMinMs;
+        if (this.debug && logMiss) {
+          console.warn(
+            `[midy] live-cold-tile | start=${
+              (parts?.chunkStart ?? 0).toFixed(2)
+            }s ` +
+              `notes=${parts?.noteCount ?? "?"} ` +
+              `hits=${hits} missBake=${missBake} missDirect=${missDirect} ` +
+              `missRatio=${(ratio * 100).toFixed(0)}% ` +
+              `missBakeMs=${sMissBake.toFixed(0)} work=${ms.toFixed(1)}ms`,
+          );
+        }
+      }
     }
 
     const thr = this.chunkBakeHeavyThresholdMs;

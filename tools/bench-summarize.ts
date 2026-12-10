@@ -28,6 +28,9 @@ const METRIC_KEYS = [
   "gateWaitAvg",
   "late",
   "dropped",
+  "liveCold",
+  "liveColdMiss",
+  "liveColdMaxMiss",
   "simpleSum",
   "mixSum",
   "mixMainMs",
@@ -66,6 +69,15 @@ function parseLog(text: string, configHint: string): Row {
     row.gateWaitAvg = +pipe[6];
     row.late = +pipe[7];
     row.dropped = +pipe[8];
+  }
+
+  const liveCold = m(
+    /\[midy\] live-cold \| tiles=(\d+) missNotes=(\d+) missBakeMs=([\d.]+) maxMissNotes=(\d+)/,
+  );
+  if (liveCold) {
+    row.liveCold = +liveCold[1];
+    row.liveColdMiss = +liveCold[2];
+    row.liveColdMaxMiss = +liveCold[4];
   }
 
   const bakeParts = m(
@@ -232,6 +244,9 @@ function printTable(rows: Row[], sortKey: string) {
     "bakeMax",
     "late",
     "dropped",
+    "liveCold",
+    "liveColdMiss",
+    "liveColdMaxMiss",
   ];
 
   const widths = cols.map((c) =>
