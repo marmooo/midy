@@ -15,14 +15,21 @@
  * Scope
  * -----
  * - Only pureTA tiles (complexCount === 0, all simpleHits).
- * - Entries with gainCurve are excluded (unstable / large key).
- * - Key uses relative offsets from the earliest onset in the tile so the
- *   same pattern starting at different absolute positions inside a tile
- *   still collides (dest length is part of the key).
+ * - Entries with a gainCurve are keyable when the caller supplies
+ *   gainCurveKey (fingerprint of the CC7/CC11 trajectory + onset vol/expr
+ *   + curve length). The curve is a deterministic function of those
+ *   inputs, so two tiles with the same fingerprint mix identically.
+ * - Keys are shift-relative: the same note pattern starting at a different
+ *   offset inside a tile still collides (the stored buffer is the mix
+ *   relative to the earliest onset, and the caller places it at the tile's
+ *   own shift). This is what makes loop songs reuse tiles even when the
+ *   loop period is not a multiple of tileDuration.
  *
  * Memory
  * ------
  * Default maxSize=384. Eviction is simple FIFO (Map insertion order).
+ * Stored buffers are relative mixes (leading silence before the earliest
+ * onset is not stored), so entries are usually shorter than a full tile.
  * Caller must clear() on stop / load / mode change (same sites as
  * simpleNoteBufferCache).
  */
@@ -34,8 +41,23 @@ export type TileMixEntryInput = {
   offset: number;
   gainL: number;
   gainR: number;
-  /** If present, tile is not cacheable. */
-  gainCurve?: Float32Array;
+  /**
+   * Fingerprint of a per-sample gain curve (CC7/CC11 trajectory + onset
+   * vol/expr + curve length), required when the entry has a gainCurve.
+   * Without it the tile is not cacheable.
+   */
+  gainCurveKey?: string;
+  /** True when the entry's mix uses a per-sample gain curve. */
+  gainCurve?: boolean;
+};
+
+/** Result of makeKey: the cache key plus where the relative mix sits. */
+export type TileMixKeyResult = {
+  key: string;
+  /** Earliest onset in the tile, in samples from the tile start. */
+  shiftSamples: number;
+  /** Length of the stored relative mix, in samples. */
+  relSamples: number;
 };
 
 export class TileMixCache {
@@ -47,7 +69,7 @@ export class TileMixCache {
   hits = 0;
   misses = 0;
   peakSize = 0;
-  /** Tiles skipped because of gainCurve / missing noteKey. */
+  /** Tiles skipped because of a missing noteKey / gainCurveKey. */
   skipped = 0;
 
   constructor(maxSize = 384) {
@@ -64,14 +86,16 @@ export class TileMixCache {
   }
 
   /**
-   * Build a stable key for a pure-simple tile.
+   * Build a stable, shift-relative key for a pure-simple tile.
    * Returns null when the tile should not be cached.
+   * The stored buffer for this key is the mix relative to the earliest
+   * onset (length relSamples); the caller places it at shiftSamples.
    */
   makeKey(
     entries: TileMixEntryInput[],
     destSamples: number,
     sampleRate: number,
-  ): string | null {
+  ): TileMixKeyResult | null {
     if (entries.length === 0 || destSamples <= 0 || sampleRate <= 0) {
       return null;
     }
@@ -79,13 +103,17 @@ export class TileMixCache {
     let minOff = Infinity;
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
-      if (!e.noteKey || e.gainCurve) {
+      if (!e.noteKey || (e.gainCurve && !e.gainCurveKey)) {
         this.skipped++;
         return null;
       }
       if (e.offset < minOff) minOff = e.offset;
     }
     if (!Number.isFinite(minOff)) minOff = 0;
+
+    const shiftSamples = Math.round(minOff * sampleRate);
+    const relSamples = destSamples - shiftSamples;
+    if (relSamples <= 0) return null;
 
     const parts: string[] = new Array(entries.length);
     for (let i = 0; i < entries.length; i++) {
@@ -94,14 +122,19 @@ export class TileMixCache {
       // Quantize gain to 0.001 to absorb tiny float drift.
       const gL = Math.round(e.gainL * 1000);
       const gR = Math.round(e.gainR * 1000);
-      parts[i] = `${e.noteKey}@${relSamp}:${gL},${gR}`;
+      const curve = e.gainCurveKey ? `~${e.gainCurveKey}` : "";
+      parts[i] = `${e.noteKey}@${relSamp}:${gL},${gR}${curve}`;
     }
     // Sort so order of push does not matter.
     parts.sort();
-    // Include dest length + relative shift so shifted patterns that would
-    // produce different silence padding do not falsely hit.
-    const shiftSamp = Math.round(minOff * sampleRate);
-    return `${destSamples}|${shiftSamp}|${parts.join(";")}`;
+    // relSamples is the length of the stored relative mix. shiftSamples is
+    // deliberately NOT in the key: the same pattern at a different offset
+    // inside the tile produces the same relative mix.
+    return {
+      key: `${relSamples}|${parts.join(";")}`,
+      shiftSamples,
+      relSamples,
+    };
   }
 
   get(key: string): AudioBuffer | undefined {

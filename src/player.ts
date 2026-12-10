@@ -270,6 +270,37 @@ export class Player<
    */
   simpleNoteShareByMaxDuration: boolean = true;
   /**
+   * Velocity quantization step for simple-note cache keys (item 5).
+   * Velocities are rounded to the nearest multiple of this step in the key,
+   * and the bake renders at the quantized velocity (see
+   * velocityAdjustedVoiceParams), so key and bake always agree.
+   * Step 4: gain error ≤ ~0.3 dB at normal velocities (60–127; larger
+   * only on near-silent notes), filter cutoff shift ≤ ~38 cents.
+   * Assumes only the SF2 default velocity modulators (velocity →
+   * initialAttenuation amount 960 concave, velocity → initialFilterFc
+   * amount -2400 linear); a bank with custom velocity modulators would
+   * need the step set to 0/1. Set to 0 or 1 to disable (exact velocity).
+   *
+   * The step is defined in 7-bit units and scaled by velocityMax / 127,
+   * so the same setting keeps ~32 bins (and the same relative error) for
+   * MIDI 2.0 16-bit velocities too — quantization is defined on normalized
+   * velocity, never on the raw 0–127 range.
+   *
+   * Disabled (0) for now: parts B/C (gain-curve tiles, shift-relative
+   * tile keys) are verified first; set to 4 to enable quantization once
+   * B/C are confirmed working. With 0, keys use exact velocity and the
+   * bake is untouched, so this code is a pure no-op.
+   */
+  simpleNoteVelocityQuantStep = 0;
+  /**
+   * Maximum velocity of the current input: 127 for MIDI 1.0 (default),
+   * 65535 for MIDI 2.0. Velocity quantization scales with this range.
+   * (Full MIDI 2.0 support also needs parser / zone / controller-state
+   * changes elsewhere; this field only keeps the cache quantization
+   * range-agnostic.)
+   */
+  velocityMax = 127;
+  /**
    * Seconds after a key's *last onset* (release-key timeline) that the buffer
    * is still considered in use. Default is sounding tail only:
    * `tileDuration + maxReleaseTailSec` (~1+8s). Future onsets are kept via the
@@ -3052,6 +3083,29 @@ export class Player<
     };
   }
 
+  /**
+   * Fingerprint of a dry note's mix-time gain curve (item 5), for the tile
+   * mix cache. computeGainOnlyChannelCurve is a deterministic function of
+   * the CC7/CC11 trajectory (relative ticks + values), the onset vol/expr,
+   * and the curve length, so these inputs fully identify the curve.
+   * Returns null when the note has no gain automation (no curve to key).
+   */
+  protected makeGainCurveKey(
+    n: {
+      noteEvent?: NoteOnEventEntry | null;
+      channelStateArray: ArrayLike<number>;
+    },
+    curveLength: number,
+  ): string | null {
+    const ne = n.noteEvent;
+    if (!ne || !this.hasGainOnlyAutomation(ne)) return null;
+    const state = n.channelStateArray;
+    const vol0 = state[128 + 7] ?? DEFAULT_VOLUME_MSB;
+    const expr0 = state[128 + 11] ?? DEFAULT_EXPRESSION_MSB;
+    return `${this.serializeGainOnlyAutomationEvents(ne)}|` +
+      `${Math.round(vol0 * 1e4)}|${Math.round(expr0 * 1e4)}|${curveLength}`;
+  }
+
   // Debug-only: estimate how much simple-key cardinality is due to fine
   // velocity / durationTicks differences (candidates for key coarsening).
   // Walks simpleNoteSet the same way as buildSimpleNoteCounts.
@@ -3172,7 +3226,11 @@ export class Player<
     let velSplitNotes = 0;
     let velUniqueSum = 0;
     // If velocity quantized to step S, unique keys = sum over groups of unique(floor(v/S))
-    const velSteps = [2, 4, 8, 16];
+    // Steps are defined in 7-bit units and scaled to the input range,
+    // so the estimates stay meaningful for MIDI 2.0 velocities too.
+    const velSteps = [2, 4, 8, 16].map(
+      (s) => Math.max(1, Math.round(s * this.velocityMax / 127)),
+    );
     const velKeysAtStep = new Map<number, number>();
     for (const s of velSteps) velKeysAtStep.set(s, 0);
 
@@ -3617,11 +3675,15 @@ export class Player<
   ): string {
     const durTicks = n.noteEvent?.durationTicks ??
       Math.round(n.noteDuration * 1000);
+    // Same velocity quantization as the cache key (item 5) so release-onset
+    // grouping matches the sharing group; otherwise a shared buffer could
+    // be released while a same-key note with a different exact velocity
+    // still needs it.
     return [
       bakeChannelMix ? "mix" : "dry",
       n.audioBufferId ?? -1,
       n.noteNumber,
-      n.velocity,
+      this.quantizedVelocity(n.velocity),
       durTicks,
       n.programNumber,
       n.isDrum ? 1 : 0,
@@ -3700,6 +3762,69 @@ export class Player<
     );
   }
 
+  /**
+   * Quantize a MIDI velocity to the simple-note cache step
+   * (simpleNoteVelocityQuantStep). 0/1 disables quantization.
+   * The step is defined in 7-bit units and scaled by velocityMax / 127,
+   * so MIDI 2.0 16-bit velocities get the same bin count (~32 for step 4)
+   * and the same relative error as MIDI 1.0 — quantization is defined on
+   * normalized velocity, never on the raw 0–127 range.
+   */
+  protected quantizedVelocity(velocity: number): number {
+    const step = this.simpleNoteVelocityQuantStep | 0;
+    if (step <= 1) return velocity;
+    const stepEff = step * this.velocityMax / 127;
+    const q = Math.round(velocity / stepEff) * stepEff;
+    return Math.min(this.velocityMax, Math.max(1, Math.round(q)));
+  }
+
+  /**
+   * SF2 default velocity modulators (see @marmooo/soundfont
+   * DefaultModulators, ModulatorSource.map), on normalized velocity
+   * vn = velocity / velocityMax (0 < vn ≤ 1):
+   * - velocity → initialAttenuation, amount 960, concave, direction=1:
+   *   contribution = 960 * (-(20/96)*log10(vn)) = -200*log10(vn) cB.
+   * - velocity → initialFilterFc, amount -2400, linear, direction=1:
+   *   contribution = -2400*(1 - vn) cents.
+   * Both are additive on the generator value, so the delta between two
+   * velocities is exact regardless of other modulators. Normalized form
+   * keeps the formulas valid for MIDI 2.0 16-bit velocities too.
+   */
+  private static velocityAttenCbNorm(vn: number): number {
+    return -200 * Math.log10(Math.min(1, Math.max(1e-9, vn)));
+  }
+
+  private static velocityFilterCentsNorm(vn: number): number {
+    return -2400 * (1 - Math.min(1, Math.max(0, vn)));
+  }
+
+  /**
+   * Return voiceParams adjusted so the bake renders at the quantized
+   * velocity instead of the exact one (item 5). Returns the input object
+   * unchanged when quantization is off or the velocity already lands on a
+   * step boundary; otherwise returns a shallow copy with only the two
+   * velocity-modulated fields shifted (initialAttenuation,
+   * initialFilterFc). The shared voiceParams object is never mutated.
+   */
+  protected velocityAdjustedVoiceParams(
+    voiceParams: VoiceParams,
+    velocity: number,
+  ): VoiceParams {
+    const vQ = this.quantizedVelocity(velocity);
+    if (vQ === velocity) return voiceParams;
+    const vClamped = Math.min(this.velocityMax, Math.max(1, velocity));
+    const vn = vClamped / this.velocityMax;
+    const vnQ = vQ / this.velocityMax;
+    return {
+      ...voiceParams,
+      initialAttenuation: voiceParams.initialAttenuation +
+        (Player.velocityAttenCbNorm(vnQ) - Player.velocityAttenCbNorm(vn)),
+      initialFilterFc: voiceParams.initialFilterFc +
+        (Player.velocityFilterCentsNorm(vnQ) -
+          Player.velocityFilterCentsNorm(vn)),
+    };
+  }
+
   // Shared key body for simple + complex note caches.
   // complex=false → fine detune quantize, no automation suffix.
   // complex=true  → coarse detune + "cx" prefix + automation fingerprint.
@@ -3726,13 +3851,18 @@ export class Player<
     const detuneQ = complex
       ? Math.round(n.channelDetune)
       : Math.round(n.channelDetune * 100) / 100;
+    // Simple keys quantize velocity (item 5); the bake renders at the same
+    // quantized velocity via velocityAdjustedVoiceParams, so key and bake
+    // agree. Complex keys keep exact velocity (their bakes are not
+    // adjusted).
+    const velKey = complex ? n.velocity : this.quantizedVelocity(n.velocity);
     const parts: (string | number)[] = [];
     if (complex) parts.push("cx");
     parts.push(
       bakeChannelMix ? "mix" : "dry",
       n.audioBufferId ?? -1,
       n.noteNumber,
-      n.velocity,
+      velKey,
       durTicks,
       detuneQ,
     );
@@ -7744,8 +7874,14 @@ export class Player<
       // --- Multi-note tile mix cache (pure simple tiles only) ---
       // When complexCount===0 and every simpleHit has a stable note key,
       // try to reuse a previously mixed buffer for the same composition.
+      // Gain-curve notes are keyable via their curve fingerprint (item 5);
+      // the cached mix is relative to the earliest onset, so the same
+      // pattern at a different offset inside the tile still hits (loop
+      // reuse even when the loop period is not a multiple of tileDuration).
       let tileMixHit = false;
       let tileMixKey: string | null = null;
+      let tileMixShiftSamples = 0;
+      let tileMixRelSamples = 0;
       let buffer: AudioBuffer | undefined;
       if (
         this.tileMixCacheEnabled &&
@@ -7759,7 +7895,7 @@ export class Player<
         for (let i = 0; i < simpleCount; i++) {
           const n = simpleNotes[i];
           const h = simpleHits[i];
-          if (!h || h.gainCurve) {
+          if (!h) {
             canKey = false;
             break;
           }
@@ -7770,18 +7906,39 @@ export class Player<
             offset: h.offset,
             gainL: h.gainL ?? 1,
             gainR: h.gainR ?? 1,
+            gainCurve: !!h.gainCurve,
+            gainCurveKey: h.gainCurve
+              ? this.makeGainCurveKey(n, h.buffer.length) ?? undefined
+              : undefined,
           };
         }
         if (canKey) {
-          tileMixKey = this.tileMixCache.makeKey(
+          const keyResult = this.tileMixCache.makeKey(
             tileInputs,
             bufferLength,
             sampleRate,
           );
-          if (tileMixKey) {
+          if (keyResult) {
+            tileMixKey = keyResult.key;
+            tileMixShiftSamples = keyResult.shiftSamples;
+            tileMixRelSamples = keyResult.relSamples;
             const cached = this.tileMixCache.get(tileMixKey);
-            if (cached && cached.length === bufferLength) {
-              buffer = cached;
+            if (cached && cached.length === tileMixRelSamples) {
+              // Place the stored relative mix at this tile's shift.
+              // Fresh buffer: a hit never shares storage with the cache.
+              const placed = this.createEmptyBuffer(
+                2,
+                bufferLength,
+                sampleRate,
+              );
+              const chCount = Math.min(2, cached.numberOfChannels);
+              for (let ch = 0; ch < chCount; ch++) {
+                placed.getChannelData(ch).set(
+                  cached.getChannelData(ch),
+                  tileMixShiftSamples,
+                );
+              }
+              buffer = placed;
               tileMixHit = true;
               mixMs = performance.now() - tMix0;
               mixDetail.mainMs = mixMs;
@@ -7930,8 +8087,25 @@ export class Player<
         if (!forAudioOffline && buffer) {
           this.softClampBuffer(buffer);
         }
-        if (tileMixKey && buffer) {
-          this.tileMixCache.set(tileMixKey, buffer);
+        if (tileMixKey && buffer && tileMixRelSamples > 0) {
+          // Store only the relative mix (from the earliest onset); the
+          // leading silence is not stored, and the stored copy never
+          // aliases the live tile buffer.
+          const rel = this.createEmptyBuffer(
+            2,
+            tileMixRelSamples,
+            sampleRate,
+          );
+          const chCount = Math.min(2, buffer.numberOfChannels);
+          for (let ch = 0; ch < chCount; ch++) {
+            rel.getChannelData(ch).set(
+              buffer.getChannelData(ch).subarray(
+                tileMixShiftSamples,
+                tileMixShiftSamples + tileMixRelSamples,
+              ),
+            );
+          }
+          this.tileMixCache.set(tileMixKey, rel);
         }
       } // end if (!tileMixHit)
 
@@ -7939,7 +8113,8 @@ export class Player<
         // Should not happen; defensive.
         return null;
       }
-      // Hit path: buffer was already soft-clamped when first stored (shared).
+      // Hit path: buffer is a fresh copy of the already soft-clamped
+      // stored mix, placed at this tile's shift.
       if (trackStats) {
         let topNoteDuration = 0;
         let topReleaseTail = 0;
@@ -8952,7 +9127,12 @@ export class Player<
     bakeChannelMix: boolean,
     cacheKey: string,
   ): AudioBuffer | null {
-    const voiceParams = entry.voiceParams;
+    // Item 5: bake at the quantized velocity so the buffer matches its
+    // (quantized) cache key.
+    const voiceParams = this.velocityAdjustedVoiceParams(
+      entry.voiceParams,
+      entry.velocity,
+    );
     if (!voiceParams) return null;
     // TypedArray path only when mod wheel is idle (same gate as async path).
     const modDepth = entry.channelStateArray?.[128 + 1] ?? 0;
@@ -12168,7 +12348,16 @@ export class Player<
     // Always look up / bake under the canonical max-duration key, then
     // derive a shorter buffer for the caller's requested duration.
     const requestedDur = n.noteDuration;
-    const bakeN = this.withSimpleBakeMaxDuration(n, bakeChannelMix);
+    // Item 5: bake at the quantized velocity so the buffer matches its
+    // (quantized) cache key — covers both the TypedArray and the OAC
+    // fallback renders below. Fresh object; never mutate the caller's entry.
+    const bakeN: BakeNoteEntry = {
+      ...this.withSimpleBakeMaxDuration(n, bakeChannelMix),
+      voiceParams: this.velocityAdjustedVoiceParams(
+        n.voiceParams,
+        n.velocity,
+      ),
+    };
     const key = this.makeSimpleNoteKey(bakeN, bakeChannelMix);
     this.bindSimpleNoteReleaseKey(key, bakeN, bakeChannelMix);
     const sampleRate = this.audioContext.sampleRate;
@@ -12706,7 +12895,12 @@ export class Player<
     panCurveLeft: Float32Array | null;
     panCurveRight: Float32Array | null;
   }> {
-    const voiceParams = entry.voiceParams;
+    // Item 5: bake at the quantized velocity so the buffer matches its
+    // (quantized) cache key.
+    const voiceParams = this.velocityAdjustedVoiceParams(
+      entry.voiceParams,
+      entry.velocity,
+    );
     const releaseEndDuration = entry.noteEvent?.soundOff
       ? 0
       : voiceParams.releaseVolEnv * envelopeCurve * 5;
