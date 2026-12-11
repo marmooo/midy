@@ -2920,6 +2920,24 @@ export class BasePlayer<
       src.playbackRate
         .cancelScheduledValues(scheduleTime)
         .setValueAtTime(rate, scheduleTime);
+      // setPitchEnvelope ran before this and scheduled the mod-env pitch
+      // lift on playbackRate; the cancel above would wipe it (Bagpipes
+      // program 109 sounded ~264 cents flat offline). Re-schedule the
+      // envelope scaled by the detune-folded rate.
+      const vp = note.voiceParams;
+      if (vp && vp.modEnvToPitch !== 0 && !pitchAlreadyBaked) {
+        const peekRate = rate * this.centToRate(vp.modEnvToPitch);
+        const sustainRate = rate *
+          this.centToRate(vp.modEnvToPitch * (1 - vp.sustainModEnv));
+        const delayT = note.startTime + vp.delayModEnv;
+        const attackT = delayT + vp.attackModEnv;
+        const holdT = attackT + vp.holdModEnv;
+        src.playbackRate
+          .setValueAtTime(rate, delayT)
+          .exponentialRampToValueAtTime(peekRate, attackT)
+          .setValueAtTime(peekRate, holdT)
+          .exponentialRampToValueAtTime(sustainRate, holdT + vp.decayModEnv);
+      }
       return;
     }
     const timeConstant = this.perceptualSmoothingTime / 5;

@@ -15081,7 +15081,7 @@ export class Player<
       attack: Math.max(1e-4, voiceParams.attackVolEnv),
       hold: voiceParams.holdVolEnv,
       decay: Math.max(1e-4, voiceParams.decayVolEnv),
-      sustain: Math.max(0, Math.min(1, sustainLin / Math.max(atten, 1e-6))),
+      sustain: Math.max(0, Math.min(1, sustainLin)),
       release: Math.max(1e-4, voiceParams.releaseVolEnv),
       // Filter
       filterFcCents: voiceParams.initialFilterFc,
