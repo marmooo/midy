@@ -987,6 +987,9 @@ export class Player<
   // (prewarmSimpleHeadSec; 0 = auto, see below).
   // Head keys use prewarmSimpleHeadMinCount (default 1 = include one-shots).
   // Phase 2: remaining multi-use keys (prewarmSimpleMinCount) if budget left.
+  // Phase 3: remaining one-shot keys, earliest onset first, while budget
+  // and cache capacity remain. Songs made mostly of one-shot keys would
+  // otherwise leave most of the budget unused and miss live all through.
   // Within each phase: earliest onset first, then frequency desc.
   // Stops when wall time exceeds prewarmSimpleMaxSec (0 = no limit).
   // Wall-clock budget for prewarm (seconds). 0 = bake all candidates.
@@ -997,6 +1000,10 @@ export class Player<
   prewarmSimpleMaxSec: number = 8;
   // Min appearances for post-head (phase 2) keys. Default: multi-use only.
   prewarmSimpleMinCount: number = 2;
+  // Phase 3: after head + multi-use keys, spend leftover budget on
+  // one-shot keys (earliest onset first), bounded by cache capacity so
+  // they cannot evict head/multi-use entries.
+  prewarmSimpleFillSingles: boolean = true;
   // Song-time window (seconds) for phase-1 priority. 0 = auto:
   //   prerollSec > 0  → prerollSec + tileDuration  (align with tiled head)
   //   prerollSec <= 0 → lookAhead + maxTiledNoteDuration (legacy fallback)
@@ -5809,8 +5816,10 @@ export class Player<
   // Bake simple-note cache keys before playNotes, prioritizing the song head.
   // Phase 1 fills keys whose earliest onset is inside the head window
   // (prewarmSimpleHeadSec, or auto prerollSec+tileDuration / lookAhead
-  // fallback; including one-shots when headMinCount=1). Phase 2 spends any
-  // remaining wall budget on later multi-use keys. Intended to run before
+  // fallback; including one-shots when headMinCount=1). Phase 2 spends
+  // remaining wall budget on later multi-use keys, then phase 3 fills
+  // leftover budget/capacity with one-shot keys by earliest onset.
+  // Intended to run before
   // prerollTiledPipeline so head tiles mostly hit simpleNoteBufferCache.
   // Logging is intentional for bake diagnosis (tune against preroll logs).
   async prewarmSimpleNoteCache(): Promise<void> {
@@ -5944,6 +5953,7 @@ export class Player<
 
     const head: Cand[] = [];
     const rest: Cand[] = [];
+    const singles: Cand[] = [];
     {
       const values = Array.from(allKeys.values());
       for (let i = 0; i < values.length; i++) {
@@ -5954,6 +5964,8 @@ export class Player<
           // Post-head multi-use, or head keys that failed headMinCount
           // (shouldn't happen when headMinCount <= restMinCount).
           if (c.earliest >= headSec) rest.push(c);
+        } else if (this.prewarmSimpleFillSingles) {
+          singles.push(c);
         }
       }
     }
@@ -5972,6 +5984,13 @@ export class Player<
       return b.count - a.count;
     };
     rest.sort(byDurationDescThenEarliest);
+    // One-shots: earliest onset first (they are needed soonest); longer
+    // first on ties, as those dominate a live miss.
+    singles.sort((a, b) =>
+      a.earliest !== b.earliest
+        ? a.earliest - b.earliest
+        : b.duration - a.duration
+    );
 
     const t0 = performance.now();
     let stoppedEarly = false;
@@ -6042,6 +6061,19 @@ export class Player<
     if (!stoppedEarly && rest.length > 0) {
       await bakeList(rest);
     }
+    let singlesBaked = 0;
+    if (!stoppedEarly && singles.length > 0) {
+      // Do not let one-shots evict head/multi-use entries: only fill the
+      // capacity left after phases 1-2.
+      const room = Math.max(
+        0,
+        this.simpleNoteCacheMaxSize - this.simpleNoteBufferCache.size,
+      );
+      const fill = singles.slice(0, room);
+      const before = bakedOk;
+      if (fill.length > 0) await bakeList(fill);
+      singlesBaked = bakedOk - before;
+    }
 
     const wallMs = performance.now() - t0;
     if (this.debug || bakedOk > 0) {
@@ -6051,7 +6083,8 @@ export class Player<
           `prerollSec=${this.prerollSec} tileDuration=${this.tileDuration} ` +
           `head=${head.length} headBaked=${headBaked} headFail=${headFail} ` +
           `headIncomplete=${headIncomplete} headComplete=${headComplete} ` +
-          `rest=${rest.length} allKeys=${allKeys.size} ` +
+          `rest=${rest.length} singles=${singles.length} ` +
+          `singlesBaked=${singlesBaked} allKeys=${allKeys.size} ` +
           `baked=${bakedOk} fail=${bakedFail} ` +
           `wall=${wallMs.toFixed(0)}ms budget=${maxMs}ms ` +
           `stoppedEarly=${stoppedEarly} concurrency=${concurrency} ` +
