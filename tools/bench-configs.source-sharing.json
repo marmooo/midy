@@ -1,0 +1,109 @@
+[
+  {
+    "bundle": "wasm-threaded-simd",
+    "name": "src-off-1",
+    "set": {
+      "cacheMode": "chunk",
+      "debug": true,
+      "mixParallelMaxParts": 1,
+      "useSharedDestMix": true,
+      "useSharedSourceMix": false,
+      "useWorkerTypedArrayMix": true,
+      "workerPoolSize": 4
+    }
+  },
+  {
+    "bundle": "wasm-threaded-simd",
+    "name": "src-on-1",
+    "set": {
+      "cacheMode": "chunk",
+      "debug": true,
+      "mixParallelMaxParts": 1,
+      "useSharedDestMix": true,
+      "useSharedSourceMix": true,
+      "useWorkerTypedArrayMix": true,
+      "workerPoolSize": 4
+    }
+  },
+  {
+    "bundle": "wasm-threaded-simd",
+    "name": "src-on-2",
+    "set": {
+      "cacheMode": "chunk",
+      "debug": true,
+      "mixParallelMaxParts": 2,
+      "useSharedDestMix": true,
+      "useSharedSourceMix": true,
+      "useWorkerTypedArrayMix": true,
+      "workerPoolSize": 4
+    }
+  },
+  {
+    "bundle": "wasm-threaded-simd",
+    "name": "src-on-4",
+    "set": {
+      "cacheMode": "chunk",
+      "debug": true,
+      "mixParallelMaxParts": 4,
+      "useSharedDestMix": true,
+      "useSharedSourceMix": true,
+      "useWorkerTypedArrayMix": true,
+      "workerPoolSize": 4
+    }
+  },
+  {
+    "bundle": "wasm-threaded-simd",
+    "name": "src-off-4",
+    "set": {
+      "cacheMode": "chunk",
+      "debug": true,
+      "mixParallelMaxParts": 4,
+      "useSharedDestMix": true,
+      "useSharedSourceMix": false,
+      "useWorkerTypedArrayMix": true,
+      "workerPoolSize": 4
+    }
+  },
+  {
+    "bundle": "wasm-threaded-simd",
+    "set": {
+      "cacheMode": "chunk",
+      "debug": true,
+      "mixParallelMaxParts": 2,
+      "useSharedDestMix": false,
+      "useSharedSourceMix": true,
+      "useWorkerTypedArrayMix": true,
+      "workerPoolSize": 4,
+      "mixParallelMaxPartsNoSharedDest": 1
+    },
+    "name": "src-on-1-nosab"
+  },
+  {
+    "bundle": "wasm-threaded-simd",
+    "set": {
+      "cacheMode": "chunk",
+      "debug": true,
+      "mixParallelMaxParts": 2,
+      "useSharedDestMix": false,
+      "useSharedSourceMix": true,
+      "useWorkerTypedArrayMix": true,
+      "workerPoolSize": 4,
+      "mixParallelMaxPartsNoSharedDest": 2
+    },
+    "name": "src-on-2-nosab"
+  },
+  {
+    "bundle": "wasm-threaded-simd",
+    "set": {
+      "cacheMode": "chunk",
+      "debug": true,
+      "mixParallelMaxParts": 2,
+      "useSharedDestMix": false,
+      "useSharedSourceMix": true,
+      "useWorkerTypedArrayMix": true,
+      "workerPoolSize": 4,
+      "mixParallelMaxPartsNoSharedDest": 4
+    },
+    "name": "src-on-4-nosab"
+  }
+]

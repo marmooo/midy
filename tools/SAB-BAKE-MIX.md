@@ -31,19 +31,36 @@ add on the same samples is not atomic, so SAB is only used for time-split.
 
 Chunk mode / op1a, `wasm-threaded-simd`, SAB copyBack fixed (`fallbackTiles=0`):
 
-| `mixParallelMaxParts` | Result                                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------------------ |
-| **1 (default)**       | Best bakeAvg / workerMixMs / preroll. Production choice.                                         |
-| 2                     | SAB path healthy (`sharedTiles≈tiles`, `partsAvg=2`, `combineSum=0`) but **slower** than parts=1 |
-| 4                     | Same: correct parallel SAB, still **regresses** vs parts=1                                       |
+| `mixParallelMaxParts` | Result                                                                            |
+| --------------------- | --------------------------------------------------------------------------------- |
+| 1                     | Best bakeAvg / workerMixMs / preroll in 2026-11, before source sharing.           |
+| 2                     | SAB path healthy, but **slower** than parts=1 before source sharing.              |
+| 4                     | Same: correct parallel SAB, still **regressed** vs parts=1 before source sharing. |
 
-**Why parallel loses:** each time slice still structured-clones overlapping
-source PCM into every worker. Dest SAB removes combine/result transfer only;
-source fan-out dominates on current tiles (dest often ~150k samples).
+**Why parallel lost (2026-11):** each time slice still structured-cloned
+overlapping source PCM into every worker. Dest SAB removes combine/result
+transfer only; source fan-out dominated on current tiles (dest often ~150k
+samples).
 
-**Do not raise the default above 1** until source PCM is shared (SAB or a single
-clone) or a different workload shows a clear win. Keep `useSharedDestMix=true`
-so any future opt-in parallel keeps the dest path.
+**Item 2 (2026-12) removes that blocker:** worker-resident source PCM. The pool
+registers each source buffer once per worker (by numeric id) and later tiles
+send only id + offset/len + gain (`useSharedSourceMix`, default true). Per-tile
+source clone is gone; time slices reference the same registered buffer with
+adjusted (srcOffset, srcLen), so the source cost that dominated is now
+amortised.
+
+**Tasogare bench (2026-12-11, wasm-threaded-simd):** sharing off/parts=1 bakeAvg
+49.0, bakeMax 300.3, workerMixMs 68, liveCold 211; sharing on/parts=1 39.2 /
+236.3 / 33 / 205, liveColdMiss 375; parts=2 32.3 / 224.2 / 31 / 179,
+liveColdMiss 315; parts=4 31.9 / 222.9 / 41 / 181, liveColdMiss 318. Parts=2 and
+4 were effectively tied, so `mixParallelMaxParts` defaults to the more
+conservative **2** (less per-worker source registration and CPU contention).
+
+**Non-SAB bench (same song):** parts=1 bakeAvg 44.2, bakeMax 255.5, workerMixMs
+37, liveCold 210, liveColdMiss 383; parts=2 34.2 / 251.3 / 31 / 179 / 315;
+parts=4 44.9 / 280.4 / 59 / 212 / 387. So `mixParallelMaxPartsNoSharedDest` also
+defaults to **2**, but stays a separate cap because parts=4 regressed without
+SAB. Keep `useSharedDestMix=true`.
 
 Debug summary line:
 `[midy] chunk-mix-parallel | … sharedTiles=… fallbackTiles=… partsAvg=…`.
@@ -61,8 +78,8 @@ Typical failure modes:
 - `mixParallelMaxParts` left at `1` → no parallel work regardless of SAB.
 - `copyToChannel(SAB view)` threw → main fallback (`sharedTiles ≫ workerTiles`).
 
-This path only shares the **dest**, keeps sources as structured-clone (or
-transferable when unique), and only partitions on the **time axis**.
+The SAB path shares the **dest** and partitions on the **time axis**; item 2
+additionally keeps source PCM resident in each worker.
 
 ## Enabling SAB in the browser
 
@@ -86,19 +103,20 @@ middleware or `npx serve` with custom headers.
 Deno exposes `SharedArrayBuffer` without COOP/COEP; the same code path is used
 automatically.
 
-## How to experiment with parallel (opt-in)
+## How to experiment with parallel
 
 ```js
-player.mixParallelMaxParts = 2; // or 4 — must be > 1
+player.mixParallelMaxParts = 2; // SAB default; 4 is more aggressive
+player.mixParallelMaxPartsNoSharedDest = 2; // non-SAB default
 player.workerPoolSize = 4; // before first mix
 player.useSharedDestMix = true;
 // After a run (debug=true):
 // [midy] chunk-mix-parallel | sharedTiles=… partsAvg=… combineSum=0 fallbackTiles=0
 ```
 
-Expect wall time to improve with worker count **only** when per-slice mix work
-exceeds postMessage/source-clone cost. On current chunk/op1a that is not the
-case.
+With source sharing on, parts=2/4 beat both sharing-off/parts=1 and
+sharing-on/parts=1 on tasogare. Re-check on other songs/workloads before raising
+the default beyond 2.
 
 ## Files
 

@@ -28,11 +28,662 @@
 // Release note (2026-11, chunk/op1a): SAB dest path is correct (combineMs=0,
 // fallbackTiles=0 after copyBack via getChannelData().set). Parallel parts=2/4
 // still regress vs parts=1 because each slice structured-clones overlapping
-// source PCM. Do not raise maxParallelParts until sources are shared too.
+// source PCM. Item 2 (2026-12) fixes that: sources register once per worker
+// (useSharedSourceMix) and later tiles send only id + offset/len + gain.
+// Do not raise maxParallelParts until a bench shows a clear win.
 //
 // Curve computation (ADSR / filter / pan) stays on the main thread.
 
 import { SYNTH_CORE_WASM_BASE64 } from "./bake-wasm.ts";
+
+// Inline bake-worker script (extracted to module scope so tests can
+// import it directly). The pool instantiates it from a Blob URL.
+export const BAKE_WORKER_SOURCE = `
+
+// --- WASM bake mix (optional; falls back to JS) ---
+var __wasmExports = null;
+var __wasmMemory = null;
+var __wasmReady = false;
+var __wasmRenderReady = false; // sc_render_sample present (old binaries lack it)
+var __wasmFailed = false;
+var __wasmHeap = 65536; // bump cursor in bytes (leave low memory for tables)
+
+function b64ToU8(b64) {
+  var bin = atob(b64);
+  var u8 = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return u8;
+}
+
+function ensureWasm(b64) {
+  if (__wasmReady || __wasmFailed) return Promise.resolve(__wasmReady);
+  if (!b64) { __wasmFailed = true; return Promise.resolve(false); }
+  var bytes = b64ToU8(b64);
+  // Scalar / simd / atomics builds all export their own memory (no
+  // --shared-memory in wasm/build.sh). Instantiate with empty imports.
+  // Atomics opcodes on non-shared memory still work single-threaded;
+  // multi-core bake parallelism comes from multiple Worker instances,
+  // each with its own WASM module (JS worker pool = "threads").
+  return WebAssembly.instantiate(bytes, {}).then(function(r) {
+    var exp = r.instance.exports;
+    if (typeof exp.sc_mix_clear !== "function" || typeof exp.sc_mix_add !== "function") {
+      throw new Error("bake WASM missing sc_mix_clear/sc_mix_add");
+    }
+    __wasmExports = exp;
+    __wasmMemory = exp.memory;
+    __wasmReady = true;
+    // Old embedded binaries (before sc_render_sample) still accelerate
+    // mix; only the render path falls back to JS in that case.
+    __wasmRenderReady = typeof exp.sc_render_sample === "function";
+    return true;
+  }).catch(function(err) {
+    console.error("[midy bake-wasm]", err && err.message ? err.message : err);
+    __wasmFailed = true;
+    return false;
+  });
+}
+
+function wasmGrowFor(bytesNeeded) {
+  var pagesNeeded = ((bytesNeeded + 65535) / 65536) | 0;
+  var curPages = __wasmMemory.buffer.byteLength / 65536;
+  if (pagesNeeded > curPages) {
+    __wasmMemory.grow(pagesNeeded - curPages);
+  }
+}
+
+function wasmMix(destLen, destChCount, entries) {
+  if (!__wasmReady) return null;
+  var e = __wasmExports;
+  // Layout: destL, destR?, then unique source/curve copies.
+  // Same Float32Array appearing in multiple entries is interned once
+  // (common when a tile reuses the same simple-note buffer).
+  var f32Bytes = 4;
+  var cursor = 65536; // leave low region alone
+  var destLPtr = cursor;
+  cursor += destLen * f32Bytes;
+  var destRPtr = 0;
+  if (destChCount > 1) {
+    destRPtr = cursor;
+    cursor += destLen * f32Bytes;
+  }
+  // Estimate unique source/curve footprint (object identity).
+  var seen = new Set();
+  var need = cursor;
+  for (var i = 0; i < entries.length; i++) {
+    var en = entries[i];
+    if (!seen.has(en.left)) {
+      seen.add(en.left);
+      need += en.left.length * f32Bytes;
+    }
+    if (en.right && !seen.has(en.right)) {
+      seen.add(en.right);
+      need += en.right.length * f32Bytes;
+    }
+    if (en.gainCurve && !seen.has(en.gainCurve)) {
+      seen.add(en.gainCurve);
+      need += en.gainCurve.length * f32Bytes;
+    }
+  }
+  wasmGrowFor(need + 65536);
+  // Grow may detach old buffer views — only create views after grow.
+  e.sc_mix_clear(destLPtr, destRPtr || 0, destLen);
+  // Float32Array -> byte offset in WASM linear memory
+  var ptrMap = new Map();
+  function intern(arr) {
+    var p = ptrMap.get(arr);
+    if (p !== undefined) return p;
+    p = cursor;
+    new Float32Array(__wasmMemory.buffer, p, arr.length).set(arr);
+    cursor += arr.length * f32Bytes;
+    ptrMap.set(arr, p);
+    return p;
+  }
+  for (var ei = 0; ei < entries.length; ei++) {
+    var ent = entries[ei];
+    var srcL = ent.left;
+    var srcLen = srcL.length;
+    var srcLPtr = intern(srcL);
+    var srcRPtr = ent.right ? intern(ent.right) : 0;
+    var curvePtr = ent.gainCurve ? intern(ent.gainCurve) : 0;
+    var gL = ent.gain;
+    var gR = ent.gainRight != null ? ent.gainRight : ent.gain;
+    e.sc_mix_add(
+      destLPtr,
+      destRPtr,
+      destLen,
+      srcLPtr,
+      srcRPtr,
+      ent.startSample | 0,
+      srcLen,
+      gL,
+      gR,
+      curvePtr
+    );
+  }
+  // Copy-out once into standalone buffers that can be postMessage-transferred.
+  // WebAssembly.Memory.buffer is non-detachable, so a real zero-copy transfer
+  // of the dest region is not possible without SharedArrayBuffer.
+  var destLeft = new Float32Array(destLen);
+  destLeft.set(new Float32Array(__wasmMemory.buffer, destLPtr, destLen));
+  var destRight = null;
+  if (destChCount > 1) {
+    destRight = new Float32Array(destLen);
+    destRight.set(new Float32Array(__wasmMemory.buffer, destRPtr, destLen));
+  }
+  return { left: destLeft, right: destRight };
+}
+
+// WASM single-note render (sc_render_sample, one call per dest channel).
+// Same per-channel semantics as renderOneSample below: linear-interp
+// resample + loop wrap + optional lowpass + per-sample gains, with the
+// phase in double inside the C function. Gains / filterFreqs /
+// rateMultipliers are shared across channels and are copied once.
+// Returns null when WASM render is unavailable (old binary) or throws,
+// so the caller falls back to the JS loop.
+function wasmRenderSample(p) {
+  if (!__wasmReady || !__wasmRenderReady) return null;
+  var e = __wasmExports;
+  var destLen = p.destLen | 0;
+  var destChCount = p.destChCount | 0;
+  var srcChCount = p.srcChannels.length;
+  var f32Bytes = 4;
+  var cursor = 65536; // leave low region alone (same as wasmMix)
+  var destPtrs = [];
+  var srcPtrs = [];
+  var c, i;
+  for (c = 0; c < destChCount; c++) { destPtrs.push(cursor); cursor += destLen * f32Bytes; }
+  for (c = 0; c < srcChCount; c++) { srcPtrs.push(cursor); cursor += p.srcChannels[c].length * f32Bytes; }
+  var gainsPtr = cursor; cursor += p.gains.length * f32Bytes;
+  var filterPtr = 0;
+  if (p.filterFreqs) { filterPtr = cursor; cursor += p.filterFreqs.length * f32Bytes; }
+  var ratePtr = 0;
+  if (p.rateMultipliers) { ratePtr = cursor; cursor += p.rateMultipliers.length * f32Bytes; }
+  wasmGrowFor(cursor + 65536);
+  // Grow may detach old buffer views — only create views after grow.
+  for (c = 0; c < srcChCount; c++) {
+    new Float32Array(__wasmMemory.buffer, srcPtrs[c], p.srcChannels[c].length).set(p.srcChannels[c]);
+  }
+  new Float32Array(__wasmMemory.buffer, gainsPtr, p.gains.length).set(p.gains);
+  if (p.filterFreqs) {
+    new Float32Array(__wasmMemory.buffer, filterPtr, p.filterFreqs.length).set(p.filterFreqs);
+  }
+  if (p.rateMultipliers) {
+    new Float32Array(__wasmMemory.buffer, ratePtr, p.rateMultipliers.length).set(p.rateMultipliers);
+  }
+  for (c = 0; c < destChCount; c++) {
+    var sc = Math.min(c, srcChCount - 1);
+    e.sc_render_sample(
+      destPtrs[c], destLen,
+      srcPtrs[sc], p.srcChannels[sc].length,
+      p.srcRate, p.destRate, p.playbackRate,
+      p.isLoop ? 1 : 0, p.loopStartSrc, p.loopEndSrc, p.startOffsetSrc,
+      gainsPtr, filterPtr, p.filterQ, ratePtr
+    );
+  }
+  var out = [];
+  var transfer = [];
+  for (i = 0; i < destChCount; i++) {
+    var dst = new Float32Array(destLen);
+    dst.set(new Float32Array(__wasmMemory.buffer, destPtrs[i], destLen));
+    out.push(dst);
+    transfer.push(dst.buffer);
+  }
+  return { channels: out, transfer: transfer };
+}
+
+
+function biquadLowpassCoeffs(freq, q, sampleRate) {
+  var nyquist = sampleRate * 0.5;
+  var f = freq;
+  if (f < 10) f = 10;
+  if (f > nyquist - 1) f = nyquist - 1;
+  var w0 = 2 * Math.PI * f / sampleRate;
+  var cosw0 = Math.cos(w0);
+  var sinw0 = Math.sin(w0);
+  var alpha = sinw0 / (2 * Math.max(q, 0.001));
+  var b0n = (1 - cosw0) * 0.5;
+  var b1n = 1 - cosw0;
+  var b2n = (1 - cosw0) * 0.5;
+  var a0 = 1 + alpha;
+  var a1n = -2 * cosw0;
+  var a2n = 1 - alpha;
+  var invA0 = 1 / a0;
+  return {
+    b0: b0n * invA0,
+    b1: b1n * invA0,
+    b2: b2n * invA0,
+    a1: a1n * invA0,
+    a2: a2n * invA0
+  };
+}
+
+// --- Worker-resident source PCM (item 2: source sharing) ---
+// Main thread registers a source PCM once per worker (by numeric id) and
+// later sends only {srcId, srcOffset, srcLen} per entry. This removes the
+// per-tile structured clone of overlapping source PCM that made
+// mixParallelMaxParts=2/4 slower than 1 (see tools/SAB-BAKE-MIX.md).
+// Wire entry forms (all carry startSample/gain/gainRight/gainCurve):
+//   - inline: {left, right} (+ optional srcOffset/srcLen)
+//   - register: {srcId, left, right} (+ optional srcOffset/srcLen)
+//   - reference: {srcId, srcOffset, srcLen}
+// A reference to an unknown id throws so the caller falls back to
+// main-thread mix (never silently wrong audio).
+var __sources = new Map(); // id -> {left: Float32Array, right?: Float32Array}
+
+function resolveMixEntries(entries) {
+  var out = new Array(entries.length);
+  for (var i = 0; i < entries.length; i++) {
+    var e = entries[i];
+    var left, right;
+    if (e.left) {
+      // Inline PCM (first sight, or registry disabled / over cap).
+      left = e.left;
+      right = e.right;
+      if (e.srcId != null) {
+        __sources.set(e.srcId, { left: left, right: right || undefined });
+      }
+    } else if (e.srcId != null) {
+      // Reference: must already be registered.
+      var reg = __sources.get(e.srcId);
+      if (!reg) throw new Error("unknown mix source id " + e.srcId);
+      left = reg.left;
+      right = reg.right;
+    } else {
+      throw new Error("mix entry has neither inline PCM nor srcId");
+    }
+    var srcOffset = e.srcOffset | 0;
+    var srcLen = e.srcLen != null ? (e.srcLen | 0) : (left.length - srcOffset);
+    var end = Math.min(srcOffset + srcLen, left.length);
+    if (end < srcOffset) end = srcOffset;
+    out[i] = {
+      left: left.subarray(srcOffset, end),
+      right: right
+        ? right.subarray(srcOffset, Math.min(srcOffset + srcLen, right.length))
+        : undefined,
+      startSample: e.startSample,
+      gain: e.gain,
+      gainRight: e.gainRight,
+      gainCurve: e.gainCurve,
+    };
+  }
+  return out;
+}
+
+function mixEntriesInto(destLeft, destRight, destLen, entries) {
+  for (var ei = 0; ei < entries.length; ei++) {
+    var e = entries[ei];
+    var start = e.startSample | 0;
+    if (start >= destLen) continue;
+    var srcLeft = e.left;
+    var srcLen = srcLeft.length;
+    var copyLen = Math.min(srcLen, destLen - start);
+    if (copyLen <= 0) continue;
+    var curve = e.gainCurve;
+    var gL = e.gain;
+    var gR = e.gainRight != null ? e.gainRight : e.gain;
+    var i = 0;
+    var di = start;
+    if (destRight === null) {
+      // Equal-power mono: center pan (0.707,0.707) → gain 1, not -3 dB.
+      var gMono = (e.gainRight != null) ? Math.sqrt(gL * gL + gR * gR) : gL;
+      if (curve) {
+        if (gMono === 1) {
+          while (i < copyLen) {
+            destLeft[di] += srcLeft[i] * curve[i];
+            i++; di++;
+          }
+        } else {
+          while (i < copyLen) {
+            destLeft[di] += srcLeft[i] * gMono * curve[i];
+            i++; di++;
+          }
+        }
+      } else if (gMono === 1) {
+        // Hot: mono unity gain — no mul, running dest index
+        var n = copyLen - 3;
+        while (i < n) {
+          destLeft[di] += srcLeft[i];
+          destLeft[di + 1] += srcLeft[i + 1];
+          destLeft[di + 2] += srcLeft[i + 2];
+          destLeft[di + 3] += srcLeft[i + 3];
+          i += 4; di += 4;
+        }
+        while (i < copyLen) {
+          destLeft[di] += srcLeft[i];
+          i++; di++;
+        }
+      } else {
+        var n2 = copyLen - 3;
+        while (i < n2) {
+          destLeft[di] += srcLeft[i] * gMono;
+          destLeft[di + 1] += srcLeft[i + 1] * gMono;
+          destLeft[di + 2] += srcLeft[i + 2] * gMono;
+          destLeft[di + 3] += srcLeft[i + 3] * gMono;
+          i += 4; di += 4;
+        }
+        while (i < copyLen) {
+          destLeft[di] += srcLeft[i] * gMono;
+          i++; di++;
+        }
+      }
+    } else {
+      var srcRight = e.right || srcLeft;
+      if (curve) {
+        if (gL === 1 && gR === 1) {
+          while (i < copyLen) {
+            var cg0 = curve[i];
+            destLeft[di] += srcLeft[i] * cg0;
+            destRight[di] += srcRight[i] * cg0;
+            i++; di++;
+          }
+        } else {
+          while (i < copyLen) {
+            var cg = curve[i];
+            destLeft[di] += srcLeft[i] * gL * cg;
+            destRight[di] += srcRight[i] * gR * cg;
+            i++; di++;
+          }
+        }
+      } else if (gL === 1 && gR === 1) {
+        // Hottest path: stereo, no curve, unity gain
+        var n3 = copyLen - 3;
+        while (i < n3) {
+          destLeft[di] += srcLeft[i];
+          destRight[di] += srcRight[i];
+          destLeft[di + 1] += srcLeft[i + 1];
+          destRight[di + 1] += srcRight[i + 1];
+          destLeft[di + 2] += srcLeft[i + 2];
+          destRight[di + 2] += srcRight[i + 2];
+          destLeft[di + 3] += srcLeft[i + 3];
+          destRight[di + 3] += srcRight[i + 3];
+          i += 4; di += 4;
+        }
+        while (i < copyLen) {
+          destLeft[di] += srcLeft[i];
+          destRight[di] += srcRight[i];
+          i++; di++;
+        }
+      } else if (gL === gR) {
+        // Common: same gain both channels (no pan split)
+        var g = gL;
+        var n4 = copyLen - 3;
+        while (i < n4) {
+          destLeft[di] += srcLeft[i] * g;
+          destRight[di] += srcRight[i] * g;
+          destLeft[di + 1] += srcLeft[i + 1] * g;
+          destRight[di + 1] += srcRight[i + 1] * g;
+          destLeft[di + 2] += srcLeft[i + 2] * g;
+          destRight[di + 2] += srcRight[i + 2] * g;
+          destLeft[di + 3] += srcLeft[i + 3] * g;
+          destRight[di + 3] += srcRight[i + 3] * g;
+          i += 4; di += 4;
+        }
+        while (i < copyLen) {
+          destLeft[di] += srcLeft[i] * g;
+          destRight[di] += srcRight[i] * g;
+          i++; di++;
+        }
+      } else {
+        // Stereo pan: different L/R gains
+        var n5 = copyLen - 3;
+        while (i < n5) {
+          destLeft[di] += srcLeft[i] * gL;
+          destRight[di] += srcRight[i] * gR;
+          destLeft[di + 1] += srcLeft[i + 1] * gL;
+          destRight[di + 1] += srcRight[i + 1] * gR;
+          destLeft[di + 2] += srcLeft[i + 2] * gL;
+          destRight[di + 2] += srcRight[i + 2] * gR;
+          destLeft[di + 3] += srcLeft[i + 3] * gL;
+          destRight[di + 3] += srcRight[i + 3] * gR;
+          i += 4; di += 4;
+        }
+        while (i < copyLen) {
+          destLeft[di] += srcLeft[i] * gL;
+          destRight[di] += srcRight[i] * gR;
+          i++; di++;
+        }
+      }
+    }
+  }
+}
+
+function handleMix(msg) {
+  var t0 = performance.now();
+  var destLen = msg.destLen;
+  var destChCount = msg.destChCount;
+  var entries = resolveMixEntries(msg.entries);
+  var destLeft, destRight;
+  var usedWasm = false;
+  // Prefer WASM for larger tiles (copy overhead otherwise dominates).
+  if (__wasmReady && destLen >= 2048 && entries.length > 0) {
+    var mixed = wasmMix(destLen, destChCount, entries);
+    if (mixed) {
+      destLeft = mixed.left;
+      destRight = mixed.right;
+      usedWasm = true;
+    }
+  }
+  if (!usedWasm) {
+    destLeft = new Float32Array(destLen);
+    destRight = destChCount > 1 ? new Float32Array(destLen) : null;
+    mixEntriesInto(destLeft, destRight, destLen, entries);
+  }
+  var workerMs = performance.now() - t0;
+  var transfer = [destLeft.buffer];
+  if (destRight) transfer.push(destRight.buffer);
+  self.postMessage(
+    { type: "mix-result", id: msg.id, left: destLeft, right: destRight || undefined, workerMs: workerMs },
+    transfer
+  );
+}
+
+// Mix directly into a SharedArrayBuffer-backed Float32Array view (time-slice).
+// destLeft/destRight are views of length destLen already positioned at the
+// slice; main thread zeroed the full SAB once. No result payload — only timing.
+function handleMixIntoShared(msg) {
+  var t0 = performance.now();
+  var destLen = msg.destLen | 0;
+  var destChCount = msg.destChCount | 0;
+  var destLeft = msg.destLeft;
+  var destRight = destChCount > 1 ? (msg.destRight || null) : null;
+  var entries = resolveMixEntries(msg.entries);
+  var usedWasm = false;
+  if (__wasmReady && destLen >= 2048 && entries.length > 0) {
+    var mixed = wasmMix(destLen, destChCount, entries);
+    if (mixed) {
+      destLeft.set(mixed.left);
+      if (destRight && mixed.right) destRight.set(mixed.right);
+      usedWasm = true;
+    }
+  }
+  if (!usedWasm) {
+    // mixEntriesInto does += ; dest was zeroed on main for the whole SAB.
+    mixEntriesInto(destLeft, destRight, destLen, entries);
+  }
+  var workerMs = performance.now() - t0;
+  // Intentionally no transfer list and no audio buffers in the reply.
+  self.postMessage({ type: "mix-shared-result", id: msg.id, workerMs: workerMs });
+}
+
+function handleMixBatch(msg) {
+  var t0 = performance.now();
+  var jobs = msg.jobs;
+  var results = [];
+  var transfer = [];
+  for (var j = 0; j < jobs.length; j++) {
+    var job = jobs[j];
+    var destLen = job.destLen;
+    var destChCount = job.destChCount;
+    var entries = resolveMixEntries(job.entries);
+    var destLeft, destRight;
+    var usedWasm = false;
+    if (__wasmReady && destLen >= 2048 && entries.length > 0) {
+      var mixed = wasmMix(destLen, destChCount, entries);
+      if (mixed) {
+        destLeft = mixed.left;
+        destRight = mixed.right;
+        usedWasm = true;
+      }
+    }
+    if (!usedWasm) {
+      destLeft = new Float32Array(destLen);
+      destRight = destChCount > 1 ? new Float32Array(destLen) : null;
+      mixEntriesInto(destLeft, destRight, destLen, entries);
+    }
+    transfer.push(destLeft.buffer);
+    if (destRight) transfer.push(destRight.buffer);
+    results.push({ left: destLeft, right: destRight || undefined });
+  }
+  var workerMs = performance.now() - t0;
+  // Attribute total worker time evenly so per-tile residual math stays sane.
+  var per = jobs.length > 0 ? workerMs / jobs.length : 0;
+  for (var r = 0; r < results.length; r++) {
+    results[r].workerMs = per;
+  }
+  self.postMessage(
+    { type: "mix-batch-result", id: msg.id, results: results, workerMs: workerMs },
+    transfer
+  );
+}
+
+function renderOneSample(p) {
+  // Prefer WASM for longer notes (copy-in/out overhead otherwise dominates,
+  // same 2048 threshold as wasmMix). Any failure falls back to the JS loop.
+  if (__wasmReady && __wasmRenderReady && (p.destLen | 0) >= 2048) {
+    try {
+      var rendered = wasmRenderSample(p);
+      if (rendered) return rendered;
+    } catch (err) {
+      // Fall through to JS below.
+    }
+  }
+  var srcChannels = p.srcChannels;
+  var srcRate = p.srcRate;
+  var destRate = p.destRate;
+  var destLen = p.destLen | 0;
+  var destChCount = p.destChCount | 0;
+  var playbackRate = p.playbackRate;
+  var isLoop = !!p.isLoop;
+  var loopStartSrc = p.loopStartSrc;
+  var loopEndSrc = p.loopEndSrc;
+  var startOffsetSrc = p.startOffsetSrc;
+  var gains = p.gains;
+  var filterFreqs = p.filterFreqs;
+  var filterQ = p.filterQ;
+  var rateMultipliers = p.rateMultipliers || null;
+  var srcChCount = srcChannels.length;
+  var srcLen = srcChannels[0].length;
+  var loopStartSample = loopStartSrc * srcRate;
+  var loopEndSample = loopEndSrc * srcRate;
+  var loopLenSample = loopEndSample - loopStartSample;
+  var startSample = startOffsetSrc * srcRate;
+  var baseStep = playbackRate * (srcRate / destRate);
+  var useRateCurve = rateMultipliers != null && rateMultipliers.length >= destLen;
+  var useFilter = filterFreqs != null;
+  var out = [];
+  var transfer = [];
+  for (var c = 0; c < destChCount; c++) {
+    var dst = new Float32Array(destLen);
+    var srcData = srcChannels[Math.min(c, srcChCount - 1)];
+    var srcPos = startSample;
+    var z1 = 0, z2 = 0;
+    var b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
+    var lastFreq = -1;
+    for (var i = 0; i < destLen; i++) {
+      var pos = srcPos;
+      if (isLoop && loopLenSample > 0 && pos >= loopEndSample) {
+        var over = pos - loopStartSample;
+        pos = loopStartSample + (over % loopLenSample);
+        if (pos < loopStartSample) pos += loopLenSample;
+      }
+      var x = 0;
+      if (pos >= 0 && pos < srcLen - 1) {
+        var i0 = Math.floor(pos);
+        var frac = pos - i0;
+        x = srcData[i0] + (srcData[i0 + 1] - srcData[i0]) * frac;
+      } else if (pos >= 0 && pos < srcLen) {
+        x = srcData[Math.floor(pos)];
+      }
+      if (useFilter) {
+        var freq = filterFreqs[i];
+        if (lastFreq < 0 || Math.abs(freq - lastFreq) > lastFreq * 0.01) {
+          var coef = biquadLowpassCoeffs(freq, filterQ, destRate);
+          b0 = coef.b0; b1 = coef.b1; b2 = coef.b2;
+          a1 = coef.a1; a2 = coef.a2;
+          lastFreq = freq;
+        }
+        var y = b0 * x + z1;
+        z1 = b1 * x - a1 * y + z2;
+        z2 = b2 * x - a2 * y;
+        dst[i] = y * gains[i];
+      } else {
+        dst[i] = x * gains[i];
+      }
+      var step = useRateCurve ? baseStep * rateMultipliers[i] : baseStep;
+      srcPos += step;
+    }
+    out.push(dst);
+    transfer.push(dst.buffer);
+  }
+  return { channels: out, transfer: transfer };
+}
+
+function handleRenderSample(msg) {
+  var r = renderOneSample(msg);
+  self.postMessage({ type: "render-result", id: msg.id, channels: r.channels }, r.transfer);
+}
+
+function handleRenderSamplesBatch(msg) {
+  var items = msg.items;
+  var results = [];
+  var transfer = [];
+  for (var n = 0; n < items.length; n++) {
+    var r = renderOneSample(items[n]);
+    results.push({ channels: r.channels });
+    for (var t = 0; t < r.transfer.length; t++) {
+      transfer.push(r.transfer[t]);
+    }
+  }
+  self.postMessage({ type: "render-batch-result", id: msg.id, results: results }, transfer);
+}
+
+self.onmessage = function(ev) {
+  var msg = ev.data;
+  if (!msg || !msg.type) return;
+  try {
+    if (msg.type === "initWasm") {
+      ensureWasm(msg.wasmB64).then(function(ok) {
+        self.postMessage({ type: "wasm-ready", ok: !!ok });
+      });
+      return;
+    }
+    if (msg.type === "releaseSources") {
+      // Fire-and-forget: drop resident source PCM by id. Main thread is
+      // the authority (it removes the id from its per-worker has-set first,
+      // so no in-flight job references a released id).
+      var ids = msg.ids || [];
+      for (var k = 0; k < ids.length; k++) __sources.delete(ids[k]);
+      return;
+    }
+    if (msg.type === "mix") {
+      handleMix(msg);
+    } else if (msg.type === "mixIntoShared") {
+      handleMixIntoShared(msg);
+    } else if (msg.type === "mixBatch") {
+      handleMixBatch(msg);
+    } else if (msg.type === "renderSample") {
+      handleRenderSample(msg);
+    } else if (msg.type === "renderSamplesBatch") {
+      handleRenderSamplesBatch(msg);
+    }
+  } catch (err) {
+    self.postMessage({
+      type: "error",
+      id: msg.id,
+      message: err && err.message ? err.message : String(err),
+    });
+  }
+};`;
 
 export type MixSourceEntry = {
   /** Left (or mono) channel data. */
@@ -56,6 +707,51 @@ export type MixSourceEntry = {
    * across different expression trajectories.
    */
   gainCurve?: Float32Array;
+  /**
+   * Offset (samples) within left/right to start reading. Default 0.
+   * With worker-resident sources, left/right is the full cached PCM and
+   * (srcOffset, srcLen) selects the portion for this entry, so the same
+   * buffer registers once and is reused across tiles / time slices.
+   */
+  srcOffset?: number;
+  /**
+   * Length (samples) to use from srcOffset. Default left.length - srcOffset.
+   */
+  srcLen?: number;
+};
+
+/** Wire form of one mix entry (what crosses postMessage). */
+type MixWireEntry = {
+  /** Registered source id. When present and the worker already holds it, left/right are omitted. */
+  srcId?: number;
+  /** Inline PCM (first sight, or registry off / over cap). */
+  left?: Float32Array;
+  right?: Float32Array;
+  srcOffset?: number;
+  srcLen?: number;
+  startSample: number;
+  gain: number;
+  gainRight?: number;
+  gainCurve?: Float32Array;
+};
+
+/**
+ * Job spec for a mix postMessage. The pool resolves source entries for the
+ * specific worker at post time (see buildMixWireMessage), because the
+ * per-worker "already registered" set differs per worker and the worker is
+ * only chosen when a slot frees up.
+ */
+type MixJobSpec = {
+  __mixJob: true;
+  type: "mix" | "mixBatch" | "mixIntoShared";
+  id: number;
+  entries?: MixSourceEntry[];
+  jobs?: { entries: MixSourceEntry[]; destLen: number; destChCount: 1 | 2 }[];
+  destLen?: number;
+  destChCount?: 1 | 2;
+  destLeft?: Float32Array;
+  destRight?: Float32Array;
+  transferable?: boolean;
 };
 
 export type MixResult = {
@@ -286,11 +982,49 @@ export class BakeWorkerPool {
   }
 
   /**
-   * Cap on parallel parts for mixParallel / mixTimeSplit.
-   * 0 = no extra cap (use pool size). 1 = force single-worker mix (A/B baseline).
+   * Cap on parallel parts for mixParallel / mixTimeSplit when the SAB dest
+   * path is usable. 0 = no extra cap (use pool size). 1 = force
+   * single-worker mix (A/B baseline).
    * Set from Player.mixParallelMaxParts via getBakeWorkerPool().
    */
   maxParallelParts = 0;
+
+  /**
+   * Same cap for the non-SAB path (private partials + result transfer +
+   * placement/combine). Kept separate because parts=4 wins/ties with SAB
+   * but regressed without it on tasogare; both caps default to 2.
+   * Set from Player.mixParallelMaxPartsNoSharedDest via getBakeWorkerPool().
+   */
+  maxParallelPartsNoSharedDest = 2;
+
+  /**
+   * Worker-resident source PCM (item 2). When true, mix entries reference
+   * sources by numeric id after a one-time structured clone into each
+   * worker, instead of cloning the PCM on every tile. Per tile only the
+   * id + offset/len + gain cross postMessage. Default true.
+   * Set from Player.useSharedSourceMix via getBakeWorkerPool().
+   */
+  useSharedSourceMix = true;
+
+  /**
+   * Max resident source bytes per worker. New sources beyond the cap fall
+   * back to inline PCM (current behavior) so memory cannot grow without
+   * bound. 512MB is generous for a song's distinct note buffers; the
+   * main-thread note cache (simpleNoteCacheMaxSize=2048) bounds the
+   * distinct-source set, and workers only hold sources they actually mixed.
+   */
+  static readonly MAX_SOURCE_BYTES_PER_WORKER = 512 * 1024 * 1024;
+
+  /** Source ArrayBuffer -> numeric id (stable across tiles). WeakMap so a
+   * per-tile slice ArrayBuffer can be GC'd once its entry is done; the
+   * mixPcmCache holds the live PCM strongly, so live sources keep their id.
+   */
+  private sourceIds = new WeakMap<ArrayBuffer, number>();
+  private nextSourceId = 1;
+  /** Per worker index: source ids that worker already holds. */
+  private workerSourceIds: (Set<number> | undefined)[] = [];
+  /** Per worker index: total resident source bytes. */
+  private workerSourceBytes: (number | undefined)[] = [];
 
   constructor(size = 0) {
     const hw = typeof navigator !== "undefined"
@@ -304,11 +1038,14 @@ export class BakeWorkerPool {
     return this.size;
   }
 
-  /** Effective parallel-parts cap (1..poolSize). */
+  /** Effective parallel-parts cap (1..poolSize) for the current dest path. */
   private effectiveMaxParts(): number {
     const pool = Math.max(1, this.size);
-    if (this.maxParallelParts > 0) {
-      return Math.max(1, Math.min(pool, this.maxParallelParts | 0));
+    const cap = BakeWorkerPool.canUseSharedDest()
+      ? this.maxParallelParts
+      : this.maxParallelPartsNoSharedDest;
+    if (cap > 0) {
+      return Math.max(1, Math.min(pool, cap | 0));
     }
     return pool;
   }
@@ -361,590 +1098,7 @@ export class BakeWorkerPool {
     // Inline worker via Blob (no separate network fetch). Handles:
     //   - type:"mix"          → multi-buffer additive mix
     //   - type:"renderSample" → resample + loop + optional biquad + gains
-    const workerSource = `
-
-// --- WASM bake mix (optional; falls back to JS) ---
-var __wasmExports = null;
-var __wasmMemory = null;
-var __wasmReady = false;
-var __wasmRenderReady = false; // sc_render_sample present (old binaries lack it)
-var __wasmFailed = false;
-var __wasmHeap = 65536; // bump cursor in bytes (leave low memory for tables)
-
-function b64ToU8(b64) {
-  var bin = atob(b64);
-  var u8 = new Uint8Array(bin.length);
-  for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-  return u8;
-}
-
-function ensureWasm(b64) {
-  if (__wasmReady || __wasmFailed) return Promise.resolve(__wasmReady);
-  if (!b64) { __wasmFailed = true; return Promise.resolve(false); }
-  var bytes = b64ToU8(b64);
-  // Scalar / simd / atomics builds all export their own memory (no
-  // --shared-memory in wasm/build.sh). Instantiate with empty imports.
-  // Atomics opcodes on non-shared memory still work single-threaded;
-  // multi-core bake parallelism comes from multiple Worker instances,
-  // each with its own WASM module (JS worker pool = "threads").
-  return WebAssembly.instantiate(bytes, {}).then(function(r) {
-    var exp = r.instance.exports;
-    if (typeof exp.sc_mix_clear !== "function" || typeof exp.sc_mix_add !== "function") {
-      throw new Error("bake WASM missing sc_mix_clear/sc_mix_add");
-    }
-    __wasmExports = exp;
-    __wasmMemory = exp.memory;
-    __wasmReady = true;
-    // Old embedded binaries (before sc_render_sample) still accelerate
-    // mix; only the render path falls back to JS in that case.
-    __wasmRenderReady = typeof exp.sc_render_sample === "function";
-    return true;
-  }).catch(function(err) {
-    console.error("[midy bake-wasm]", err && err.message ? err.message : err);
-    __wasmFailed = true;
-    return false;
-  });
-}
-
-function wasmGrowFor(bytesNeeded) {
-  var pagesNeeded = ((bytesNeeded + 65535) / 65536) | 0;
-  var curPages = __wasmMemory.buffer.byteLength / 65536;
-  if (pagesNeeded > curPages) {
-    __wasmMemory.grow(pagesNeeded - curPages);
-  }
-}
-
-function wasmMix(destLen, destChCount, entries) {
-  if (!__wasmReady) return null;
-  var e = __wasmExports;
-  // Layout: destL, destR?, then unique source/curve copies.
-  // Same Float32Array appearing in multiple entries is interned once
-  // (common when a tile reuses the same simple-note buffer).
-  var f32Bytes = 4;
-  var cursor = 65536; // leave low region alone
-  var destLPtr = cursor;
-  cursor += destLen * f32Bytes;
-  var destRPtr = 0;
-  if (destChCount > 1) {
-    destRPtr = cursor;
-    cursor += destLen * f32Bytes;
-  }
-  // Estimate unique source/curve footprint (object identity).
-  var seen = new Set();
-  var need = cursor;
-  for (var i = 0; i < entries.length; i++) {
-    var en = entries[i];
-    if (!seen.has(en.left)) {
-      seen.add(en.left);
-      need += en.left.length * f32Bytes;
-    }
-    if (en.right && !seen.has(en.right)) {
-      seen.add(en.right);
-      need += en.right.length * f32Bytes;
-    }
-    if (en.gainCurve && !seen.has(en.gainCurve)) {
-      seen.add(en.gainCurve);
-      need += en.gainCurve.length * f32Bytes;
-    }
-  }
-  wasmGrowFor(need + 65536);
-  // Grow may detach old buffer views — only create views after grow.
-  e.sc_mix_clear(destLPtr, destRPtr || 0, destLen);
-  // Float32Array -> byte offset in WASM linear memory
-  var ptrMap = new Map();
-  function intern(arr) {
-    var p = ptrMap.get(arr);
-    if (p !== undefined) return p;
-    p = cursor;
-    new Float32Array(__wasmMemory.buffer, p, arr.length).set(arr);
-    cursor += arr.length * f32Bytes;
-    ptrMap.set(arr, p);
-    return p;
-  }
-  for (var ei = 0; ei < entries.length; ei++) {
-    var ent = entries[ei];
-    var srcL = ent.left;
-    var srcLen = srcL.length;
-    var srcLPtr = intern(srcL);
-    var srcRPtr = ent.right ? intern(ent.right) : 0;
-    var curvePtr = ent.gainCurve ? intern(ent.gainCurve) : 0;
-    var gL = ent.gain;
-    var gR = ent.gainRight != null ? ent.gainRight : ent.gain;
-    e.sc_mix_add(
-      destLPtr,
-      destRPtr,
-      destLen,
-      srcLPtr,
-      srcRPtr,
-      ent.startSample | 0,
-      srcLen,
-      gL,
-      gR,
-      curvePtr
-    );
-  }
-  // Copy-out once into standalone buffers that can be postMessage-transferred.
-  // WebAssembly.Memory.buffer is non-detachable, so a real zero-copy transfer
-  // of the dest region is not possible without SharedArrayBuffer.
-  var destLeft = new Float32Array(destLen);
-  destLeft.set(new Float32Array(__wasmMemory.buffer, destLPtr, destLen));
-  var destRight = null;
-  if (destChCount > 1) {
-    destRight = new Float32Array(destLen);
-    destRight.set(new Float32Array(__wasmMemory.buffer, destRPtr, destLen));
-  }
-  return { left: destLeft, right: destRight };
-}
-
-// WASM single-note render (sc_render_sample, one call per dest channel).
-// Same per-channel semantics as renderOneSample below: linear-interp
-// resample + loop wrap + optional lowpass + per-sample gains, with the
-// phase in double inside the C function. Gains / filterFreqs /
-// rateMultipliers are shared across channels and are copied once.
-// Returns null when WASM render is unavailable (old binary) or throws,
-// so the caller falls back to the JS loop.
-function wasmRenderSample(p) {
-  if (!__wasmReady || !__wasmRenderReady) return null;
-  var e = __wasmExports;
-  var destLen = p.destLen | 0;
-  var destChCount = p.destChCount | 0;
-  var srcChCount = p.srcChannels.length;
-  var f32Bytes = 4;
-  var cursor = 65536; // leave low region alone (same as wasmMix)
-  var destPtrs = [];
-  var srcPtrs = [];
-  var c, i;
-  for (c = 0; c < destChCount; c++) { destPtrs.push(cursor); cursor += destLen * f32Bytes; }
-  for (c = 0; c < srcChCount; c++) { srcPtrs.push(cursor); cursor += p.srcChannels[c].length * f32Bytes; }
-  var gainsPtr = cursor; cursor += p.gains.length * f32Bytes;
-  var filterPtr = 0;
-  if (p.filterFreqs) { filterPtr = cursor; cursor += p.filterFreqs.length * f32Bytes; }
-  var ratePtr = 0;
-  if (p.rateMultipliers) { ratePtr = cursor; cursor += p.rateMultipliers.length * f32Bytes; }
-  wasmGrowFor(cursor + 65536);
-  // Grow may detach old buffer views — only create views after grow.
-  for (c = 0; c < srcChCount; c++) {
-    new Float32Array(__wasmMemory.buffer, srcPtrs[c], p.srcChannels[c].length).set(p.srcChannels[c]);
-  }
-  new Float32Array(__wasmMemory.buffer, gainsPtr, p.gains.length).set(p.gains);
-  if (p.filterFreqs) {
-    new Float32Array(__wasmMemory.buffer, filterPtr, p.filterFreqs.length).set(p.filterFreqs);
-  }
-  if (p.rateMultipliers) {
-    new Float32Array(__wasmMemory.buffer, ratePtr, p.rateMultipliers.length).set(p.rateMultipliers);
-  }
-  for (c = 0; c < destChCount; c++) {
-    var sc = Math.min(c, srcChCount - 1);
-    e.sc_render_sample(
-      destPtrs[c], destLen,
-      srcPtrs[sc], p.srcChannels[sc].length,
-      p.srcRate, p.destRate, p.playbackRate,
-      p.isLoop ? 1 : 0, p.loopStartSrc, p.loopEndSrc, p.startOffsetSrc,
-      gainsPtr, filterPtr, p.filterQ, ratePtr
-    );
-  }
-  var out = [];
-  var transfer = [];
-  for (i = 0; i < destChCount; i++) {
-    var dst = new Float32Array(destLen);
-    dst.set(new Float32Array(__wasmMemory.buffer, destPtrs[i], destLen));
-    out.push(dst);
-    transfer.push(dst.buffer);
-  }
-  return { channels: out, transfer: transfer };
-}
-
-
-function biquadLowpassCoeffs(freq, q, sampleRate) {
-  var nyquist = sampleRate * 0.5;
-  var f = freq;
-  if (f < 10) f = 10;
-  if (f > nyquist - 1) f = nyquist - 1;
-  var w0 = 2 * Math.PI * f / sampleRate;
-  var cosw0 = Math.cos(w0);
-  var sinw0 = Math.sin(w0);
-  var alpha = sinw0 / (2 * Math.max(q, 0.001));
-  var b0n = (1 - cosw0) * 0.5;
-  var b1n = 1 - cosw0;
-  var b2n = (1 - cosw0) * 0.5;
-  var a0 = 1 + alpha;
-  var a1n = -2 * cosw0;
-  var a2n = 1 - alpha;
-  var invA0 = 1 / a0;
-  return {
-    b0: b0n * invA0,
-    b1: b1n * invA0,
-    b2: b2n * invA0,
-    a1: a1n * invA0,
-    a2: a2n * invA0
-  };
-}
-
-function mixEntriesInto(destLeft, destRight, destLen, entries) {
-  for (var ei = 0; ei < entries.length; ei++) {
-    var e = entries[ei];
-    var start = e.startSample | 0;
-    if (start >= destLen) continue;
-    var srcLeft = e.left;
-    var srcLen = srcLeft.length;
-    var copyLen = Math.min(srcLen, destLen - start);
-    if (copyLen <= 0) continue;
-    var curve = e.gainCurve;
-    var gL = e.gain;
-    var gR = e.gainRight != null ? e.gainRight : e.gain;
-    var i = 0;
-    var di = start;
-    if (destRight === null) {
-      // Equal-power mono: center pan (0.707,0.707) → gain 1, not -3 dB.
-      var gMono = (e.gainRight != null) ? Math.sqrt(gL * gL + gR * gR) : gL;
-      if (curve) {
-        if (gMono === 1) {
-          while (i < copyLen) {
-            destLeft[di] += srcLeft[i] * curve[i];
-            i++; di++;
-          }
-        } else {
-          while (i < copyLen) {
-            destLeft[di] += srcLeft[i] * gMono * curve[i];
-            i++; di++;
-          }
-        }
-      } else if (gMono === 1) {
-        // Hot: mono unity gain — no mul, running dest index
-        var n = copyLen - 3;
-        while (i < n) {
-          destLeft[di] += srcLeft[i];
-          destLeft[di + 1] += srcLeft[i + 1];
-          destLeft[di + 2] += srcLeft[i + 2];
-          destLeft[di + 3] += srcLeft[i + 3];
-          i += 4; di += 4;
-        }
-        while (i < copyLen) {
-          destLeft[di] += srcLeft[i];
-          i++; di++;
-        }
-      } else {
-        var n2 = copyLen - 3;
-        while (i < n2) {
-          destLeft[di] += srcLeft[i] * gMono;
-          destLeft[di + 1] += srcLeft[i + 1] * gMono;
-          destLeft[di + 2] += srcLeft[i + 2] * gMono;
-          destLeft[di + 3] += srcLeft[i + 3] * gMono;
-          i += 4; di += 4;
-        }
-        while (i < copyLen) {
-          destLeft[di] += srcLeft[i] * gMono;
-          i++; di++;
-        }
-      }
-    } else {
-      var srcRight = e.right || srcLeft;
-      if (curve) {
-        if (gL === 1 && gR === 1) {
-          while (i < copyLen) {
-            var cg0 = curve[i];
-            destLeft[di] += srcLeft[i] * cg0;
-            destRight[di] += srcRight[i] * cg0;
-            i++; di++;
-          }
-        } else {
-          while (i < copyLen) {
-            var cg = curve[i];
-            destLeft[di] += srcLeft[i] * gL * cg;
-            destRight[di] += srcRight[i] * gR * cg;
-            i++; di++;
-          }
-        }
-      } else if (gL === 1 && gR === 1) {
-        // Hottest path: stereo, no curve, unity gain
-        var n3 = copyLen - 3;
-        while (i < n3) {
-          destLeft[di] += srcLeft[i];
-          destRight[di] += srcRight[i];
-          destLeft[di + 1] += srcLeft[i + 1];
-          destRight[di + 1] += srcRight[i + 1];
-          destLeft[di + 2] += srcLeft[i + 2];
-          destRight[di + 2] += srcRight[i + 2];
-          destLeft[di + 3] += srcLeft[i + 3];
-          destRight[di + 3] += srcRight[i + 3];
-          i += 4; di += 4;
-        }
-        while (i < copyLen) {
-          destLeft[di] += srcLeft[i];
-          destRight[di] += srcRight[i];
-          i++; di++;
-        }
-      } else if (gL === gR) {
-        // Common: same gain both channels (no pan split)
-        var g = gL;
-        var n4 = copyLen - 3;
-        while (i < n4) {
-          destLeft[di] += srcLeft[i] * g;
-          destRight[di] += srcRight[i] * g;
-          destLeft[di + 1] += srcLeft[i + 1] * g;
-          destRight[di + 1] += srcRight[i + 1] * g;
-          destLeft[di + 2] += srcLeft[i + 2] * g;
-          destRight[di + 2] += srcRight[i + 2] * g;
-          destLeft[di + 3] += srcLeft[i + 3] * g;
-          destRight[di + 3] += srcRight[i + 3] * g;
-          i += 4; di += 4;
-        }
-        while (i < copyLen) {
-          destLeft[di] += srcLeft[i] * g;
-          destRight[di] += srcRight[i] * g;
-          i++; di++;
-        }
-      } else {
-        // Stereo pan: different L/R gains
-        var n5 = copyLen - 3;
-        while (i < n5) {
-          destLeft[di] += srcLeft[i] * gL;
-          destRight[di] += srcRight[i] * gR;
-          destLeft[di + 1] += srcLeft[i + 1] * gL;
-          destRight[di + 1] += srcRight[i + 1] * gR;
-          destLeft[di + 2] += srcLeft[i + 2] * gL;
-          destRight[di + 2] += srcRight[i + 2] * gR;
-          destLeft[di + 3] += srcLeft[i + 3] * gL;
-          destRight[di + 3] += srcRight[i + 3] * gR;
-          i += 4; di += 4;
-        }
-        while (i < copyLen) {
-          destLeft[di] += srcLeft[i] * gL;
-          destRight[di] += srcRight[i] * gR;
-          i++; di++;
-        }
-      }
-    }
-  }
-}
-
-function handleMix(msg) {
-  var t0 = performance.now();
-  var destLen = msg.destLen;
-  var destChCount = msg.destChCount;
-  var destLeft, destRight;
-  var usedWasm = false;
-  // Prefer WASM for larger tiles (copy overhead otherwise dominates).
-  if (__wasmReady && destLen >= 2048 && msg.entries && msg.entries.length > 0) {
-    var mixed = wasmMix(destLen, destChCount, msg.entries);
-    if (mixed) {
-      destLeft = mixed.left;
-      destRight = mixed.right;
-      usedWasm = true;
-    }
-  }
-  if (!usedWasm) {
-    destLeft = new Float32Array(destLen);
-    destRight = destChCount > 1 ? new Float32Array(destLen) : null;
-    mixEntriesInto(destLeft, destRight, destLen, msg.entries);
-  }
-  var workerMs = performance.now() - t0;
-  var transfer = [destLeft.buffer];
-  if (destRight) transfer.push(destRight.buffer);
-  self.postMessage(
-    { type: "mix-result", id: msg.id, left: destLeft, right: destRight || undefined, workerMs: workerMs },
-    transfer
-  );
-}
-
-// Mix directly into a SharedArrayBuffer-backed Float32Array view (time-slice).
-// destLeft/destRight are views of length destLen already positioned at the
-// slice; main thread zeroed the full SAB once. No result payload — only timing.
-function handleMixIntoShared(msg) {
-  var t0 = performance.now();
-  var destLen = msg.destLen | 0;
-  var destChCount = msg.destChCount | 0;
-  var destLeft = msg.destLeft;
-  var destRight = destChCount > 1 ? (msg.destRight || null) : null;
-  var usedWasm = false;
-  if (__wasmReady && destLen >= 2048 && msg.entries && msg.entries.length > 0) {
-    var mixed = wasmMix(destLen, destChCount, msg.entries);
-    if (mixed) {
-      destLeft.set(mixed.left);
-      if (destRight && mixed.right) destRight.set(mixed.right);
-      usedWasm = true;
-    }
-  }
-  if (!usedWasm) {
-    // mixEntriesInto does += ; dest was zeroed on main for the whole SAB.
-    mixEntriesInto(destLeft, destRight, destLen, msg.entries);
-  }
-  var workerMs = performance.now() - t0;
-  // Intentionally no transfer list and no audio buffers in the reply.
-  self.postMessage({ type: "mix-shared-result", id: msg.id, workerMs: workerMs });
-}
-
-function handleMixBatch(msg) {
-  var t0 = performance.now();
-  var jobs = msg.jobs;
-  var results = [];
-  var transfer = [];
-  for (var j = 0; j < jobs.length; j++) {
-    var job = jobs[j];
-    var destLen = job.destLen;
-    var destChCount = job.destChCount;
-    var destLeft, destRight;
-    var usedWasm = false;
-    if (__wasmReady && destLen >= 2048 && job.entries && job.entries.length > 0) {
-      var mixed = wasmMix(destLen, destChCount, job.entries);
-      if (mixed) {
-        destLeft = mixed.left;
-        destRight = mixed.right;
-        usedWasm = true;
-      }
-    }
-    if (!usedWasm) {
-      destLeft = new Float32Array(destLen);
-      destRight = destChCount > 1 ? new Float32Array(destLen) : null;
-      mixEntriesInto(destLeft, destRight, destLen, job.entries);
-    }
-    transfer.push(destLeft.buffer);
-    if (destRight) transfer.push(destRight.buffer);
-    results.push({ left: destLeft, right: destRight || undefined });
-  }
-  var workerMs = performance.now() - t0;
-  // Attribute total worker time evenly so per-tile residual math stays sane.
-  var per = jobs.length > 0 ? workerMs / jobs.length : 0;
-  for (var r = 0; r < results.length; r++) {
-    results[r].workerMs = per;
-  }
-  self.postMessage(
-    { type: "mix-batch-result", id: msg.id, results: results, workerMs: workerMs },
-    transfer
-  );
-}
-
-function renderOneSample(p) {
-  // Prefer WASM for longer notes (copy-in/out overhead otherwise dominates,
-  // same 2048 threshold as wasmMix). Any failure falls back to the JS loop.
-  if (__wasmReady && __wasmRenderReady && (p.destLen | 0) >= 2048) {
-    try {
-      var rendered = wasmRenderSample(p);
-      if (rendered) return rendered;
-    } catch (err) {
-      // Fall through to JS below.
-    }
-  }
-  var srcChannels = p.srcChannels;
-  var srcRate = p.srcRate;
-  var destRate = p.destRate;
-  var destLen = p.destLen | 0;
-  var destChCount = p.destChCount | 0;
-  var playbackRate = p.playbackRate;
-  var isLoop = !!p.isLoop;
-  var loopStartSrc = p.loopStartSrc;
-  var loopEndSrc = p.loopEndSrc;
-  var startOffsetSrc = p.startOffsetSrc;
-  var gains = p.gains;
-  var filterFreqs = p.filterFreqs;
-  var filterQ = p.filterQ;
-  var rateMultipliers = p.rateMultipliers || null;
-  var srcChCount = srcChannels.length;
-  var srcLen = srcChannels[0].length;
-  var loopStartSample = loopStartSrc * srcRate;
-  var loopEndSample = loopEndSrc * srcRate;
-  var loopLenSample = loopEndSample - loopStartSample;
-  var startSample = startOffsetSrc * srcRate;
-  var baseStep = playbackRate * (srcRate / destRate);
-  var useRateCurve = rateMultipliers != null && rateMultipliers.length >= destLen;
-  var useFilter = filterFreqs != null;
-  var out = [];
-  var transfer = [];
-  for (var c = 0; c < destChCount; c++) {
-    var dst = new Float32Array(destLen);
-    var srcData = srcChannels[Math.min(c, srcChCount - 1)];
-    var srcPos = startSample;
-    var z1 = 0, z2 = 0;
-    var b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
-    var lastFreq = -1;
-    for (var i = 0; i < destLen; i++) {
-      var pos = srcPos;
-      if (isLoop && loopLenSample > 0 && pos >= loopEndSample) {
-        var over = pos - loopStartSample;
-        pos = loopStartSample + (over % loopLenSample);
-        if (pos < loopStartSample) pos += loopLenSample;
-      }
-      var x = 0;
-      if (pos >= 0 && pos < srcLen - 1) {
-        var i0 = Math.floor(pos);
-        var frac = pos - i0;
-        x = srcData[i0] + (srcData[i0 + 1] - srcData[i0]) * frac;
-      } else if (pos >= 0 && pos < srcLen) {
-        x = srcData[Math.floor(pos)];
-      }
-      if (useFilter) {
-        var freq = filterFreqs[i];
-        if (lastFreq < 0 || Math.abs(freq - lastFreq) > lastFreq * 0.01) {
-          var coef = biquadLowpassCoeffs(freq, filterQ, destRate);
-          b0 = coef.b0; b1 = coef.b1; b2 = coef.b2;
-          a1 = coef.a1; a2 = coef.a2;
-          lastFreq = freq;
-        }
-        var y = b0 * x + z1;
-        z1 = b1 * x - a1 * y + z2;
-        z2 = b2 * x - a2 * y;
-        dst[i] = y * gains[i];
-      } else {
-        dst[i] = x * gains[i];
-      }
-      var step = useRateCurve ? baseStep * rateMultipliers[i] : baseStep;
-      srcPos += step;
-    }
-    out.push(dst);
-    transfer.push(dst.buffer);
-  }
-  return { channels: out, transfer: transfer };
-}
-
-function handleRenderSample(msg) {
-  var r = renderOneSample(msg);
-  self.postMessage({ type: "render-result", id: msg.id, channels: r.channels }, r.transfer);
-}
-
-function handleRenderSamplesBatch(msg) {
-  var items = msg.items;
-  var results = [];
-  var transfer = [];
-  for (var n = 0; n < items.length; n++) {
-    var r = renderOneSample(items[n]);
-    results.push({ channels: r.channels });
-    for (var t = 0; t < r.transfer.length; t++) {
-      transfer.push(r.transfer[t]);
-    }
-  }
-  self.postMessage({ type: "render-batch-result", id: msg.id, results: results }, transfer);
-}
-
-self.onmessage = function(ev) {
-  var msg = ev.data;
-  if (!msg || !msg.type) return;
-  try {
-    if (msg.type === "initWasm") {
-      ensureWasm(msg.wasmB64).then(function(ok) {
-        self.postMessage({ type: "wasm-ready", ok: !!ok });
-      });
-      return;
-    }
-    if (msg.type === "mix") {
-      handleMix(msg);
-    } else if (msg.type === "mixIntoShared") {
-      handleMixIntoShared(msg);
-    } else if (msg.type === "mixBatch") {
-      handleMixBatch(msg);
-    } else if (msg.type === "renderSample") {
-      handleRenderSample(msg);
-    } else if (msg.type === "renderSamplesBatch") {
-      handleRenderSamplesBatch(msg);
-    }
-  } catch (err) {
-    self.postMessage({
-      type: "error",
-      id: msg.id,
-      message: err && err.message ? err.message : String(err),
-    });
-  }
-};
-`;
+    const workerSource = BAKE_WORKER_SOURCE;
     // Deno rejects classic Workers ("Classic workers are not supported").
     // Module workers accept the same onmessage script from a blob URL.
     // Browsers keep the classic Worker path (no type option).
@@ -1062,8 +1216,200 @@ self.onmessage = function(ev) {
   ): void {
     const t0 = performance.now();
     pending.queueMs = t0 - pending.enqueuedAt;
-    worker.postMessage(request, transfer);
+    // Mix jobs resolve source entries for THIS worker (registry) at post
+    // time, because the per-worker "already registered" set differs per
+    // worker and the worker is only chosen when a slot frees up.
+    let msg = request;
+    let xfer = transfer;
+    if (request && request.__mixJob) {
+      const built = this.buildMixWireMessage(request as MixJobSpec, worker);
+      msg = built.msg;
+      xfer = built.transfer;
+    }
+    worker.postMessage(msg, xfer);
     pending.postMs = performance.now() - t0;
+  }
+
+  /**
+   * Convert MixSourceEntry[] to wire entries for one worker.
+   * - Worker already holds the source id → reference only (no PCM).
+   * - First sight (and under the byte cap) → include full PCM + id
+   *   (worker registers it, then uses the (srcOffset, srcLen) slice).
+   * - Registry off, non-ArrayBuffer source, or over cap → inline PCM
+   *   without id (current behavior).
+   * Only whole-buffer views are registered: a partial view (byteOffset != 0
+   * or a shorter view of a larger buffer) falls back to inline so the
+   * worker never holds unrelated bytes. mixPcmCache PCM is always a whole
+   * buffer (created by .slice()), so the normal path registers.
+   */
+  private resolveEntriesForWorker(
+    entries: MixSourceEntry[],
+    workerIdx: number,
+  ): MixWireEntry[] {
+    const out: MixWireEntry[] = new Array(entries.length);
+    if (!this.useSharedSourceMix) {
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        out[i] = {
+          left: e.left,
+          right: e.right,
+          srcOffset: e.srcOffset ?? 0,
+          srcLen: e.srcLen ?? (e.left.length - (e.srcOffset ?? 0)),
+          startSample: e.startSample,
+          gain: e.gain,
+          gainRight: e.gainRight,
+          gainCurve: e.gainCurve,
+        };
+      }
+      return out;
+    }
+    let has = this.workerSourceIds[workerIdx];
+    if (!has) {
+      has = new Set<number>();
+      this.workerSourceIds[workerIdx] = has;
+    }
+    let bytes = this.workerSourceBytes[workerIdx] ?? 0;
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      const srcOffset = e.srcOffset ?? 0;
+      const srcLen = e.srcLen ?? (e.left.length - srcOffset);
+      const base = {
+        srcOffset,
+        srcLen,
+        startSample: e.startSample,
+        gain: e.gain,
+        gainRight: e.gainRight,
+        gainCurve: e.gainCurve,
+      };
+      const buf = e.left.buffer as ArrayBuffer;
+      const wholeBuffer = e.left.byteOffset === 0 &&
+        e.left.byteLength === buf.byteLength;
+      if (
+        !(buf instanceof ArrayBuffer) || !wholeBuffer ||
+        e.left.byteLength === 0
+      ) {
+        out[i] = { ...base, left: e.left, right: e.right };
+        continue;
+      }
+      let id = this.sourceIds.get(buf);
+      if (id === undefined) {
+        id = this.nextSourceId++;
+        this.sourceIds.set(buf, id);
+      }
+      if (has.has(id)) {
+        out[i] = { ...base, srcId: id };
+        continue;
+      }
+      const need = e.left.byteLength + (e.right ? e.right.byteLength : 0);
+      if (bytes + need > BakeWorkerPool.MAX_SOURCE_BYTES_PER_WORKER) {
+        // Over cap: inline without registering (no memory growth).
+        out[i] = { ...base, left: e.left, right: e.right };
+        continue;
+      }
+      has.add(id);
+      bytes += need;
+      out[i] = { ...base, srcId: id, left: e.left, right: e.right };
+    }
+    this.workerSourceBytes[workerIdx] = bytes;
+    return out;
+  }
+
+  /**
+   * Build the actual postMessage payload for a mix job spec, resolving
+   * source entries for the given worker. Returns the message + transfer
+   * list. When the source registry is on, sources are never transferred
+   * (clone-once for registration, reference thereafter); transfer only
+   * applies in registry-off mode via collectUniqueTransferables.
+   */
+  private buildMixWireMessage(
+    spec: MixJobSpec,
+    worker: Worker,
+  ): { msg: unknown; transfer: Transferable[] } {
+    const workerIdx = Math.max(0, this.workers.indexOf(worker));
+    if (spec.type === "mix") {
+      const entries = this.resolveEntriesForWorker(
+        spec.entries ?? [],
+        workerIdx,
+      );
+      const transfer = this.useSharedSourceMix
+        ? []
+        : (spec.transferable
+          ? BakeWorkerPool.collectUniqueTransferables(spec.entries ?? [])
+          : []);
+      return {
+        msg: {
+          type: "mix",
+          id: spec.id,
+          destLen: spec.destLen,
+          destChCount: spec.destChCount,
+          entries,
+        },
+        transfer,
+      };
+    }
+    if (spec.type === "mixBatch") {
+      const jobs = (spec.jobs ?? []).map((job) => ({
+        destLen: job.destLen,
+        destChCount: job.destChCount,
+        entries: this.resolveEntriesForWorker(job.entries, workerIdx),
+      }));
+      let transfer: Transferable[] = [];
+      if (!this.useSharedSourceMix && spec.transferable) {
+        const all: MixSourceEntry[] = [];
+        for (const job of spec.jobs ?? []) all.push(...job.entries);
+        transfer = BakeWorkerPool.collectUniqueTransferables(all);
+      }
+      return {
+        msg: { type: "mixBatch", id: spec.id, jobs },
+        transfer,
+      };
+    }
+    // mixIntoShared: SAB dest views are shared, never transferred.
+    const entries = this.resolveEntriesForWorker(spec.entries ?? [], workerIdx);
+    return {
+      msg: {
+        type: "mixIntoShared",
+        id: spec.id,
+        destLen: spec.destLen,
+        destChCount: spec.destChCount,
+        destLeft: spec.destLeft,
+        destRight: spec.destRight,
+        entries,
+      },
+      transfer: [],
+    };
+  }
+
+  /**
+   * Drop resident sources from workers and forget the registry. The pool
+   * is the authority: ids are removed from the per-worker has-set first,
+   * then a fire-and-forget release is posted to each live worker, so no
+   * in-flight job can reference a released id. Call when the song / cache
+   * is torn down; dispose() calls it too.
+   */
+  clearSources(): void {
+    // Union of per-worker has-sets = ids workers actually hold. (sourceIds
+    // is a WeakMap and cannot be enumerated.)
+    const all = new Set<number>();
+    for (const set of this.workerSourceIds) {
+      if (set) { for (const id of set) all.add(id); }
+    }
+    if (all.size === 0 && this.nextSourceId === 1) {
+      return;
+    }
+    const allIds = [...all];
+    this.sourceIds = new WeakMap();
+    this.nextSourceId = 1;
+    this.workerSourceIds = [];
+    this.workerSourceBytes = [];
+    if (allIds.length === 0 || !this.started) return;
+    for (const w of this.workers) {
+      try {
+        w.postMessage({ type: "releaseSources", ids: allIds });
+      } catch {
+        // Worker may be terminating; registry is already forgotten.
+      }
+    }
   }
 
   /**
@@ -1172,34 +1518,21 @@ self.onmessage = function(ev) {
     }
 
     const id = this.nextId++;
-    // deno-lint-ignore no-explicit-any
-    const msgEntries: any[] = new Array(entries.length);
-
-    for (let i = 0; i < entries.length; i++) {
-      const e = entries[i];
-      msgEntries[i] = {
-        left: e.left,
-        right: e.right,
-        startSample: e.startSample,
-        gain: e.gain,
-        gainRight: e.gainRight,
-        gainCurve: e.gainCurve,
-      };
-    }
-
-    const transfer = useTransferable
-      ? BakeWorkerPool.collectUniqueTransferables(entries)
-      : [];
-
+    // Source entries are resolved for the receiving worker at post time
+    // (buildMixWireMessage), so the same spec can queue behind any worker.
+    // Never transfer here: the registry clones once for registration and
+    // references thereafter; transfer is decided at post time.
     const result = await this.enqueue(
       {
+        __mixJob: true,
         type: "mix",
         id,
         destLen,
         destChCount,
-        entries: msgEntries,
-      },
-      transfer,
+        entries,
+        transferable: useTransferable,
+      } satisfies MixJobSpec,
+      [],
     );
     return result as MixResult;
   }
@@ -1289,46 +1622,23 @@ self.onmessage = function(ev) {
     }
 
     // Single-worker path: one mixBatch message amortises postMessage cost.
+    // Entries resolve for the receiving worker at post time (spec).
     const id = this.nextId++;
-    // deno-lint-ignore no-explicit-any
-    const msgJobs: any[] = new Array(jobs.length);
-    const allEntries: MixSourceEntry[] = [];
-
-    for (let j = 0; j < jobs.length; j++) {
-      const job = jobs[j];
-      const entries = job.entries;
-      // deno-lint-ignore no-explicit-any
-      const msgEntries: any[] = new Array(entries.length);
-      for (let i = 0; i < entries.length; i++) {
-        const e = entries[i];
-        msgEntries[i] = {
-          left: e.left,
-          right: e.right,
-          startSample: e.startSample,
-          gain: e.gain,
-          gainRight: e.gainRight,
-          gainCurve: e.gainCurve,
-        };
-        allEntries.push(e);
-      }
-      msgJobs[j] = {
-        destLen: job.destLen,
-        destChCount: job.destChCount,
-        entries: msgEntries,
-      };
-    }
-
-    const transfer = useTransferable
-      ? BakeWorkerPool.collectUniqueTransferables(allEntries)
-      : [];
+    const specJobs: MixJobSpec["jobs"] = jobs.map((job) => ({
+      entries: job.entries,
+      destLen: job.destLen,
+      destChCount: job.destChCount,
+    }));
 
     const result = await this.enqueue(
       {
+        __mixJob: true,
         type: "mixBatch",
         id,
-        jobs: msgJobs,
-      },
-      transfer,
+        jobs: specJobs,
+        transferable: useTransferable,
+      } satisfies MixJobSpec,
+      [],
     );
     return result as MixBatchResult;
   }
@@ -1351,10 +1661,11 @@ self.onmessage = function(ev) {
    * Without SAB, same multi-instance model as before (private partials +
    * combine / placement).
    *
-   * Performance: dest SAB removes combine/result transfer, but source entries
-   * are still cloned per slice. On current chunk tiles that cost dominates, so
-   * Player.mixParallelMaxParts defaults to 1. Prefer fixing source sharing
-   * before relying on parts > 1 for throughput.
+   * Performance: item 2 source sharing (useSharedSourceMix) registers
+   * sources once per worker and sends only id + offset/len + gain per
+   * tile. Parts=2 beat parts=1 on tasogare both with and without SAB
+   * dest and is the Player default for both caps. Parts=4 tied with SAB
+   * but regressed without it, hence the separate no-shared-dest cap.
    */
   async mixParallel(
     entries: MixSourceEntry[],
@@ -1462,7 +1773,7 @@ self.onmessage = function(ev) {
     slices = 0,
   ): Promise<MixResult> {
     const n = slices > 0 ? slices : Math.min(
-      this.size,
+      this.effectiveMaxParts(),
       Math.max(
         1,
         Math.ceil(destLen / BakeWorkerPool.TIME_SPLIT_SLICE_SAMPLES),
@@ -1540,31 +1851,21 @@ self.onmessage = function(ev) {
         : undefined;
 
       const id = this.nextId++;
-      // deno-lint-ignore no-explicit-any
-      const msgEntries: any[] = new Array(local.length);
-      for (let i = 0; i < local.length; i++) {
-        const e = local[i];
-        msgEntries[i] = {
-          left: e.left,
-          right: e.right,
-          startSample: e.startSample,
-          gain: e.gain,
-          gainRight: e.gainRight,
-          gainCurve: e.gainCurve,
-        };
-      }
-
+      // Entries resolve for the receiving worker at post time (spec):
+      // first sight clones the source PCM once for registration, later
+      // slices reference it by id + (srcOffset, srcLen).
       tasks.push(
         this.enqueue(
           {
+            __mixJob: true,
             type: "mixIntoShared",
             id,
             destLen: len,
             destChCount,
             destLeft: destLeftView,
             destRight: destRightView,
-            entries: msgEntries,
-          },
+            entries: local,
+          } satisfies MixJobSpec,
           [], // SAB views are shared via structured clone; never transfer
         ).then((r) => r as MixResult),
       );
@@ -1661,7 +1962,15 @@ self.onmessage = function(ev) {
     };
   }
 
-  /** Build local MixSourceEntry[] overlapping [offset, offset+len). */
+  /**
+   * Build local MixSourceEntry[] overlapping [offset, offset+len).
+   * Entries keep the full source PCM reference and select the slice via
+   * (srcOffset, srcLen) — no subarray copy. The worker resolves the slice
+   * from its resident (registered) PCM, so a source spanning several time
+   * slices is cloned once per worker instead of once per slice.
+   * gainCurve is indexed by position within the entry's source span, so it
+   * is sliced to the same window (small per-entry array, cloned as before).
+   */
   private static buildTimeSliceEntries(
     entries: MixSourceEntry[],
     offset: number,
@@ -1670,28 +1979,27 @@ self.onmessage = function(ev) {
     const local: MixSourceEntry[] = [];
     for (let ei = 0; ei < entries.length; ei++) {
       const e = entries[ei];
-      const srcLen = e.left.length;
+      const srcOff = e.srcOffset ?? 0;
+      const srcLen = e.srcLen ?? (e.left.length - srcOff);
       const absStart = e.startSample | 0;
       const absEnd = absStart + srcLen;
       if (absEnd <= offset || absStart >= offset + len) continue;
 
       const dst0 = Math.max(absStart, offset);
       const dst1 = Math.min(absEnd, offset + len);
-      const src0 = dst0 - absStart;
+      const clipStart = dst0 - absStart;
       const copyLen = dst1 - dst0;
       if (copyLen <= 0) continue;
 
-      const left = e.left.subarray(src0, src0 + copyLen);
-      const right = e.right
-        ? e.right.subarray(src0, src0 + copyLen)
-        : undefined;
       let gainCurve: Float32Array | undefined;
       if (e.gainCurve) {
-        gainCurve = e.gainCurve.subarray(src0, src0 + copyLen);
+        gainCurve = e.gainCurve.subarray(clipStart, clipStart + copyLen);
       }
       local.push({
-        left,
-        right,
+        left: e.left,
+        right: e.right,
+        srcOffset: srcOff + clipStart,
+        srcLen: copyLen,
         startSample: dst0 - offset,
         gain: e.gain,
         gainRight: e.gainRight,
@@ -1977,6 +2285,9 @@ self.onmessage = function(ev) {
 
   /** Terminate all workers and revoke the blob URL. */
   dispose(): void {
+    // Forget the source registry first (release is a no-op once workers
+    // are gone, but clearSources also resets the id map / has-sets).
+    this.clearSources();
     for (const w of this.workers) {
       w.terminate();
     }

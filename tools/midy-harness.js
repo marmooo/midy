@@ -125,8 +125,7 @@ async function renderMidyMode(params) {
         "simpleNoteVelocityQuantStep requested but Midy build has no such property — rebuild dist/midy.js from patched player.ts",
       );
     }
-    player.simpleNoteVelocityQuantStep =
-      params.simpleNoteVelocityQuantStep | 0;
+    player.simpleNoteVelocityQuantStep = params.simpleNoteVelocityQuantStep | 0;
   }
   // Echo so headless tests can prove the flags took effect (see page console).
   console.log(

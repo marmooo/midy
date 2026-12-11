@@ -838,20 +838,32 @@ export class Player<
   // which still left most short tiles on the main thread (mainTiles ≫ workerTiles).
   workerMixMinEntries: number = 1;
   /**
-   * Cap parallel parts for tile mixParallel / mixTimeSplit.
-   * 0 = auto (up to pool size). 1 = single-worker mix (default).
+   * Cap parallel parts for tile mixParallel / mixTimeSplit when the SAB
+   * dest path is usable. 0 = auto (up to pool size). 1 = single-worker
+   * mix. Default 2. Without SAB, mixParallelMaxPartsNoSharedDest applies.
    *
-   * Default stays 1 for release. 2026-11 chunk/op1a benches (SAB copyBack
-   * fixed, fallbackTiles=0):
-   *   - parts=1: best bakeAvg / workerMixMs / preroll
-   *   - parts=2 and parts=4: time-split + SAB dest works (sharedTiles≈tiles,
-   *     combineSum=0) but wall time regresses vs parts=1
-   * Root cause is source fan-out (structured clone of overlapping PCM into
-   * each worker), not dest combine. Shared dest alone does not pay for
-   * parallel. Re-enable 2+ only after source PCM is shared (SAB / single
-   * clone) or a workload shows clear wins. Applied on getBakeWorkerPool().
+   * 2026-11 chunk/op1a benches: parts=2/4 regressed vs parts=1 because
+   * each slice structured-cloned overlapping source PCM into every worker.
+   * Item 2 (source PCM sharing, 2026-12) registers sources once per worker
+   * and sends only id + offset/len + gain per tile. Tasogare bench
+   * (2026-12-11): sharing off/parts=1 bakeAvg 49.0, liveCold 211;
+   * sharing on/parts=1 39.2 / 205, liveColdMiss 375; parts=2 32.3 / 179,
+   * liveColdMiss 315; parts=4 31.9 / 181, liveColdMiss 318. Parts=2 and 4
+   * were effectively tied, so the default is the more conservative 2
+   * (less per-worker source registration and CPU contention).
+   * Applied on getBakeWorkerPool().
    */
-  mixParallelMaxParts: number = 1;
+  mixParallelMaxParts: number = 2;
+
+  /**
+   * Cap parallel parts when the SAB dest path is not usable (no
+   * cross-origin isolation, or useSharedDestMix=false). Kept separate
+   * because the non-SAB path pays partial result transfer +
+   * placement/combine. Tasogare bench (2026-12-11): parts=1 bakeAvg 44.2,
+   * liveColdMiss 383; parts=2 34.2 / 315; parts=4 44.9 / 387. Default 2;
+   * 0 = auto (up to pool size). Applied on getBakeWorkerPool().
+   */
+  mixParallelMaxPartsNoSharedDest: number = 1;
 
   /**
    * When true (default), tile time-split mix may write a SharedArrayBuffer
@@ -864,6 +876,16 @@ export class Player<
    * Applied to BakeWorkerPool.preferSharedDest on getBakeWorkerPool().
    */
   useSharedDestMix: boolean = true;
+
+  /**
+   * When true (default), tile mix sources are registered once per worker
+   * (by id) and later tiles send only id + offset/len + gain (item 2:
+   * source PCM sharing). This removes the per-tile structured clone of
+   * overlapping source PCM that made mixParallelMaxParts=2/4 slower than 1.
+   * Set false to force the old per-tile clone/transfer path for A/B benches.
+   * Applied to BakeWorkerPool.useSharedSourceMix on getBakeWorkerPool().
+   */
+  useSharedSourceMix: boolean = true;
 
   /**
    * During live playback, only offload tile mix to the worker when the tile
@@ -4572,6 +4594,12 @@ export class Player<
     // after the note-buffer Maps are replaced.
     this.mixPcmCache.clear();
     this.tileMixCache.clear();
+    // Worker-resident sources reference the same PCM. Drop them so workers
+    // do not hold stale note buffers after the caches are replaced.
+    // Guarded: do not create a pool just to clear it.
+    if (this.bakeWorkerPool) {
+      this.bakeWorkerPool.clearSources();
+    }
     // Replace maps rather than only clear(): in-flight Promise callbacks that
     // still hold the old Map entry lose their only strong path into the shared
     // cache object once we drop this reference.
@@ -9080,8 +9108,12 @@ export class Player<
     }
     // Keep pool cap in sync with Player setting (bench --set friendly).
     this.bakeWorkerPool.maxParallelParts = this.mixParallelMaxParts;
+    this.bakeWorkerPool.maxParallelPartsNoSharedDest =
+      this.mixParallelMaxPartsNoSharedDest;
     // SAB dest path: allow benches to force the copy fallback.
     BakeWorkerPool.preferSharedDest = this.useSharedDestMix;
+    // Source PCM sharing: register once per worker, reference by id after.
+    this.bakeWorkerPool.useSharedSourceMix = this.useSharedSourceMix;
     return this.bakeWorkerPool;
   }
 
@@ -9685,7 +9717,12 @@ export class Player<
 
       // Hybrid transfer + MixPcmCache: unique full-length transfers without
       // re-slice on the prepare critical path; shared still one slice/tile.
-      const transferable = this.useWorkerTransferable;
+      // Shared-source path (useSharedSourceMix): never transfer — the pool
+      // clones each source once per worker for registration and references
+      // it by id thereafter, so the cached PCM must stay attached.
+      const transferable = this.useSharedSourceMix
+        ? false
+        : this.useWorkerTransferable;
 
       const transferredBufs: AudioBuffer[] = [];
 
@@ -9697,8 +9734,39 @@ export class Player<
       // --- Pass 2: build MixSourceEntry list ---
       for (let i = 0; i < prepRows.length; i++) {
         const row = prepRows[i];
-        const count = bufSeen.get(row.src) ?? 1;
         const gainCurve = row.gainCurve;
+
+        if (this.useSharedSourceMix) {
+          // Shared-source path: pass the stable cached PCM (full note
+          // buffer) and select (0, copyLen) via srcOffset/srcLen. No
+          // per-tile slice and no transfer — the pool clones the PCM once
+          // per worker for registration and later tiles send only the id +
+          // offset/len + gain. gainCurve is per-entry and still sliced.
+          const tSlice0 = performance.now();
+          const pcm = this.mixPcmCache.ensure(row.src);
+          const curveS = gainCurve
+            ? gainCurve.slice(0, Math.min(gainCurve.length, row.copyLen))
+            : undefined;
+          sliceMs += performance.now() - tSlice0;
+          sliceEntries++;
+          if (curveS) sliceBytes += curveS.byteLength;
+          mixEntries.push({
+            left: pcm.left,
+            right: pcm.right,
+            srcOffset: 0,
+            srcLen: row.copyLen,
+            startSample: row.startSample,
+            gain: row.gLAbs,
+            gainRight: row.gRAbs,
+            gainCurve: curveS,
+          });
+          if ((i & 15) === 15 && performance.now() - tPrep0 > 4) {
+            await this.yieldToMain();
+          }
+          continue;
+        }
+
+        const count = bufSeen.get(row.src) ?? 1;
 
         if (count === 1) {
           const tSlice0 = performance.now();
