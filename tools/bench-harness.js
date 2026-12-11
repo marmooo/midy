@@ -110,7 +110,11 @@ async function benchMainLoad(params) {
     player.cacheMode = "chunk";
   }
 
-  await player.loadSoundFont(bytesFromBase64(params.soundFontBytesBase64));
+  const soundFontBytes = params.soundFontUrl
+    ? new Uint8Array(await (await fetch(params.soundFontUrl)).arrayBuffer())
+    : bytesFromBase64(params.soundFontBytesBase64);
+  console.log(`[bench] soundfont bytes=${soundFontBytes.byteLength}`);
+  await player.loadSoundFont(soundFontBytes);
 
   const { applied, skipped } = applySettings(player, params.settings) ?? {
     applied: {},
@@ -122,7 +126,10 @@ async function benchMainLoad(params) {
     player.debug = true;
   }
 
-  await player.loadMIDI(bytesFromBase64(params.midiBytesBase64));
+  const midiBytes = params.midiUrl
+    ? new Uint8Array(await (await fetch(params.midiUrl)).arrayBuffer())
+    : bytesFromBase64(params.midiBytesBase64);
+  await player.loadMIDI(midiBytes);
 
   const totalTime = typeof player.totalTime === "number" ? player.totalTime : 0;
   console.log(

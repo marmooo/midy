@@ -57,8 +57,10 @@ import type { Browser, Page } from "npm:puppeteer@25.10.0";
 
 /** Params passed into the browser harness entry point. */
 export interface BenchMainLoadParams {
-  midiBytesBase64: string;
-  soundFontBytesBase64: string;
+  midiBytesBase64?: string;
+  soundFontBytesBase64?: string;
+  midiUrl?: string;
+  soundFontUrl?: string;
   sampleRate?: number;
   settings?: Record<string, unknown>;
   maxPlaySec?: number;
@@ -248,15 +250,6 @@ async function collectMidiPaths(
 // Browser helpers (simplified from render-midy-headless.ts)
 // ---------------------------------------------------------------------------
 
-function toBase64(bytes: Uint8Array): string {
-  let binary = "";
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-  }
-  return btoa(binary);
-}
-
 /** Response headers required for SharedArrayBuffer (wasm-threads path). */
 const CROSS_ORIGIN_ISOLATION_HEADERS: Record<string, string> = {
   "Cross-Origin-Opener-Policy": "same-origin",
@@ -265,7 +258,10 @@ const CROSS_ORIGIN_ISOLATION_HEADERS: Record<string, string> = {
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
-function serveDir(dir: string): { url: string; close: () => void } {
+function serveDir(
+  dir: string,
+  assets: Map<string, Uint8Array<ArrayBuffer>> = new Map(),
+): { url: string; close: () => void } {
   const server = Deno.serve(
     { port: 0, onListen: () => {} },
     async (req) => {
@@ -274,6 +270,15 @@ function serveDir(dir: string): { url: string; close: () => void } {
         return new Response(null, {
           status: 204,
           headers: CROSS_ORIGIN_ISOLATION_HEADERS,
+        });
+      }
+      const asset = assets.get(url.pathname);
+      if (asset) {
+        return new Response(asset, {
+          headers: {
+            "content-type": "application/octet-stream",
+            ...CROSS_ORIGIN_ISOLATION_HEADERS,
+          },
         });
       }
       const path = url.pathname === "/" ? "/bench-harness.html" : url.pathname;
@@ -354,15 +359,20 @@ export async function runBench(options: BenchRunOptions): Promise<void> {
   await Deno.mkdir(options.outDir, { recursive: true });
 
   const sf2Bytes = await Deno.readFile(options.soundFontPath);
-  const sf2Base64 = toBase64(sf2Bytes);
+  // Serve the soundfont/MIDI over HTTP instead of page.evaluate base64:
+  // large SF2 banks (tens of MB) otherwise exist as several base64/binary
+  // copies in the renderer and can kill the target before playback starts.
+  const assets = new Map<string, Uint8Array<ArrayBuffer>>([
+    ["/__bench/soundfont", sf2Bytes as Uint8Array<ArrayBuffer>],
+  ]);
 
-  const { url, close } = serveDir(rootDir);
+  const { url, close } = serveDir(rootDir, assets);
   // page.evaluate runs the entire song; protocolTimeout must exceed wall time.
   const protocolTimeoutMs = Math.max(
     600_000,
     ((options.maxPlaySec ?? 300) + 120) * 1000,
   );
-  const browser = await launchBrowser({
+  let browser = await launchBrowser({
     headed: options.headed,
     executablePath: options.executablePath,
     protocolTimeoutMs,
@@ -373,7 +383,7 @@ export async function runBench(options: BenchRunOptions): Promise<void> {
   try {
     for (const midiPath of options.midiPaths) {
       const midiBytes = await Deno.readFile(midiPath);
-      const midiBase64 = toBase64(midiBytes);
+      assets.set("/__bench/midi", midiBytes as Uint8Array<ArrayBuffer>);
       const midiLabel = safeName(
         midiPath.split("/").pop()?.replace(/\.(mid|midi)$/i, "") ?? "song",
       );
@@ -392,7 +402,24 @@ export async function runBench(options: BenchRunOptions): Promise<void> {
         push(`[bench-host] config=${config.name}`);
         push(`[bench-host] settings=${JSON.stringify(config.set)}`);
 
-        const page: Page = await browser.newPage();
+        let page: Page;
+        try {
+          page = await browser.newPage();
+        } catch {
+          // A crashed renderer can take the whole browser connection with
+          // it; relaunch once so later configs are not all lost.
+          push(`[bench-host] browser connection lost; relaunching`);
+          await browser.close().catch(() => {});
+          browser = await launchBrowser({
+            headed: options.headed,
+            executablePath: options.executablePath,
+            protocolTimeoutMs,
+          });
+          page = await browser.newPage();
+        }
+        page.on("error", (err) => {
+          push(`[browser:crash] ${err}`);
+        });
         page.on("console", (msg) => {
           const text = msg.text();
           const entry = `[browser:${msg.type()}] ${text}`;
@@ -456,8 +483,8 @@ export async function runBench(options: BenchRunOptions): Promise<void> {
               return await fn(params);
             },
             {
-              midiBytesBase64: midiBase64,
-              soundFontBytesBase64: sf2Base64,
+              midiUrl: `${url}/__bench/midi`,
+              soundFontUrl: `${url}/__bench/soundfont`,
               sampleRate,
               settings: config.set,
               maxPlaySec: options.maxPlaySec,
