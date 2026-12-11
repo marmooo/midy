@@ -102,13 +102,12 @@ Deno.test("velocity quantization (step 4) sound difference", async (t) => {
     fluidsynthBin = await ensureFsBin();
   });
 
-  const { mono: refMono, sampleRate: refRate } =
-    await renderScenarioReference(
-      t,
-      midiPath,
-      `${OUT_DIR}/fluidsynth-velocity-quant.wav`,
-      fluidsynthBin,
-    );
+  const { mono: refMono, sampleRate: refRate } = await renderScenarioReference(
+    t,
+    midiPath,
+    `${OUT_DIR}/fluidsynth-velocity-quant.wav`,
+    fluidsynthBin,
+  );
 
   for (const cacheMode of QUANT_MODES) {
     const offPath = `${OUT_DIR}/midy-velocity-quant-${cacheMode}-q0.wav`;

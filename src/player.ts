@@ -3961,6 +3961,25 @@ export class Player<
       // that still has a release tail.
       n.noteEvent?.soundOff ? 1 : 0,
     );
+    // Item 6: vibrato. The TA bake now includes the vibrato LFO rate curve,
+    // so simple notes with different vibrato depth/delay/freq must not
+    // share a key. Push only when audible so non-vibrato notes keep their
+    // existing keys (no extra splitting). Complex keys do not need it
+    // (OAC/worklet apply vibrato per note, not from the cached buffer).
+    if (!complex) {
+      const vibDepth = this.vibratoDepthCents(
+        n.voiceParams,
+        n.channelStateArray,
+      );
+      if (vibDepth !== 0) {
+        parts.push(
+          "vib",
+          Math.round(vibDepth * 100) / 100,
+          Math.round((n.voiceParams.delayVibLFO ?? 0) * 1000),
+          Math.round(n.voiceParams.freqVibLFO ?? 0),
+        );
+      }
+    }
     if (complex) {
       parts.push(this.serializeNoteAutomationEvents(n.noteEvent));
     } else if (n.noteEvent) {
@@ -9347,6 +9366,19 @@ export class Player<
         this.acquireCurveBuffer("rates", 0, length),
       );
     }
+    // Item 6: vibrato LFO (pitch-only). The TA path had no LFO, so
+    // vibrato was silently dropped; fold the sine into the rate curve
+    // (multiplied into the bend curve when present, otherwise the
+    // vibrato curve itself). The pooled "rates" scratch is used only
+    // when there is no bend curve to multiply into.
+    rateMultipliers = this.applyVibratoRate(
+      rateMultipliers,
+      voiceParams,
+      entry.channelStateArray,
+      length,
+      sampleRate,
+      rateMultipliers ? undefined : this.acquireCurveBuffer("rates", 0, length),
+    );
 
     const gains = this.computeAdsrVolumeGains(
       voiceParams,
@@ -10327,6 +10359,82 @@ export class Player<
     state: Float32Array | undefined,
   ): number {
     return channelDetune - this.pitchWheelCentsFromState(state);
+  }
+
+  /**
+   * Effective vibrato (vib LFO) depth in cents for a simple-note bake
+   * (item 6). Matches BasePlayer.setVibLfoToPitch: the resolved
+   * voiceParams.vibLfoToPitch already includes the SF2 modulators at the
+   * onset controller state (default CC1→vibLfoToPitch amount 50), so it is
+   * the depth when non-zero. When it is 0 the bank has no CC1→vibLfoToPitch
+   * modulator, and the realtime depth falls back to CC1 (channel state
+   * index 129, modulationDepthMSB, normalized 0..1) times the modulation
+   * depth range — default 50 cents. That fallback uses the default 50
+   * here; a non-default RPN modulation-depth range is not honoured in the
+   * TA path (rare). Returns 0 when there is no vibrato.
+   */
+  protected vibratoDepthCents(
+    voiceParams: VoiceParams,
+    channelStateArray: Float32Array | undefined,
+  ): number {
+    const gen = voiceParams.vibLfoToPitch ?? 0;
+    if (gen !== 0) return gen;
+    const cc1 = channelStateArray?.[128 + 1] ?? 0;
+    if (cc1 <= 0) return 0;
+    return cc1 * 50;
+  }
+
+  /**
+   * Fold the vibrato LFO into a per-sample rate curve (item 6). The
+   * realtime path runs a sine OscillatorNode at centToHz(freqVibLFO),
+   * started after delayVibLFO, into bufferSource.detune (cents); the TA
+   * path had no LFO, so vibrato was silently dropped. This computes the
+   * same sine — 0 before the delay, depth * sin(2πf(t − delay)) after —
+   * as a rate multiplier 2^(cents/1200), the same machinery as the
+   * pitch-bend rate curve.
+   *
+   * When `rates` (e.g. the pitch-bend curve) is given, the vibrato is
+   * multiplied into it in place and returned. When it is null, the curve
+   * is built into `out` (a caller-provided scratch buffer, e.g. the
+   * pooled "rates" buffer) or a fresh buffer, and returned. Returns
+   * `rates` unchanged (possibly null) when there is no vibrato.
+   */
+  protected applyVibratoRate(
+    rates: Float32Array | null,
+    voiceParams: VoiceParams,
+    channelStateArray: Float32Array | undefined,
+    length: number,
+    sampleRate: number,
+    out?: Float32Array,
+  ): Float32Array | null {
+    const depth = this.vibratoDepthCents(voiceParams, channelStateArray);
+    if (depth === 0) return rates;
+    const freqHz = this.centToHz(voiceParams.freqVibLFO ?? 0);
+    if (!(freqHz > 0)) return rates;
+    const delay = voiceParams.delayVibLFO ?? 0;
+    const twoPiF = 2 * Math.PI * freqHz;
+    if (rates) {
+      for (let i = 0; i < length; i++) {
+        const t = i / sampleRate;
+        if (t < delay) continue;
+        const cents = depth * Math.sin(twoPiF * (t - delay));
+        rates[i] *= Math.pow(2, cents / 1200);
+      }
+      return rates;
+    }
+    const curve = out && out.length >= length
+      ? out.subarray(0, length)
+      : new Float32Array(length);
+    for (let i = 0; i < length; i++) {
+      const t = i / sampleRate;
+      if (t < delay) {
+        curve[i] = 1;
+        continue;
+      }
+      const cents = depth * Math.sin(twoPiF * (t - delay));
+      curve[i] = Math.pow(2, cents / 1200);
+    }
+    return curve;
   }
 
   /**
@@ -13134,6 +13242,21 @@ export class Player<
         acquireCurveScratch(scratch, "rates", curveSlot, length),
       );
     }
+    // Item 6: vibrato LFO (pitch-only). The TA path had no LFO, so
+    // vibrato was silently dropped; fold the sine into the rate curve
+    // (multiplied into the bend curve when present, otherwise the
+    // vibrato curve itself). The pooled "rates" scratch is used only
+    // when there is no bend curve to multiply into.
+    rateMultipliers = this.applyVibratoRate(
+      rateMultipliers,
+      voiceParams,
+      entry.channelStateArray,
+      length,
+      sampleRate,
+      rateMultipliers
+        ? undefined
+        : acquireCurveScratch(scratch, "rates", curveSlot, length),
+    );
     const envMs = performance.now() - tEnv0;
 
     const tAlloc0 = performance.now();
@@ -13628,6 +13751,19 @@ export class Player<
         this.acquireCurveBuffer("rates", 0, length),
       );
     }
+    // Item 6: vibrato LFO (pitch-only). The TA path had no LFO, so
+    // vibrato was silently dropped; fold the sine into the rate curve
+    // (multiplied into the bend curve when present, otherwise the
+    // vibrato curve itself). The pooled "rates" scratch is used only
+    // when there is no bend curve to multiply into.
+    rateMultipliers = this.applyVibratoRate(
+      rateMultipliers,
+      voiceParams,
+      entry.channelStateArray,
+      length,
+      sampleRate,
+      rateMultipliers ? undefined : this.acquireCurveBuffer("rates", 0, length),
+    );
 
     const gains = this.computeAdsrVolumeGains(
       voiceParams,

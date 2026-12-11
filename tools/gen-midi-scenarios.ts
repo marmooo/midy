@@ -1061,6 +1061,76 @@ export function buildVelocityQuantMidi(options?: {
 }
 
 /**
+ * Vibrato scenario (item 6): a sustained note with vibrato, then a control
+ * note without it, on the same channel/program.
+ *
+ * GeneralUser GS String Ensemble 1 (program 48) has no instrument vibrato
+ * at CC1=0 (vibLfoToPitch=0) but the default CC1→vibLfoToPitch modulator
+ * (amount 50) gives ~50 cents depth at CC1=127, delay ~0.001s, freq ~4.9 Hz.
+ * Holding CC1 before the note (and constant during it) keeps the note
+ * simple, so the TA bake must carry the vibrato; before the fix the TA path
+ * dropped it and the note sounded flat. The control note (CC1=0) has no
+ * vibrato and must stay flat — it validates that the pitch measurement can
+ * tell vibrato apart from a steady note.
+ *
+ * Timeline (defaults):
+ *   0.0  program=48, CC7=100, CC11=100, CC1=127
+ *   0.1  note on (vibrato note), 3.0s
+ *   3.1  note off
+ *   3.6  CC1 → 0
+ *   3.7  note on (control note), 3.0s
+ *   6.7  note off
+ * CC1 changes are placed before their note (never in-interval), so both
+ * notes stay simple and neither is forced complex by CC1 automation.
+ */
+export function buildVibratoMidi(options?: {
+  noteNumber?: number;
+  channel?: number;
+  program?: number;
+  velocity?: number;
+  noteDuration?: number;
+  cc1?: number;
+  controlCc1?: number;
+  tailSilence?: number;
+}): Uint8Array {
+  const channel = options?.channel ?? 0;
+  const noteNumber = options?.noteNumber ?? 60;
+  const velocity = options?.velocity ?? 100;
+  const noteDuration = options?.noteDuration ?? 3.0;
+  const cc1 = options?.cc1 ?? 127;
+  const controlCc1 = options?.controlCc1 ?? 0;
+  const vibStart = 0.1;
+  const vibEnd = vibStart + noteDuration;
+  const controlStart = vibEnd + 0.6;
+  return buildScenarioMidi({
+    notes: [
+      {
+        time: vibStart,
+        channel,
+        noteNumber,
+        velocity,
+        duration: noteDuration,
+      },
+      {
+        time: controlStart,
+        channel,
+        noteNumber,
+        velocity,
+        duration: noteDuration,
+      },
+    ],
+    controllers: [
+      { time: 0, channel, controllerType: 7, value: 100 },
+      { time: 0, channel, controllerType: 11, value: 100 },
+      { time: 0, channel, controllerType: 1, value: cc1 },
+      { time: vibEnd + 0.5, channel, controllerType: 1, value: controlCc1 },
+    ],
+    programs: { [channel]: options?.program ?? 48 },
+    tailSilence: options?.tailSilence ?? 1.5,
+  });
+}
+
+/**
  * Sustain pedal scenario: note-off while sustain is held, then pedal release.
  * Without sustain the note would be silent after note-off; with sustain it
  * must keep sounding until pedal up.
