@@ -4035,7 +4035,14 @@ export class BasePlayer<
   startVibrato(channel: TChannel, note: TNote, scheduleTime: number): void {
     const audioContext = this.audioContext;
     const { voiceParams } = note;
-    if (!voiceParams || !note.bufferSource) return;
+    // Capture bufferSource in a local: note.bufferSource is set to null by
+    // disconnectNote, and a note can be disconnected (note-off) while its
+    // vibrato is being set up, so re-reading note.bufferSource at the final
+    // connect can throw "Cannot read properties of null (reading 'detune')".
+    // The captured node stays alive even if the property is nulled, and
+    // connecting the LFO to an already-stopped source is harmless.
+    const bufferSource = note.bufferSource;
+    if (!voiceParams || !bufferSource) return;
     if (note.vibLfo) {
       this.setVibLfoToPitch(channel, note, scheduleTime);
       return;
@@ -4047,7 +4054,7 @@ export class BasePlayer<
     this.setVibLfoToPitch(channel, note, scheduleTime);
     note.vibLfo.start(note.startTime + voiceParams.delayVibLFO);
     note.vibLfo.connect(note.vibLfoToPitch);
-    note.vibLfoToPitch.connect(note.bufferSource.detune);
+    note.vibLfoToPitch.connect(bufferSource.detune);
   }
 
   setVibLfoToPitch(channel: TChannel, note: TNote, scheduleTime: number): void {

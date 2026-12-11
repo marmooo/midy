@@ -2441,7 +2441,16 @@ export class MidyGM2 extends Player<Note, Channel> {
   ): void {
     const audioContext = this.audioContext;
     const { voiceParams } = note;
-    if (!voiceParams) return;
+    // Same guard as BasePlayer.startVibrato: bufferSource is set to null
+    // by disconnectNote, and a note can be disconnected (note-off) while
+    // its vibrato is being set up. The previous code used a non-null
+    // assertion (note.bufferSource!.detune) with no guard at all, and threw
+    // "Cannot read properties of null (reading 'detune')" when the note
+    // had already ended. This override is the startVibrato that actually
+    // runs (Midy extends MidyGM2), so the base-class fix alone does not
+    // reach it.
+    const bufferSource = note.bufferSource;
+    if (!voiceParams || !bufferSource) return;
     note.vibLfo = new OscillatorNode(audioContext, {
       frequency: this.centToHz(voiceParams.freqVibLFO),
     });
@@ -2449,7 +2458,7 @@ export class MidyGM2 extends Player<Note, Channel> {
     note.vibLfoToPitch = new GainNode(audioContext);
     this.setVibLfoToPitch(channel, note, scheduleTime);
     note.vibLfo.connect(note.vibLfoToPitch);
-    note.vibLfoToPitch.connect(note.bufferSource!.detune);
+    note.vibLfoToPitch.connect(bufferSource.detune);
   }
 
   override async setNoteAudioNode(
