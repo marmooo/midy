@@ -3681,7 +3681,21 @@ export class BasePlayer<
     endTime: number,
   ): Promise<void> | void {
     if (note.isTiledGhost) return;
-    const volDuration = note.voiceParams?.releaseVolEnv ?? 0;
+    let volDuration = note.voiceParams?.releaseVolEnv ?? 0;
+    if (note.voiceParams?.sampleModes === 3) {
+      const hdr = note.voiceParams.sample?.sampleHeader;
+      if (hdr) {
+        const tailSamples = Math.max(
+          0,
+          (hdr.end - hdr.start) - note.voiceParams.loopEnd,
+        );
+        volDuration = Math.min(
+          volDuration,
+          tailSamples / note.voiceParams.sampleRate /
+            Math.max(note.voiceParams.playbackRate, 1e-6),
+        );
+      }
+    }
     const releaseVolEnvTime = endTime + Math.max(volDuration, 1e-4);
     const tRel = Math.max(0, endTime - note.startTime);
     const heldFromEnvelope = note.volumeEnvelopeNode

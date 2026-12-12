@@ -4008,6 +4008,18 @@ export class Player<
           Math.round(n.voiceParams.freqVibLFO ?? 0),
         );
       }
+      if (
+        (n.voiceParams.modLfoToPitch ?? 0) !== 0 ||
+        (n.voiceParams.modLfoToVolume ?? 0) !== 0
+      ) {
+        parts.push(
+          "modlfo",
+          Math.round((n.voiceParams.modLfoToPitch ?? 0) * 100) / 100,
+          Math.round((n.voiceParams.modLfoToVolume ?? 0) * 100) / 100,
+          Math.round((n.voiceParams.delayModLFO ?? 0) * 1000),
+          Math.round(n.voiceParams.freqModLFO ?? 0),
+        );
+      }
     }
     if (complex) {
       parts.push(this.serializeNoteAutomationEvents(n.noteEvent));
@@ -7131,6 +7143,15 @@ export class Player<
     state.openChunk = null;
     if (!chunk || chunk.notes.length === 0) return;
     const generation = this.chunkGeneration;
+    let fxW = 0, fxRev = 0, fxCho = 0;
+    for (const n of chunk.notes) {
+      const w = Math.max(n.noteDuration, 0.05) * (n.velocity / 127);
+      fxW += w;
+      fxRev += w * (n.voiceParams.reverbEffectsSend ?? 0) *
+        (n.channelStateArray[128 + 91] ?? 0);
+      fxCho += w * (n.voiceParams.chorusEffectsSend ?? 0) *
+        (n.channelStateArray[128 + 93] ?? 0);
+    }
     const pending: PendingChunk = {
       chunkStart: chunk.chunkStart,
       buffer: null,
@@ -7139,6 +7160,8 @@ export class Player<
       done: false,
       bufferPromise: Promise.resolve(null),
       generation,
+      fxReverb: fxW > 0 ? fxRev / fxW : 0,
+      fxChorus: fxW > 0 ? fxCho / fxW : 0,
     };
     state.pending.push(pending);
 
@@ -7266,6 +7289,22 @@ export class Player<
     // chunk buffers are stereo and already include channel volume/pan,
     // so connect directly to masterVolume (bypassing per-channel gainL/R).
     source.connect(this.masterVolume);
+    // Chunk tiles previously had no reverb/chorus sends at all, while
+    // worklet voices send per note — chunk sounded dry and exposed.
+    // Sends are the tile's duration/velocity-weighted average, computed
+    // at closeChunk (exact per-note sends need separate wet tiles).
+    {
+      const fx = this.getWorkletEffectInputs();
+      const connectSend = (level: number, input?: AudioNode | null) => {
+        if (level <= 0.001 || !input) return;
+        const g = this.audioContext.createGain();
+        g.gain.value = Math.min(1, level);
+        source.connect(g);
+        g.connect(input);
+      };
+      connectSend(pending.fxReverb ?? 0, fx.reverbInput);
+      connectSend(pending.fxChorus ?? 0, fx.chorusInput);
+    }
     source.onended = () => {
       pending.done = true;
       this.neuterBufferSource(source);
@@ -10509,17 +10548,24 @@ export class Player<
     out?: Float32Array,
   ): Float32Array | null {
     const depth = this.vibratoDepthCents(voiceParams, channelStateArray);
-    if (depth === 0) return rates;
+    const modDepth = voiceParams.modLfoToPitch ?? 0;
+    if (depth === 0 && modDepth === 0) return rates;
     const freqHz = this.centToHz(voiceParams.freqVibLFO ?? 0);
-    if (!(freqHz > 0)) return rates;
+    const modFreqHz = this.centToHz(voiceParams.freqModLFO ?? 0);
+    if (!(freqHz > 0) && !(modFreqHz > 0)) return rates;
     const delay = voiceParams.delayVibLFO ?? 0;
+    const modDelay = voiceParams.delayModLFO ?? 0;
     const twoPiF = 2 * Math.PI * freqHz;
+    const modTwoPiF = 2 * Math.PI * modFreqHz;
+    const centsAt = (t: number): number =>
+      (depth !== 0 && t >= delay ? depth * Math.sin(twoPiF * (t - delay)) : 0) +
+      (modDepth !== 0 && t >= modDelay
+        ? modDepth * Math.sin(modTwoPiF * (t - modDelay))
+        : 0);
     if (rates) {
       for (let i = 0; i < length; i++) {
-        const t = i / sampleRate;
-        if (t < delay) continue;
-        const cents = depth * Math.sin(twoPiF * (t - delay));
-        rates[i] *= Math.pow(2, cents / 1200);
+        const cents = centsAt(i / sampleRate);
+        if (cents !== 0) rates[i] *= Math.pow(2, cents / 1200);
       }
       return rates;
     }
@@ -10527,13 +10573,7 @@ export class Player<
       ? out.subarray(0, length)
       : new Float32Array(length);
     for (let i = 0; i < length; i++) {
-      const t = i / sampleRate;
-      if (t < delay) {
-        curve[i] = 1;
-        continue;
-      }
-      const cents = depth * Math.sin(twoPiF * (t - delay));
-      curve[i] = Math.pow(2, cents / 1200);
+      curve[i] = Math.pow(2, centsAt(i / sampleRate) / 1200);
     }
     return curve;
   }
@@ -10625,6 +10665,22 @@ export class Player<
         timeConstant * Math.log(Math.max(gainAtNoteOff, 1e-12) / floorGain);
       if (tFloor < capEnd) capEnd = tFloor;
     }
+    // sampleModes=3: after note-off the sample leaves the loop and plays
+    // its tail once, then ends — regardless of releaseVolEnv. Cap gains
+    // at noteOff + tail duration (Ocarina program 79 rang for seconds).
+    let mode3End = Infinity;
+    if (voiceParams.sampleModes === 3) {
+      const hdr = voiceParams.sample?.sampleHeader;
+      if (hdr) {
+        const tailSamples = Math.max(
+          0,
+          (hdr.end - hdr.start) - voiceParams.loopEnd,
+        );
+        mode3End = noteOffTime +
+          tailSamples / voiceParams.sampleRate /
+            Math.max(voiceParams.playbackRate, 1e-6);
+      }
+    }
     const killStart = capPlay ? Math.max(noteOffTime, capEnd) : Infinity;
     const killEnd = killStart + killSec;
     // Item 4 block-rate: the envelope is constant over delay / hold /
@@ -10684,6 +10740,21 @@ export class Player<
         }
         if (length > k2) gains.fill(0, k2, length);
       }
+    }
+    if ((voiceParams.modLfoToVolume ?? 0) !== 0) {
+      const f = this.centToHz(voiceParams.freqModLFO ?? 0);
+      const d = voiceParams.delayModLFO ?? 0;
+      if (f > 0) {
+        for (let i = Math.ceil(d * sampleRate); i < length; i++) {
+          const cb = (voiceParams.modLfoToVolume ?? 0) *
+            Math.sin(2 * Math.PI * f * (i / sampleRate - d));
+          gains[i] *= Math.pow(10, -cb / 200);
+        }
+      }
+    }
+    if (mode3End !== Infinity) {
+      const z = idx(mode3End);
+      if (z < length) gains.fill(0, z, length);
     }
     return gains;
   }

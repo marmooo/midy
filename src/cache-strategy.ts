@@ -241,6 +241,8 @@ export interface PendingChunk {
   source: AudioBufferSourceNode | null;
   done: boolean;
   generation: number;
+  fxReverb?: number;
+  fxChorus?: number;
 }
 
 export interface ChunkState {
