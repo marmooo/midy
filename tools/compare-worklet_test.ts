@@ -210,3 +210,77 @@ Deno.test({
     console.log(`  smoke peak=${peak.toFixed(4)} frames=${mono.length}`);
   },
 });
+
+Deno.test({
+  name: "worklet envelope decay/release vs fluidsynth (Celesta)",
+  ignore: SKIP,
+  sanitizeResources: false,
+  sanitizeOps: false,
+  fn: async () => {
+    if (!(await distMidyExists())) return;
+    await ensureOutDir();
+    const { buildScenarioMidi } = await import("./gen-midi-scenarios.ts");
+    const { windowRmsDb } = await import("./compare-common.ts");
+    const midiPath = `${OUT_DIR}/worklet-celesta8.mid`;
+    await Deno.writeFile(
+      midiPath,
+      buildScenarioMidi({
+        notes: [{
+          time: 0,
+          channel: 0,
+          noteNumber: 85,
+          velocity: 100,
+          duration: 1,
+        }],
+        programs: { 0: 8 },
+        tailSilence: 3,
+      }),
+    );
+    const bin = await ensureFsBin();
+    const refPath = `${OUT_DIR}/fluidsynth-worklet-celesta8.wav`;
+    await renderWithFluidsynth({
+      fluidsynthBin: bin,
+      sf2Path: SF2_PATH,
+      midiPath,
+      wavPath: refPath,
+      sampleRate: SAMPLE_RATE,
+    });
+    const wavBytes = await renderMidyWorklet({
+      harnessDir: HARNESS_DIR,
+      midiPath,
+      soundFontPath: SF2_PATH,
+      sampleRate: SAMPLE_RATE,
+      tailSec: 3,
+    });
+    const ref = toMono(readWav(await Deno.readFile(refPath)));
+    const cand = toMono(readWav(wavBytes));
+    const onset = (m: Float32Array) => {
+      for (let i = 0; i < m.length; i++) {
+        if (Math.abs(m[i]) > 0.01) return i / SAMPLE_RATE;
+      }
+      return 0;
+    };
+    const ro = onset(ref), co = onset(cand);
+    // Slices through decay (0-1s) and release (1-3s). Linear decay/release
+    // in the worklet stayed tens of dB too loud here.
+    let offset: number | null = null;
+    for (const t0 of [0.1, 0.3, 0.6, 0.9, 1.2, 1.6, 2.2]) {
+      const r = windowRmsDb(ref, SAMPLE_RATE, ro + t0, ro + t0 + 0.2);
+      const c = windowRmsDb(cand, SAMPLE_RATE, co + t0, co + t0 + 0.2);
+      if (offset === null) offset = c - r;
+      const shape = (c - r) - offset;
+      console.log(
+        `worklet-env t=${t0}s fluid=${r.toFixed(1)} worklet=${
+          c.toFixed(1)
+        } diff=${(c - r).toFixed(1)}dB shape=${shape.toFixed(1)}dB`,
+      );
+      if (r > -70 && Math.abs(shape) > 6) {
+        throw new Error(
+          `worklet envelope shape at ${t0}s differs ${
+            shape.toFixed(1)
+          }dB from fluidsynth`,
+        );
+      }
+    }
+  },
+});

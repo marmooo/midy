@@ -715,7 +715,10 @@ class MidySynthProcessor extends AudioWorkletProcessor {
       case ENV_DECAY: {
         v.envTime += dt;
         const t = Math.min(1, v.envTime / v.decay);
-        v.envLevel = 1 + (v.sustain - 1) * t;
+        // Exponential decay to sustain (SF2 decay is dB-linear), matching
+        // TA bake. Linear stayed far too loud through long decays, so
+        // notes piled up.
+        v.envLevel = Math.pow(Math.max(v.sustain, 1e-6), t);
         if (v.envTime >= v.decay) {
           v.envStage = ENV_SUSTAIN;
           v.envLevel = v.sustain;
@@ -728,8 +731,10 @@ class MidySynthProcessor extends AudioWorkletProcessor {
       case ENV_RELEASE: {
         v.envTime += dt;
         const startLevel = v._relStart != null ? v._relStart : (v._relStart = v.envLevel || 1e-6);
-        const t = Math.min(1, v.envTime / v.release);
-        v.envLevel = startLevel * (1 - t);
+        // SF2 releaseVolEnv is time for 100dB drop: exponential, matching
+        // TA bake (tau = release * envelopeCurve). Linear stayed far too
+        // loud for most of the release.
+        v.envLevel = startLevel * Math.exp(-v.envTime / (v.release * 0.0868589));
         if (v.envTime >= v.release || v.envLevel < 1e-5) {
           v.envStage = ENV_DONE;
           v.envLevel = 0;
@@ -786,7 +791,10 @@ class MidySynthProcessor extends AudioWorkletProcessor {
       case ENV_DECAY: {
         v.envTime += dt;
         const t = Math.min(1, v.envTime / v.decay);
-        v.envLevel = 1 + (v.sustain - 1) * t;
+        // Exponential decay to sustain (SF2 decay is dB-linear), matching
+        // TA bake. Linear stayed far too loud through long decays, so
+        // notes piled up.
+        v.envLevel = Math.pow(Math.max(v.sustain, 1e-6), t);
         if (v.envTime >= v.decay) {
           v.envStage = ENV_SUSTAIN;
           v.envLevel = v.sustain;
@@ -799,8 +807,10 @@ class MidySynthProcessor extends AudioWorkletProcessor {
       case ENV_RELEASE: {
         v.envTime += dt;
         const startLevel = v._relStart != null ? v._relStart : (v._relStart = v.envLevel || 1e-6);
-        const t = Math.min(1, v.envTime / v.release);
-        v.envLevel = startLevel * (1 - t);
+        // SF2 releaseVolEnv is time for 100dB drop: exponential, matching
+        // TA bake (tau = release * envelopeCurve). Linear stayed far too
+        // loud for most of the release.
+        v.envLevel = startLevel * Math.exp(-v.envTime / (v.release * 0.0868589));
         if (v.envTime >= v.release || v.envLevel < 1e-5) {
           v.envStage = ENV_DONE;
           v.envLevel = 0;
