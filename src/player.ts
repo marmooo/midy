@@ -4010,12 +4010,14 @@ export class Player<
       }
       if (
         (n.voiceParams.modLfoToPitch ?? 0) !== 0 ||
-        (n.voiceParams.modLfoToVolume ?? 0) !== 0
+        (n.voiceParams.modLfoToVolume ?? 0) !== 0 ||
+        (n.voiceParams.modLfoToFilterFc ?? 0) !== 0
       ) {
         parts.push(
           "modlfo",
           Math.round((n.voiceParams.modLfoToPitch ?? 0) * 100) / 100,
           Math.round((n.voiceParams.modLfoToVolume ?? 0) * 100) / 100,
+          Math.round((n.voiceParams.modLfoToFilterFc ?? 0) * 100) / 100,
           Math.round((n.voiceParams.delayModLFO ?? 0) * 1000),
           Math.round(n.voiceParams.freqModLFO ?? 0),
         );
@@ -10776,7 +10778,7 @@ export class Player<
         voiceParams.initialFilterFc,
         voiceParams.initialFilterQ,
         voiceParams.modEnvToFilterFc,
-      )
+      ) && (voiceParams.modLfoToFilterFc ?? 0) === 0
     ) {
       return null;
     }
@@ -10868,6 +10870,21 @@ export class Player<
             Math.pow(baseFreq / freqAtNoteOff, frac);
         }
         if (length > r1) freqs.fill(baseFreq, r1, length);
+      }
+    }
+    // modLFO -> filter cutoff (cents), as in none/worklet. TA previously
+    // dropped this destination entirely.
+    if ((voiceParams.modLfoToFilterFc ?? 0) !== 0) {
+      const f = this.centToHz(voiceParams.freqModLFO ?? 0);
+      const d = voiceParams.delayModLFO ?? 0;
+      if (f > 0) {
+        for (let i = Math.ceil(d * sampleRate); i < length; i++) {
+          const cents = (voiceParams.modLfoToFilterFc ?? 0) *
+            Math.sin(2 * Math.PI * f * (i / sampleRate - d));
+          freqs[i] = this.clampCutoffFrequency(
+            freqs[i] * Math.pow(2, cents / 1200),
+          );
+        }
       }
     }
     return freqs;
