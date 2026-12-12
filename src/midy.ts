@@ -887,6 +887,7 @@ export class Midy extends MidyGM2 {
     const { voiceParams, startTime, noteNumber } = n;
     if (!voiceParams) return;
     const attackVolume = cbToRatio(-voiceParams.initialAttenuation) *
+      (n.filterDcGain || 1) *
       (1 + this.getChannelAmplitudeControl(ch));
     const sustainVolume = attackVolume *
       cbToRatio(-1000 * voiceParams.sustainVolEnv);

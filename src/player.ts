@@ -458,6 +458,7 @@ export class Player<
    * so the offline buffer ends at the choke point.
    */
   noteBakeDurations: (number | undefined)[] = [];
+  exclusiveChokeSet: Set<number> = new Set();
   /** Short release used when an exclusive note is truncated by a choke. */
   static readonly EXCLUSIVE_CHOKE_FADE_SEC = 0.008;
   tiledVoiceParams: (VoiceParams | null)[] = [];
@@ -1676,6 +1677,7 @@ export class Player<
     this.tiledBakedSet.clear();
     this.longNoteBakedSet.clear();
     this.noteBakeDurations = [];
+    this.exclusiveChokeSet.clear();
     this.simpleNoteSet.clear();
     this.simpleNoteBufferCache.clear();
     this.simpleNoteDerivedCache.clear();
@@ -2320,6 +2322,7 @@ export class Player<
       list.push(i);
     }
 
+    this.exclusiveChokeSet = new Set();
     const fade = Player.EXCLUSIVE_CHOKE_FADE_SEC;
     for (const list of groups.values()) {
       for (let j = 0; j < list.length; j++) {
@@ -2337,10 +2340,12 @@ export class Player<
         let held = natural;
         if (j + 1 < list.length) {
           const nextStart = noteOnEvents[list[j + 1]]!.startTime;
-          // Hold until just before the choking note; short fade is release.
-          held = Math.max(0, Math.min(natural, nextStart - start - fade));
+          // Hold until just before the choking note, even when note-off
+          // came earlier: otherwise the baked release rings past the
+          // choke (short drum notes repeating every ~0.18s).
+          held = Math.max(0, nextStart - start - fade);
+          this.exclusiveChokeSet.add(i);
         }
-        // Last in group: natural duration (full release baked in note path).
         const bakeDur = j + 1 < list.length ? held : natural;
         if (bakeDur <= 1e-4) continue;
         bakeDurs[i] = bakeDur;
@@ -2348,6 +2353,7 @@ export class Player<
       }
     }
     this.noteBakeDurations = bakeDurs;
+    // exclusiveChokeSet filled above
   }
 
   // Controllers that only scale amplitude (CC7/CC11 via SF2 modulators) and do not
@@ -3076,11 +3082,12 @@ export class Player<
 
   /** Channel pan (0..1) combined with SF2 zone pan (-0.5..0.5). */
   protected combinedPanNorm(
-    state: ArrayLike<number>,
+    _state: ArrayLike<number>,
     zonePan: number,
   ): number {
-    const chPan = state[128 + 10] ?? (64 / 127);
-    return Math.max(0, Math.min(1, chPan + zonePan));
+    // voiceParams.pan already includes CC10 modulator; adding channel
+    // pan again double-counts it.
+    return Math.max(0, Math.min(1, zonePan + 0.5));
   }
 
   /** Onset channel vol²·expr² and pan → left/right gains for dry mix. */
@@ -14334,7 +14341,8 @@ export class Player<
     // Exclusive choke: hold until next same-class onset (override), then a
     // short fade instead of the natural long open-hat release.
     const choked = bakeOverride != null &&
-      bakeOverride < naturalDuration - 1e-4;
+      (bakeOverride < naturalDuration - 1e-4 ||
+        (timelineIndex != null && this.exclusiveChokeSet.has(timelineIndex)));
     const noteDuration = bakeOverride ?? naturalDuration;
     const releaseEndDuration = noteEvent?.soundOff
       ? 0

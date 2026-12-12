@@ -2284,6 +2284,7 @@ export class MidyGM2 extends Player<Note, Channel> {
     const { voiceParams, startTime } = note;
     if (!voiceParams) return;
     const attackVolume = cbToRatio(-voiceParams.initialAttenuation) *
+      (note.filterDcGain || 1) *
       (1 + this.getAmplitudeControl(channel));
     const sustainVolume = attackVolume * (1 - voiceParams.sustainVolEnv);
     const portamentoTime = startTime + this.getPortamentoTime(channel, note);

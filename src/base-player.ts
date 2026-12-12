@@ -2868,7 +2868,7 @@ export class BasePlayer<
     // Attack/decay: multi-segment linearRamp approximating the same exponential
     // curve as ADS volume envelope (pow). OfflineAudioContext has been
     // unreliable with exponentialRampToValueAtTime on long/short spans.
-    const N = 8;
+    const N = 64;
     if (attackDur > 1e-6) {
       for (let i = 1; i <= N; i++) {
         const frac = i / N;
@@ -3660,7 +3660,7 @@ export class BasePlayer<
       // pull the release start too low.
       param.cancelAndHoldAtTime(endTime);
       param.setValueAtTime(held, endTime);
-      const N = 6;
+      const N = 64;
       for (let i = 1; i <= N; i++) {
         const t = endTime + (dur * i) / N;
         const g = Math.max(held * Math.exp(-(dur * i) / N / tau), floor);

@@ -79,6 +79,9 @@ interface CymbalBurstSpec {
    */
   tailStartAfterLast?: number;
   tailDuration?: number;
+  maxGapLouderDb?: number;
+  maxGapQuieterDb?: number;
+  maxTailQuieterDb?: number;
 }
 
 // Relative to fluidsynth: midy gap/tail must not be this many dB *quieter*
@@ -236,7 +239,7 @@ async function runCymbalBurstScenario(
       // relative to attack energy → previous hits were over-cut / not layered.
       const gapDelta = cand.gapVsAttackDb - refEnergy.gapVsAttackDb;
       // gapDelta < 0 means midy gaps are quieter relative to attacks than ref
-      if (gapDelta < -GAP_QUIETER_THAN_REF_MAX_DB) {
+      if (gapDelta < -(spec.maxGapQuieterDb ?? GAP_QUIETER_THAN_REF_MAX_DB)) {
         throw new Error(
           `${label}: inter-hit gaps ${
             (-gapDelta).toFixed(1)
@@ -247,8 +250,18 @@ async function runCymbalBurstScenario(
         );
       }
 
+      if (
+        spec.maxGapLouderDb != null && gapDelta > spec.maxGapLouderDb
+      ) {
+        throw new Error(
+          `${label}: inter-hit gaps ${gapDelta.toFixed(1)}dB louder than ` +
+            `fluidsynth — exclusive choke may not be cutting release`,
+        );
+      }
       const tailDelta = cand.tailVsAttackDb - refEnergy.tailVsAttackDb;
-      if (tailDelta < -TAIL_QUIETER_THAN_REF_MAX_DB) {
+      if (
+        tailDelta < -(spec.maxTailQuieterDb ?? TAIL_QUIETER_THAN_REF_MAX_DB)
+      ) {
         throw new Error(
           `${label}: post-burst tail ${
             (-tailDelta).toFixed(1)
@@ -589,5 +602,35 @@ Deno.test("single open hi-hat level vs fluidsynth", async (t) => {
     midiFile: "drums-single-open-hh.mid",
     refWav: "fluidsynth-drums-single-open-hh.wav",
     outPrefix: "midy-drums-single-open-hh",
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. Triangle 80/81 alternate, short notes — exclusive choke of release.
+// battle05a 7-9s: note duration 0.09s, interval 0.18s. Release must not
+// ring past the next same-class hit (gap louder than fluidsynth = fail).
+// ---------------------------------------------------------------------------
+Deno.test("triangle 80/81 short-note choke vs fluidsynth", async (t) => {
+  await ensureOutDir();
+  const interval = 0.18;
+  const hitCount = 8;
+  await runCymbalBurstScenario(t, {
+    name: "triangle choke",
+    midiBytes: buildCymbalAlternateMidi({
+      noteA: 80,
+      noteB: 81,
+      hitCount,
+      interval,
+      eachDuration: 0.09,
+    }),
+    midiFile: "drums-triangle-choke.mid",
+    refWav: "fluidsynth-drums-triangle-choke.wav",
+    outPrefix: "midy-drums-triangle-choke",
+    hitTimes: Array.from({ length: hitCount }, (_, i) => i * interval),
+    tailStartAfterLast: 0.35,
+    tailDuration: 0.7,
+    maxGapLouderDb: 6,
+    maxGapQuieterDb: 25,
+    maxTailQuieterDb: 100,
   });
 });
