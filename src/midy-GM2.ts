@@ -1306,7 +1306,8 @@ export class MidyGM2 extends Player<Note, Channel> {
     noteNumber: number,
   ): number {
     const kitTable = drumExclusiveClassesByKit[programNumber];
-    if (kitTable) return kitTable[noteNumber] ?? 0;
+    const kitClass = kitTable?.[noteNumber] ?? 0;
+    if (kitClass !== 0) return kitClass;
     return super.exclusiveClassForDrumKit(programNumber, noteNumber);
   }
 
