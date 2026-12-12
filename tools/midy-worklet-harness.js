@@ -195,14 +195,11 @@ async function renderMidyWorklet(params) {
     if (msg?.type === "voiceEnded") log("proc:voiceEnded " + msg.voiceId);
   };
 
+  // Capture only masterVolume: engine.node -> dryGain -> masterVolume
+  // already, so also connecting node/dryGain summed the same signal
+  // three times (+~9dB).
   try {
     player.masterVolume.connect(capturer);
-  } catch { /* */ }
-  try {
-    engine.node.connect(capturer);
-  } catch { /* */ }
-  try {
-    engine.dryGain?.connect(capturer);
   } catch { /* */ }
 
   // ---- Test B: synth self-test (gate still closed) ----
