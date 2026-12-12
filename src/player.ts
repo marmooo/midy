@@ -3074,6 +3074,15 @@ export class Player<
     return false;
   }
 
+  /** Channel pan (0..1) combined with SF2 zone pan (-0.5..0.5). */
+  protected combinedPanNorm(
+    state: ArrayLike<number>,
+    zonePan: number,
+  ): number {
+    const chPan = state[128 + 10] ?? (64 / 127);
+    return Math.max(0, Math.min(1, chPan + zonePan));
+  }
+
   /** Onset channel vol²·expr² and pan → left/right gains for dry mix. */
   protected channelMixGainsFromState(
     state: ArrayLike<number>,
@@ -3107,6 +3116,7 @@ export class Player<
     n: {
       noteEvent?: NoteOnEventEntry | null;
       channelStateArray: ArrayLike<number>;
+      voiceParams?: VoiceParams;
     },
     bufferLength: number,
     sampleRate: number,
@@ -3116,7 +3126,7 @@ export class Player<
     }
     const state = n.channelStateArray;
     const vol0 = state[128 + 7] ?? DEFAULT_VOLUME_MSB;
-    const pan0 = state[128 + 10] ?? (64 / 127);
+    const pan0 = this.combinedPanNorm(state, n.voiceParams?.pan ?? 0);
     const expr0 = state[128 + 11] ?? DEFAULT_EXPRESSION_MSB;
     const { gainLeft, gainRight } = this.panToGain(pan0);
     const ne = n.noteEvent;
@@ -9428,7 +9438,7 @@ export class Player<
     if (bakeChannelMix) {
       const state = entry.channelStateArray;
       const vol0 = state[128 + 7] ?? DEFAULT_VOLUME_MSB;
-      const pan0 = state[128 + 10] ?? (64 / 127);
+      const pan0 = this.combinedPanNorm(state, voiceParams.pan ?? 0);
       const expr0 = state[128 + 11] ?? DEFAULT_EXPRESSION_MSB;
       channelGain = sf2VolumeExprGain(vol0, expr0) /
         DEFAULT_SF2_VOLUME_EXPR_GAIN;
@@ -13354,7 +13364,7 @@ export class Player<
     if (bakeChannelMix) {
       const state = entry.channelStateArray;
       const vol0 = state[128 + 7] ?? DEFAULT_VOLUME_MSB;
-      const pan0 = state[128 + 10] ?? (64 / 127);
+      const pan0 = this.combinedPanNorm(state, voiceParams.pan ?? 0);
       const expr0 = state[128 + 11] ?? DEFAULT_EXPRESSION_MSB;
       channelGain = sf2VolumeExprGain(vol0, expr0) /
         DEFAULT_SF2_VOLUME_EXPR_GAIN;
@@ -13896,7 +13906,7 @@ export class Player<
     if (bakeChannelMix) {
       const state = entry.channelStateArray;
       const vol0 = state[128 + 7] ?? DEFAULT_VOLUME_MSB;
-      const pan0 = state[128 + 10] ?? (64 / 127);
+      const pan0 = this.combinedPanNorm(state, voiceParams.pan ?? 0);
       const expr0 = state[128 + 11] ?? DEFAULT_EXPRESSION_MSB;
       channelGain = sf2VolumeExprGain(vol0, expr0) /
         DEFAULT_SF2_VOLUME_EXPR_GAIN;
