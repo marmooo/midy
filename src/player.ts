@@ -7143,7 +7143,7 @@ export class Player<
     state.openChunk = null;
     if (!chunk || chunk.notes.length === 0) return;
     const generation = this.chunkGeneration;
-    let fxW = 0, fxRev = 0, fxCho = 0;
+    let fxW = 0, fxRev = 0, fxCho = 0, fxDel = 0;
     for (const n of chunk.notes) {
       const w = Math.max(n.noteDuration, 0.05) * (n.velocity / 127);
       fxW += w;
@@ -7151,6 +7151,7 @@ export class Player<
         (n.channelStateArray[128 + 91] ?? 0);
       fxCho += w * (n.voiceParams.chorusEffectsSend ?? 0) *
         (n.channelStateArray[128 + 93] ?? 0);
+      fxDel += w * (n.channelStateArray[128 + 94] ?? 0);
     }
     const pending: PendingChunk = {
       chunkStart: chunk.chunkStart,
@@ -7162,6 +7163,7 @@ export class Player<
       generation,
       fxReverb: fxW > 0 ? fxRev / fxW : 0,
       fxChorus: fxW > 0 ? fxCho / fxW : 0,
+      fxDelay: fxW > 0 ? fxDel / fxW : 0,
     };
     state.pending.push(pending);
 
@@ -7304,6 +7306,7 @@ export class Player<
       };
       connectSend(pending.fxReverb ?? 0, fx.reverbInput);
       connectSend(pending.fxChorus ?? 0, fx.chorusInput);
+      connectSend(pending.fxDelay ?? 0, fx.delayInput);
     }
     source.onended = () => {
       pending.done = true;

@@ -243,6 +243,7 @@ export interface PendingChunk {
   generation: number;
   fxReverb?: number;
   fxChorus?: number;
+  fxDelay?: number;
 }
 
 export interface ChunkState {
