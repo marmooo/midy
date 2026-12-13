@@ -11498,6 +11498,7 @@ export class Player<
           loopStart,
           loopEnd,
           loop,
+          voiceParams.sampleModes === 3,
         );
       } finally {
         this.workletSampleUploads.delete(sampleId);
@@ -15195,6 +15196,7 @@ export class Player<
     this.soundingNotes.add(note);
     this.sampleWorkletPolyPeaks();
 
+    const sends = this.calcWorkletEffectSends(channel, note);
     engine.noteOn(voiceId, {
       sampleId,
       when: note.startTime,
@@ -15230,11 +15232,10 @@ export class Player<
       delayVibLFO: voiceParams.delayVibLFO,
       freqVibLFO: this.centToHz(voiceParams.freqVibLFO),
       vibLfoToPitch: voiceParams.vibLfoToPitch,
+      revSend: sends.reverb,
+      choSend: sends.chorus,
+      delSend: sends.delay,
     });
-
-    // Post-stage effect sends (reverb / chorus / delay buses).
-    const sends = this.calcWorkletEffectSends(channel, note);
-    engine.setVoiceEffectSends(voiceId, sends);
   }
 
   protected releaseNoteWorklet(

@@ -36,13 +36,16 @@ const PITCH_EPS_CENTS = 2;
 const VOL_LFO_EPS_CB = 1;
 
 class SampleEntry {
-  constructor(pcmL, pcmR, sampleRate, loopStart, loopEnd, loop) {
+  constructor(pcmL, pcmR, sampleRate, loopStart, loopEnd, loop, loopExit) {
     this.pcmL = pcmL;
     this.pcmR = pcmR;
     this.sampleRate = sampleRate;
     this.loopStart = loopStart;
     this.loopEnd = loopEnd;
     this.loop = loop;
+    // SF2 sampleModes=3: loop until note-off, then leave the loop and
+    // play the tail once to the sample end.
+    this.loopExit = !!loopExit;
     this.length = pcmL.length;
   }
 }
@@ -147,6 +150,10 @@ class Voice {
     this.gain = 1;
     this.panL = 0.7071;
     this.panR = 0.7071;
+    // Per-voice effect send levels (0..1) for the send buses.
+    this.revSend = 0;
+    this.choSend = 0;
+    this.delSend = 0;
 
     // Volume envelope
     this.envStage = ENV_IDLE;
@@ -391,6 +398,7 @@ class MidySynthProcessor extends AudioWorkletProcessor {
           msg.loopStart | 0,
           msg.loopEnd | 0,
           !!msg.loop,
+          !!msg.loopExit,
         ));
         this.statLoad++;
         this.dbg(
@@ -457,6 +465,9 @@ class MidySynthProcessor extends AudioWorkletProcessor {
     if (msg.playbackRate != null) {
       v.playbackRate = Math.max(1e-6, +msg.playbackRate);
     }
+    if (msg.revSend != null) v.revSend = Math.max(0, Math.min(1, +msg.revSend));
+    if (msg.choSend != null) v.choSend = Math.max(0, Math.min(1, +msg.choSend));
+    if (msg.delSend != null) v.delSend = Math.max(0, Math.min(1, +msg.delSend));
   }
 
   /**
@@ -547,6 +558,9 @@ class MidySynthProcessor extends AudioWorkletProcessor {
     v.phase = 0;
     v.playbackRate = Math.max(1e-6, +msg.playbackRate || 1);
     v.gain = Math.max(0, +msg.gain || 0);
+    v.revSend = Math.max(0, Math.min(1, +msg.revSend || 0));
+    v.choSend = Math.max(0, Math.min(1, +msg.choSend || 0));
+    v.delSend = Math.max(0, Math.min(1, +msg.delSend || 0));
     const pan = Math.max(-1, Math.min(1, +msg.pan || 0));
     const angle = (pan + 1) * 0.25 * Math.PI;
     v.panL = Math.cos(angle);
@@ -890,7 +904,7 @@ class MidySynthProcessor extends AudioWorkletProcessor {
   // Read interpolated sample into v.outL/v.outR. Returns new phase, or -1 if ended.
   readSampleInto(v, sample, p) {
     const len = sample.length;
-    if (sample.loop) {
+    if (sample.loop && !(v.releasing && sample.loopExit)) {
       const ls = sample.loopStart;
       const le = sample.loopEnd;
       if (p >= le) {
@@ -948,6 +962,17 @@ class MidySynthProcessor extends AudioWorkletProcessor {
     if (!output || output.length === 0) return true;
     const outL = output[0];
     const outR = output.length > 1 ? output[1] : output[0];
+    // Per-voice effect send buses (reverb / chorus / delay), present
+    // when the node was created with 4 outputs.
+    const revOut = outputs[1];
+    const choOut = outputs[2];
+    const delOut = outputs[3];
+    const revL = revOut ? revOut[0] : null;
+    const revR = revOut ? (revOut[1] || revOut[0]) : null;
+    const choL = choOut ? choOut[0] : null;
+    const choR = choOut ? (choOut[1] || choOut[0]) : null;
+    const delL = delOut ? delOut[0] : null;
+    const delR = delOut ? (delOut[1] || delOut[0]) : null;
     const n = outL.length;
     const sr = sampleRate;
     const invSr = 1 / sr;
@@ -992,7 +1017,7 @@ class MidySynthProcessor extends AudioWorkletProcessor {
         const pcmL = sample.pcmL;
         const pcmR = sample.pcmR;
         const len = sample.length;
-        const loop = sample.loop;
+        const loop = sample.loop && !(v.releasing && sample.loopExit);
         const ls = sample.loopStart;
         const le = sample.loopEnd;
         const loopLen = loop ? (le - ls) : 0;
@@ -1019,7 +1044,7 @@ class MidySynthProcessor extends AudioWorkletProcessor {
           if (amp === amp) {
             for (let i = iStart; i < n; i++) {
               let p = phase;
-              if (loop) {
+              if (loop && !(v.releasing && sample.loopExit)) {
                 if (p >= le) {
                   if (loopLen <= 0) { ended = true; break; }
                   // Prefer subtract over % for typical small overshoots.
@@ -1038,8 +1063,13 @@ class MidySynthProcessor extends AudioWorkletProcessor {
                 ? pcmR[i0] + (pcmR[i1] - pcmR[i0]) * frac
                 : sL;
               phase = p + rate;
-              outL[i] += sL * amp;
-              outR[i] += sR * ampR;
+              const oL = sL * amp;
+              const oR = sR * ampR;
+              outL[i] += oL;
+              outR[i] += oR;
+              if (revL && v.revSend > 0) { revL[i] += oL * v.revSend; revR[i] += oR * v.revSend; }
+              if (choL && v.choSend > 0) { choL[i] += oL * v.choSend; choR[i] += oR * v.choSend; }
+              if (delL && v.delSend > 0) { delL[i] += oL * v.delSend; delR[i] += oR * v.delSend; }
             }
           }
         } else {
@@ -1096,8 +1126,13 @@ class MidySynthProcessor extends AudioWorkletProcessor {
             const amp = env * gPanL;
             const ampR = env * gPanR;
             if (amp === amp) {
-              outL[i] += sL * amp;
-              outR[i] += sR * ampR;
+              const oL = sL * amp;
+              const oR = sR * ampR;
+              outL[i] += oL;
+              outR[i] += oR;
+              if (revL && v.revSend > 0) { revL[i] += oL * v.revSend; revR[i] += oR * v.revSend; }
+              if (choL && v.choSend > 0) { choL[i] += oL * v.choSend; choR[i] += oR * v.choSend; }
+              if (delL && v.delSend > 0) { delL[i] += oL * v.delSend; delR[i] += oR * v.delSend; }
             }
           }
         }
@@ -1125,7 +1160,7 @@ class MidySynthProcessor extends AudioWorkletProcessor {
         const pcmR = sample.pcmR;
         const isStereo = !!pcmR;
         const len = sample.length;
-        const loop = sample.loop;
+        const loop = sample.loop && !(v.releasing && sample.loopExit);
         const ls = sample.loopStart;
         const le = sample.loopEnd;
         const loopLen = loop ? (le - ls) : 0;
@@ -1245,12 +1280,22 @@ class MidySynthProcessor extends AudioWorkletProcessor {
             if (isStereo) {
               const sL = pcmL[i0] + (pcmL[i1] - pcmL[i0]) * frac;
               const sR = pcmR[i0] + (pcmR[i1] - pcmR[i0]) * frac;
-              outL[i] += sL * aL;
-              outR[i] += sR * aR;
+              const oL = sL * aL;
+              const oR = sR * aR;
+              outL[i] += oL;
+              outR[i] += oR;
+              if (revL && v.revSend > 0) { revL[i] += oL * v.revSend; revR[i] += oR * v.revSend; }
+              if (choL && v.choSend > 0) { choL[i] += oL * v.choSend; choR[i] += oR * v.choSend; }
+              if (delL && v.delSend > 0) { delL[i] += oL * v.delSend; delR[i] += oR * v.delSend; }
             } else {
               const s = pcmL[i0] + (pcmL[i1] - pcmL[i0]) * frac;
-              outL[i] += s * aL;
-              outR[i] += s * aR;
+              const oL = s * aL;
+              const oR = s * aR;
+              outL[i] += oL;
+              outR[i] += oR;
+              if (revL && v.revSend > 0) { revL[i] += oL * v.revSend; revR[i] += oR * v.revSend; }
+              if (choL && v.choSend > 0) { choL[i] += oL * v.choSend; choR[i] += oR * v.choSend; }
+              if (delL && v.delSend > 0) { delL[i] += oL * v.delSend; delR[i] += oR * v.delSend; }
             }
           }
           v.phase = phase;
@@ -1379,16 +1424,26 @@ class MidySynthProcessor extends AudioWorkletProcessor {
               const yR = b0 * sR + z1R;
               z1R = b1 * sR - a1 * yR + z2R;
               z2R = b2 * sR - a2 * yR;
-              outL[i] += (yL * filtGain) * aL;
-              outR[i] += (yR * filtGain) * aR;
+              const oL = (yL * filtGain) * aL;
+              const oR = (yR * filtGain) * aR;
+              outL[i] += oL;
+              outR[i] += oR;
+              if (revL && v.revSend > 0) { revL[i] += oL * v.revSend; revR[i] += oR * v.revSend; }
+              if (choL && v.choSend > 0) { choL[i] += oL * v.choSend; choR[i] += oR * v.choSend; }
+              if (delL && v.delSend > 0) { delL[i] += oL * v.delSend; delR[i] += oR * v.delSend; }
             } else {
               let s = pcmL[i0] + (pcmL[i1] - pcmL[i0]) * frac;
               const y = b0 * s + z1L;
               z1L = b1 * s - a1 * y + z2L;
               z2L = b2 * s - a2 * y;
               s = y * filtGain;
-              outL[i] += s * aL;
-              outR[i] += s * aR;
+              const oL = s * aL;
+              const oR = s * aR;
+              outL[i] += oL;
+              outR[i] += oR;
+              if (revL && v.revSend > 0) { revL[i] += oL * v.revSend; revR[i] += oR * v.revSend; }
+              if (choL && v.choSend > 0) { choL[i] += oL * v.choSend; choR[i] += oR * v.choSend; }
+              if (delL && v.delSend > 0) { delL[i] += oL * v.delSend; delR[i] += oR * v.delSend; }
             }
           }
 

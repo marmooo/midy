@@ -97,6 +97,9 @@ export type WorkletNoteOnParams = {
   delayVibLFO: number;
   freqVibLFO: number;
   vibLfoToPitch: number;
+  revSend?: number;
+  choSend?: number;
+  delSend?: number;
 };
 
 /** Optional post-stage effect inputs (GM2 reverb/chorus, Midy delay). */
@@ -140,11 +143,6 @@ export class WorkletEngine {
   private reverbSendGain: GainNode | null = null;
   private chorusSendGain: GainNode | null = null;
   private delaySendGain: GainNode | null = null;
-
-  /** Per-voice send levels for bus max aggregation. */
-  private voiceReverb = new Map<number, number>();
-  private voiceChorus = new Map<number, number>();
-  private voiceDelay = new Map<number, number>();
 
   private effectInputs: WorkletEffectInputs = {};
 
@@ -253,8 +251,9 @@ export class WorkletEngine {
     this.moduleURL = await ensureWorkletModule(ctx);
     const node = new AudioWorkletNode(ctx, MIDY_WORKLET_NAME, {
       numberOfInputs: 0,
-      numberOfOutputs: 1,
-      outputChannelCount: [2],
+      // Dry + per-voice send buses (reverb / chorus / delay).
+      numberOfOutputs: 4,
+      outputChannelCount: [2, 2, 2, 2],
     });
     postInitToWorklet(node);
     node.port.onmessage = (
@@ -355,13 +354,14 @@ export class WorkletEngine {
     node.connect(this.dryGain);
     this.dryGain.connect(destination);
 
-    // Effect send gains (start silent; levels rise when voices report sends)
-    this.reverbSendGain = new GainNode(ctx, { gain: 0 });
-    this.chorusSendGain = new GainNode(ctx, { gain: 0 });
-    this.delaySendGain = new GainNode(ctx, { gain: 0 });
-    node.connect(this.reverbSendGain);
-    node.connect(this.chorusSendGain);
-    node.connect(this.delaySendGain);
+    // Per-voice send buses: processor outputs 1..3 already carry each
+    // voice scaled by its own send level, so these gains stay at 1.
+    this.reverbSendGain = new GainNode(ctx, { gain: 1 });
+    this.chorusSendGain = new GainNode(ctx, { gain: 1 });
+    this.delaySendGain = new GainNode(ctx, { gain: 1 });
+    node.connect(this.reverbSendGain, 1);
+    node.connect(this.chorusSendGain, 2);
+    node.connect(this.delaySendGain, 3);
     this.reconnectEffectSends();
 
     this.node = node;
@@ -417,6 +417,7 @@ export class WorkletEngine {
     loopStart: number,
     loopEnd: number,
     loop: boolean,
+    loopExit: boolean = false,
   ): void {
     // Structured-clone only (no Transferable). Transferring channel data
     // extracted from AudioBuffer has been flaky under headless Chrome and
@@ -434,6 +435,7 @@ export class WorkletEngine {
       loopStart,
       loopEnd,
       loop,
+      loopExit,
     });
     this.loadedSamples.add(sampleId);
     this.mainStats.loadSample++;
@@ -491,6 +493,9 @@ export class WorkletEngine {
       delayVibLFO: params.delayVibLFO,
       freqVibLFO: params.freqVibLFO,
       vibLfoToPitch: params.vibLfoToPitch,
+      revSend: params.revSend ?? 0,
+      choSend: params.choSend ?? 0,
+      delSend: params.delSend ?? 0,
     });
   }
 
@@ -514,10 +519,6 @@ export class WorkletEngine {
 
   allSoundOff(): void {
     this.activeVoices.clear();
-    this.voiceReverb.clear();
-    this.voiceChorus.clear();
-    this.voiceDelay.clear();
-    this.applySendBusLevels();
     this.log("allSoundOff");
     this.post({ type: "allSoundOff" });
   }
@@ -557,63 +558,19 @@ export class WorkletEngine {
     voiceId: number,
     sends: { reverb?: number; chorus?: number; delay?: number },
   ): void {
-    if (sends.reverb != null) {
-      const v = Math.max(0, Math.min(1, sends.reverb));
-      if (v > 0) this.voiceReverb.set(voiceId, v);
-      else this.voiceReverb.delete(voiceId);
-    }
-    if (sends.chorus != null) {
-      const v = Math.max(0, Math.min(1, sends.chorus));
-      if (v > 0) this.voiceChorus.set(voiceId, v);
-      else this.voiceChorus.delete(voiceId);
-    }
-    if (sends.delay != null) {
-      const v = Math.max(0, Math.min(1, sends.delay));
-      if (v > 0) this.voiceDelay.set(voiceId, v);
-      else this.voiceDelay.delete(voiceId);
-    }
-    this.applySendBusLevels();
+    // Per-voice sends: the processor scales this voice's contribution
+    // to each send bus by its own level (no shared max bus).
+    this.post({
+      type: "setVoiceParams",
+      voiceId,
+      revSend: sends.reverb,
+      choSend: sends.chorus,
+      delSend: sends.delay,
+    });
   }
 
-  private clearVoiceSends(voiceId: number): void {
-    let changed = false;
-    if (this.voiceReverb.delete(voiceId)) changed = true;
-    if (this.voiceChorus.delete(voiceId)) changed = true;
-    if (this.voiceDelay.delete(voiceId)) changed = true;
-    if (changed) this.applySendBusLevels();
-  }
-
-  private maxMap(m: Map<number, number>): number {
-    let max = 0;
-    for (const v of m.values()) if (v > max) max = v;
-    return max;
-  }
-
-  private applySendBusLevels(): void {
-    const t = this.audioContext.currentTime;
-    // Short smoothing so send changes are not clicks
-    const tc = 0.015;
-    if (this.reverbSendGain) {
-      this.reverbSendGain.gain.setTargetAtTime(
-        this.maxMap(this.voiceReverb),
-        t,
-        tc,
-      );
-    }
-    if (this.chorusSendGain) {
-      this.chorusSendGain.gain.setTargetAtTime(
-        this.maxMap(this.voiceChorus),
-        t,
-        tc,
-      );
-    }
-    if (this.delaySendGain) {
-      this.delaySendGain.gain.setTargetAtTime(
-        this.maxMap(this.voiceDelay),
-        t,
-        tc,
-      );
-    }
+  private clearVoiceSends(_voiceId: number): void {
+    // Per-voice sends live in the processor voice and die with it.
   }
 
   get activeVoiceCount(): number {
@@ -657,9 +614,6 @@ export class WorkletEngine {
     this.moduleURL = null;
     this.loadedSamples.clear();
     this.activeVoices.clear();
-    this.voiceReverb.clear();
-    this.voiceChorus.clear();
-    this.voiceDelay.clear();
     this.ready = null;
   }
 }

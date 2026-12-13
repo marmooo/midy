@@ -3463,6 +3463,7 @@ export class BasePlayer<
     }
     // One id for every zone of this noteOn; stacked noteOns get a new id.
     const groupId = this.nextNoteGroupId++;
+    const layerNotes: TNote[] = [];
     for (let i = 0; i < layers.length; i++) {
       const layerNote = i === 0 && primary
         ? primary
@@ -3489,6 +3490,14 @@ export class BasePlayer<
         channel.activeNotes[noteNumber] = [];
       }
       channel.activeNotes[noteNumber].push(layerNote);
+      layerNotes.push(layerNote);
+    }
+    // Setups run after every layer is in activeNotes: a noteOff processed
+    // in the same synchronous schedule pass as this noteOn must see the
+    // whole group, or late-pushed layers release one noteOff late (FIFO
+    // shift) and ring past their note-off.
+    for (let i = 0; i < layerNotes.length; i++) {
+      const layerNote = layerNotes[i];
       try {
         if (layerNote.isTiledGhost) {
           // Bookkeeping only — audio is in the offline tile.

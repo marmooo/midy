@@ -28,6 +28,8 @@ export type WorkletLoadSampleMsg = {
   loopStart: number;
   loopEnd: number;
   loop: boolean;
+  /** SF2 sampleModes=3: leave the loop at note-off, play tail once. */
+  loopExit?: boolean;
 };
 
 /**
@@ -90,6 +92,11 @@ export type WorkletNoteOnMsg = {
   /** Frequency in Hz. */
   freqVibLFO: number;
   vibLfoToPitch: number;
+
+  // --- Per-voice effect sends (0..1) ---
+  revSend?: number;
+  choSend?: number;
+  delSend?: number;
 };
 
 export type WorkletNoteOffMsg = {
@@ -124,6 +131,10 @@ export type WorkletSetVoiceLimitMsg = {
 export type WorkletSetVoiceParamsMsg = {
   type: "setVoiceParams";
   voiceId: number;
+  /** Per-voice effect send levels (0..1). */
+  revSend?: number;
+  choSend?: number;
+  delSend?: number;
   /** Absolute linear gain (replaces noteOn.gain). */
   gain?: number;
   /** Absolute pan in [-1, 1]. */
