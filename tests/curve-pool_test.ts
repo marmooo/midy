@@ -155,7 +155,7 @@ function refAdsr(
     gainAtNoteOff = 0;
   } else if (noteOffTime <= attackEnd) {
     const frac = attackDur > 0 ? (noteOffTime - delay) / attackDur : 1;
-    gainAtNoteOff = 1e-6 * Math.pow(attackVolume / 1e-6, frac);
+    gainAtNoteOff = attackVolume * frac;
   } else if (noteOffTime <= holdEnd) {
     gainAtNoteOff = attackVolume;
   } else if (noteOffTime <= decayEnd) {
@@ -185,8 +185,7 @@ function refAdsr(
         gains[i] = 0;
       } else if (t < attackEnd) {
         const frac = attackDur > 0 ? (t - delay) / attackDur : 1;
-        const startG = 1e-6;
-        gains[i] = startG * Math.pow(attackVolume / startG, frac);
+        gains[i] = attackVolume * frac;
       } else if (t < holdEnd) {
         gains[i] = attackVolume;
       } else if (t < decayEnd) {

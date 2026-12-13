@@ -131,12 +131,12 @@ Deno.test("set/get round-trips a relative buffer; FIFO evicts oldest", () => {
   const cache = new TileMixCache(2);
   const bufA = makeBuffer(100);
   bufA.getChannelData(0).fill(0.5);
-  cache.set("a", bufA);
-  cache.set("b", makeBuffer(200));
-  assertStrictEquals(cache.get("a"), bufA);
+  cache.set("a", { dry: bufA });
+  cache.set("b", { dry: makeBuffer(200) });
+  assertStrictEquals(cache.get("a")?.dry, bufA);
   assertEquals(cache.size, 2);
   assertEquals(cache.get("missing"), undefined);
-  cache.set("c", makeBuffer(300));
+  cache.set("c", { dry: makeBuffer(300) });
   assertEquals(cache.size, 2);
   assertEquals(cache.get("a"), undefined); // evicted (FIFO)
   assertNotEquals(cache.get("b"), undefined);
@@ -146,7 +146,7 @@ Deno.test("set/get round-trips a relative buffer; FIFO evicts oldest", () => {
 Deno.test("hits/misses and rateString", () => {
   const cache = new TileMixCache();
   assertEquals(cache.rateString(), "n/a");
-  cache.set("x", makeBuffer(10));
+  cache.set("x", { dry: makeBuffer(10) });
   cache.get("x");
   cache.get("y");
   assertEquals(cache.hits, 1);

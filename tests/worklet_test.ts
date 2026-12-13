@@ -197,48 +197,33 @@ Deno.test("WorkletEngine: hasSample / loadSample bookkeeping without node", () =
   } catch { /* ignore */ }
 });
 
-Deno.test("WorkletEngine: effect send maps update and clear without node", () => {
+Deno.test("WorkletEngine: effect sends post per-voice params", () => {
   const ctx = new AudioContext();
   const engine = new WorkletEngine(ctx as unknown as AudioContext);
 
-  // Should not throw when send gains are not yet created.
+  // Without a node, posting is a no-op and must not throw.
   engine.setVoiceEffectSends(1, { reverb: 0.5, chorus: 0.25, delay: 0.1 });
-  engine.setVoiceEffectSends(2, { reverb: 0.8, chorus: 0.1, delay: 0 });
-  engine.setVoiceEffectSends(3, { reverb: 0.2 });
 
-  const reverb = (engine as unknown as {
-    voiceReverb: Map<number, number>;
-  }).voiceReverb;
-  const chorus = (engine as unknown as {
-    voiceChorus: Map<number, number>;
-  }).voiceChorus;
-  const delay = (engine as unknown as {
-    voiceDelay: Map<number, number>;
-  }).voiceDelay;
+  // With a stub node, sends go out as setVoiceParams messages carrying
+  // the per-voice bus levels (no shared max bus).
+  const posted: Record<string, unknown>[] = [];
+  (engine as unknown as { node: unknown }).node = {
+    port: {
+      postMessage: (msg: Record<string, unknown>) => posted.push(msg),
+    },
+  };
+  engine.setVoiceEffectSends(1, { reverb: 0.5, chorus: 0.25, delay: 0.1 });
+  engine.setVoiceEffectSends(2, { reverb: 0.8 });
 
-  assertEquals(reverb.get(1), 0.5);
-  assertEquals(reverb.get(2), 0.8);
-  assertEquals(chorus.get(1), 0.25);
-  // delay 0 removes entry
-  assertEquals(delay.has(2), false);
-  assertEquals(delay.get(1), 0.1);
-
-  // Max aggregation helper
-  const maxMap = (engine as unknown as {
-    maxMap: (m: Map<number, number>) => number;
-  }).maxMap.bind(engine);
-  assertEquals(maxMap(reverb), 0.8);
-  assertEquals(maxMap(chorus), 0.25);
-
-  engine.stop(1); // clears sends for voice 1 (post is no-op without node)
-  assertEquals(reverb.has(1), false);
-  assertEquals(chorus.has(1), false);
-
-  engine.allSoundOff();
-  assertEquals(reverb.size, 0);
-  assertEquals(chorus.size, 0);
-  assertEquals(delay.size, 0);
-  assertEquals(engine.activeVoiceCount, 0);
+  assertEquals(posted.length, 2);
+  assertEquals(posted[0].type, "setVoiceParams");
+  assertEquals(posted[0].voiceId, 1);
+  assertEquals(posted[0].revSend, 0.5);
+  assertEquals(posted[0].choSend, 0.25);
+  assertEquals(posted[0].delSend, 0.1);
+  assertEquals(posted[1].voiceId, 2);
+  assertEquals(posted[1].revSend, 0.8);
+  assertEquals(posted[1].choSend, undefined);
 
   engine.dispose();
   try {
