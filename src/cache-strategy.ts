@@ -244,6 +244,12 @@ export interface PendingChunk {
   fxReverb?: number;
   fxChorus?: number;
   fxDelay?: number;
+  /** Per-note send-weighted wet mixes (exact sends). Null/absent on
+   * tiles rendered through the OAC path: those fall back to the
+   * averaged fxReverb/fxChorus/fxDelay sends above. */
+  revBuffer?: AudioBuffer | null;
+  choBuffer?: AudioBuffer | null;
+  delBuffer?: AudioBuffer | null;
 }
 
 export interface ChunkState {

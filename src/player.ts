@@ -472,7 +472,36 @@ export class Player<
   segmentChannelStates: (SegmentChannelState | null)[] = [];
   segmentGeneration: number = 0;
   // chunk mode
-  chunkState: ChunkState = { openChunk: null, pending: [] };
+  // Chunk tiles are per channel (like segment): a tile's averaged FX
+  // sends then only mix notes from one channel, so a high-send melody
+  // channel no longer raises the reverb/chorus send of accompaniment
+  // notes sharing the tile window.
+  chunkChannelStates: ChunkState[] = [];
+
+  chunkStateFor(channelNumber: number): ChunkState {
+    let state = this.chunkChannelStates[channelNumber];
+    if (!state) {
+      state = { openChunk: null, pending: [] };
+      this.chunkChannelStates[channelNumber] = state;
+    }
+    return state;
+  }
+
+  allChunkPending(): PendingChunk[] {
+    const all: PendingChunk[] = [];
+    for (const state of this.chunkChannelStates) {
+      if (state) all.push(...state.pending);
+    }
+    return all;
+  }
+
+  chunkPendingCount(): number {
+    let n = 0;
+    for (const state of this.chunkChannelStates) {
+      if (state) n += state.pending.length;
+    }
+    return n;
+  }
   chunkGeneration: number = 0;
   // --- Chunk pipeline A/B stats (reset each start(); realtime only) ---
   chunkBakeCount: number = 0;
@@ -1353,7 +1382,7 @@ export class Player<
                 `chunkBake=${this.chunkBakeActive} ` +
                 `offline=${this.offlineRenderActive} ` +
                 `deferred=${this.deferredChunkBakes.length} ` +
-                `pending=${this.chunkState.pending.length}`,
+                `pending=${this.chunkPendingCount()}`,
             );
           }
         }
@@ -1532,7 +1561,7 @@ export class Player<
         }
         // Deferred empty but work still in flight — wait for a slot to free.
       }
-      const pending = this.chunkState.pending;
+      const pending = this.allChunkPending();
       const inflight: Promise<AudioBuffer | null>[] = [];
       for (let i = 0; i < pending.length; i++) {
         const p = pending[i];
@@ -1601,7 +1630,7 @@ export class Player<
       const gateWaitMs = performance.now() - tEnqueue;
       return this.renderChunkBuffer(chunk, false, gateWaitMs);
     }, chunk.chunkStart)
-      .then((buffer) => {
+      .then((result) => {
         if (this.chunkGeneration !== generation) {
           const idx = state.pending.indexOf(pending);
           if (idx !== -1) state.pending.splice(idx, 1);
@@ -1610,9 +1639,12 @@ export class Player<
           resolve(null);
           return;
         }
-        pending.buffer = buffer;
+        pending.buffer = result?.buffer ?? null;
+        pending.revBuffer = result?.revBuffer ?? null;
+        pending.choBuffer = result?.choBuffer ?? null;
+        pending.delBuffer = result?.delBuffer ?? null;
         pending.bufferReady = true;
-        resolve(buffer);
+        resolve(pending.buffer);
       })
       .catch((err) => {
         if (this.debug) console.warn("chunk render failed", err);
@@ -4594,13 +4626,9 @@ export class Player<
             `${lastSongT < 0 ? "-" : lastSongT.toFixed(2)}] ` +
             `lookAheadCheck=${lookAheadCheckTime.toFixed(2)} ` +
             `prerollUntil=${this.prerollUntilSongTime.toFixed(2)} ` +
-            `openChunk=${
-              this.chunkState.openChunk
-                ? this.chunkState.openChunk.chunkStart.toFixed(2)
-                : "none"
-            } ` +
+            `openChunk=${this.chunkPendingCount() > 0 ? "open" : "none"} ` +
             `deferred=${this.deferredChunkBakes.length} ` +
-            `pending=${this.chunkState.pending.length}`,
+            `pending=${this.chunkPendingCount()}`,
         );
       }
     }
@@ -4700,7 +4728,7 @@ export class Player<
       state.openSegment = null;
     }
 
-    const chunkPending = this.chunkState.pending;
+    const chunkPending = this.allChunkPending();
     for (let i = 0; i < chunkPending.length; i++) {
       const p = chunkPending[i];
       this.neuterBufferSource(p.source);
@@ -4709,8 +4737,7 @@ export class Player<
       p.bufferReady = true;
       p.done = true;
     }
-    this.chunkState.pending = [];
-    this.chunkState.openChunk = null;
+    this.chunkChannelStates = [];
   }
 
   async playAudioBuffer(): Promise<void> {
@@ -4980,7 +5007,7 @@ export class Player<
               `qi=${qiBefore}→${queueIndex} ` +
               `chunkBake=${this.chunkBakeActive} ` +
               `deferred=${this.deferredChunkBakes.length} ` +
-              `pending=${this.chunkState.pending.length} ` +
+              `pending=${this.chunkPendingCount()} ` +
               `prerollUntil=${this.prerollUntilSongTime.toFixed(2)}s`,
           );
         }
@@ -6221,7 +6248,7 @@ export class Player<
   // playback clock is armed. Runs after simple prewarm (same head window when
   // prewarmSimpleHeadSec is auto). Uses a channel walk so this.channels state
   // matches the later live scheduleTimelineEvents pass.
-  // Pending buffers stay in chunkState / segmentChannelStates; sources are
+  // Pending buffers stay in chunkChannelStates / segmentChannelStates; sources are
   // started later via startReadyTiledSources() once startTime is set.
   async prerollTiledPipeline(): Promise<void> {
     this.chunkPrerollActive = true;
@@ -6337,8 +6364,10 @@ export class Player<
     }
 
     // Close any open tile still collecting notes inside the preroll window.
-    if (isChunkMode && this.chunkState.openChunk) {
-      this.closeChunk(this.chunkState);
+    if (isChunkMode) {
+      for (const state of this.chunkChannelStates) {
+        if (state?.openChunk) this.closeChunk(state);
+      }
     }
     if (isSegmentMode) {
       const states = this.segmentChannelStates;
@@ -6364,7 +6393,7 @@ export class Player<
     // Await every in-flight offline bake before arming the clock.
     const bufferPromises: Promise<AudioBuffer | null>[] = [];
     if (isChunkMode) {
-      const pending = this.chunkState.pending;
+      const pending = this.allChunkPending();
       for (let i = 0; i < pending.length; i++) {
         bufferPromises.push(pending[i].bufferPromise);
       }
@@ -6474,7 +6503,7 @@ export class Player<
     type Tile = { start: number; ready: boolean; failed: boolean };
     const tiles: Tile[] = [];
     if (isChunkCacheMode(this.cacheMode)) {
-      const pending = this.chunkState.pending;
+      const pending = this.allChunkPending();
       for (let i = 0; i < pending.length; i++) {
         const p = pending[i];
         tiles.push({
@@ -6588,7 +6617,7 @@ export class Player<
   // avoid stampede while the playhead advances.
   startReadyTiledSources(): void {
     if (this.cacheMode === "chunk") {
-      const pending = this.chunkState.pending;
+      const pending = this.allChunkPending();
       let started = 0;
       let deferred = 0;
       let notReadyInWindow = 0;
@@ -6974,7 +7003,7 @@ export class Player<
   }
 
   initChunkPipeline(): void {
-    this.chunkState = { openChunk: null, pending: [] };
+    this.chunkChannelStates = [];
   }
 
   /**
@@ -7006,14 +7035,13 @@ export class Player<
   }
 
   async drainChunkPipeline(): Promise<void> {
-    const state = this.chunkState;
-    if (state.openChunk) {
-      this.closeChunk(state);
+    for (const state of this.chunkChannelStates) {
+      if (state?.openChunk) this.closeChunk(state);
     }
     // Must run after closeChunk (which may push more deferred entries).
     this.abandonDeferredChunkBakes("drainChunkPipeline");
 
-    const pending = state.pending;
+    const pending = this.allChunkPending();
     const allBufferPromises: Promise<AudioBuffer | null>[] = new Array(
       pending.length,
     );
@@ -7039,7 +7067,10 @@ export class Player<
         this.startPendingChunk(p);
       }
     }
-    await this.waitForPendingSources("drainChunkPipeline", () => state.pending);
+    await this.waitForPendingSources(
+      "drainChunkPipeline",
+      () => this.allChunkPending(),
+    );
   }
 
   stopChunkSources(): void {
@@ -7049,8 +7080,7 @@ export class Player<
     this.chunkGeneration++;
     // Resolve deferred park promises so nothing awaits them after stop.
     this.abandonDeferredChunkBakes("stopChunkSources");
-    const state = this.chunkState;
-    const pending = state.pending;
+    const pending = this.allChunkPending();
     for (let i = 0; i < pending.length; i++) {
       const p = pending[i];
       this.neuterBufferSource(p.source);
@@ -7059,8 +7089,7 @@ export class Player<
       p.bufferReady = true;
       p.done = true;
     }
-    state.pending = [];
-    state.openChunk = null;
+    this.chunkChannelStates = [];
   }
 
   /** Estimate bake cost for one note (seconds of note body + release tail). */
@@ -7085,7 +7114,7 @@ export class Player<
     noteNumber: number,
     velocity: number,
   ): void {
-    const state = this.chunkState;
+    const state = this.chunkStateFor(channel.channelNumber);
     // Expand every SF2 zone (tiledVoiceParams is primary-only).
     const layers = this.resolveVoices(channel, noteNumber, velocity);
     if (layers.length === 0) return;
@@ -7279,7 +7308,7 @@ export class Player<
       const gateWaitMs = performance.now() - tEnqueue;
       return this.renderChunkBuffer(chunk, false, gateWaitMs);
     }, chunk.chunkStart)
-      .then((buffer) => {
+      .then((result) => {
         if (this.chunkGeneration !== generation) {
           const idx = state.pending.indexOf(pending);
           if (idx !== -1) state.pending.splice(idx, 1);
@@ -7287,9 +7316,12 @@ export class Player<
           pending.done = true;
           return null;
         }
-        pending.buffer = buffer;
+        pending.buffer = result?.buffer ?? null;
+        pending.revBuffer = result?.revBuffer ?? null;
+        pending.choBuffer = result?.choBuffer ?? null;
+        pending.delBuffer = result?.delBuffer ?? null;
         pending.bufferReady = true;
-        return buffer;
+        return pending.buffer;
       })
       .catch((err) => {
         if (this.debug) console.warn("chunk render failed", err);
@@ -7322,27 +7354,50 @@ export class Player<
     // chunk buffers are stereo and already include channel volume/pan,
     // so connect directly to masterVolume (bypassing per-channel gainL/R).
     source.connect(this.masterVolume);
-    // Chunk tiles previously had no reverb/chorus sends at all, while
-    // worklet voices send per note — chunk sounded dry and exposed.
-    // Sends are the tile's duration/velocity-weighted average, computed
-    // at closeChunk (exact per-note sends need separate wet tiles).
+    // Effect sends: TA-rendered tiles carry per-note send-weighted wet
+    // buffers (exact sends); OAC-rendered tiles fall back to the tile's
+    // duration/velocity-weighted average send from closeChunk.
+    const wetSources: AudioBufferSourceNode[] = [];
     {
       const fx = this.getWorkletEffectInputs();
-      const connectSend = (level: number, input?: AudioNode | null) => {
-        if (level <= 0.001 || !input) return;
-        const g = this.audioContext.createGain();
-        g.gain.value = Math.min(1, level);
-        source.connect(g);
-        g.connect(input);
+      const startWet = (
+        buf: AudioBuffer | null | undefined,
+        input?: AudioNode | null,
+      ) => {
+        if (!buf || !input) return;
+        const ws = new AudioBufferSourceNode(this.audioContext, {
+          buffer: buf,
+        });
+        ws.connect(input);
+        wetSources.push(ws);
       };
-      connectSend(pending.fxReverb ?? 0, fx.reverbInput);
-      connectSend(pending.fxChorus ?? 0, fx.chorusInput);
-      connectSend(pending.fxDelay ?? 0, fx.delayInput);
+      const hasWet = !!(pending.revBuffer || pending.choBuffer ||
+        pending.delBuffer);
+      if (hasWet) {
+        startWet(pending.revBuffer, fx.reverbInput);
+        startWet(pending.choBuffer, fx.chorusInput);
+        startWet(pending.delBuffer, fx.delayInput);
+      } else {
+        const connectSend = (level: number, input?: AudioNode | null) => {
+          if (level <= 0.001 || !input) return;
+          const g = this.audioContext.createGain();
+          g.gain.value = Math.min(1, level);
+          source.connect(g);
+          g.connect(input);
+        };
+        connectSend(pending.fxReverb ?? 0, fx.reverbInput);
+        connectSend(pending.fxChorus ?? 0, fx.chorusInput);
+        connectSend(pending.fxDelay ?? 0, fx.delayInput);
+      }
     }
     source.onended = () => {
       pending.done = true;
       this.neuterBufferSource(source);
+      for (const ws of wetSources) this.neuterBufferSource(ws);
       pending.buffer = null;
+      pending.revBuffer = null;
+      pending.choBuffer = null;
+      pending.delBuffer = null;
       pending.source = null;
     };
     // Same late-start handling as startPendingSegment: offset into the
@@ -7353,13 +7408,19 @@ export class Player<
         this.chunkDroppedLate++;
         pending.done = true;
         this.neuterBufferSource(source);
+        for (const ws of wetSources) this.neuterBufferSource(ws);
         pending.buffer = null;
+        pending.revBuffer = null;
+        pending.choBuffer = null;
+        pending.delBuffer = null;
         pending.source = null;
         return;
       }
       source.start(now, offsetSec);
+      for (const ws of wetSources) ws.start(now, offsetSec);
     } else {
       source.start(nominalStart);
+      for (const ws of wetSources) ws.start(nominalStart);
     }
     pending.source = source;
   }
@@ -7368,19 +7429,21 @@ export class Player<
     // Separate pass budget from scheduleTimelineEvents so open-chunk close
     // + deferred promotions can still progress once per play-loop tick.
     this.beginChunkBakePass();
-    const state = this.chunkState;
-    if (
-      state.openChunk &&
-      state.openChunk.chunkStart + this.tileDuration <= lookAheadCheckTime
-    ) {
-      this.closeChunk(state);
+    for (const state of this.chunkChannelStates) {
+      if (
+        state?.openChunk &&
+        state.openChunk.chunkStart + this.tileDuration <= lookAheadCheckTime
+      ) {
+        this.closeChunk(state);
+      }
     }
+    const pendingAll = this.allChunkPending();
     // [diag F] backlog — play-time only (debugDetail).
     if (this.debug && this.debugDetail) {
       const deferred = this.deferredChunkBakes;
       let notReadyN = 0;
-      for (let i = 0; i < state.pending.length; i++) {
-        if (!state.pending[i].bufferReady) notReadyN++;
+      for (let i = 0; i < pendingAll.length; i++) {
+        if (!pendingAll[i].bufferReady) notReadyN++;
       }
       // Skip empty idle snapshots.
       if (deferred.length === 0 && notReadyN === 0) {
@@ -7400,12 +7463,12 @@ export class Player<
             )
             : -1;
           let readyN = 0;
-          for (let i = 0; i < state.pending.length; i++) {
-            if (state.pending[i].bufferReady) readyN++;
+          for (let i = 0; i < pendingAll.length; i++) {
+            if (pendingAll[i].bufferReady) readyN++;
           }
           console.warn(
             `[midy] backlog | songT=${songT.toFixed(2)}s ` +
-              `deferred=${deferred.length} pending=${state.pending.length} ` +
+              `deferred=${deferred.length} pending=${pendingAll.length} ` +
               `ready=${readyN} notReady=${notReadyN} ` +
               `chunkBake=${this.chunkBakeActive} offline=${this.offlineRenderActive} ` +
               `oldestDeferred=${
@@ -7415,19 +7478,23 @@ export class Player<
         }
       }
     }
-    const pending = state.pending;
-    let write = 0;
-    for (let i = 0; i < pending.length; i++) {
-      const p = pending[i];
-      if (p.done) {
-        this.neuterBufferSource(p.source);
-        p.source = null;
-        p.buffer = null;
-        continue;
+    for (const state of this.chunkChannelStates) {
+      if (!state) continue;
+      const pending = state.pending;
+      let write = 0;
+      for (let i = 0; i < pending.length; i++) {
+        const p = pending[i];
+        if (p.done) {
+          this.neuterBufferSource(p.source);
+          p.source = null;
+          p.buffer = null;
+          continue;
+        }
+        pending[write++] = p;
       }
-      pending[write++] = p;
+      pending.length = write;
     }
-    pending.length = write;
+    const pending = this.allChunkPending();
     // Arm near-window sources FIRST (cheap when horizon-limited), then kick
     // deferred bakes. Previously pump ran before starting ~67 preroll
     // sources in one sync pass → worker mix finished in ~30ms but main
@@ -7458,12 +7525,44 @@ export class Player<
   // misses are scheduled directly into this offline context (no per-note
   // OfflineAudioContext / startRendering). Complex notes share one mix OAC
   // and are grouped by MIDI channel (see scheduleComplexNotesDirect).
+  // Per-note effect send levels for tile wet mixes: instrument send x
+  // channel CC91/93/94 state, with the GM2 key-based factor for drums
+  // (mirrors calcReverbSendLevel / calcChorusSendLevel / delay send).
+  protected chunkNoteSendLevels(n: ChunkNoteEntry): {
+    sendRev: number;
+    sendCho: number;
+    sendDel: number;
+  } {
+    const state = n.channelStateArray;
+    const rel = (cc: number): number => {
+      const ccState = state[128 + cc] ?? 0;
+      if (!n.isDrum) return ccState;
+      const channel = this.channels[n.channelNumber] as
+        | { keyBasedTable?: ArrayLike<number> }
+        | undefined;
+      const kb = channel?.keyBasedTable?.[n.noteNumber * 128 + cc] ?? -1;
+      return kb < 0 ? ccState : ccState * kb / 64;
+    };
+    return {
+      sendRev: (n.voiceParams.reverbEffectsSend ?? 0) * rel(91),
+      sendCho: (n.voiceParams.chorusEffectsSend ?? 0) * rel(93),
+      sendDel: rel(94),
+    };
+  }
+
   async renderChunkBuffer(
     chunk: OpenChunk,
     forAudioOffline = false,
     // Ms waiting for maxConcurrentChunkBakes (0 when unlimited / offline).
     gateWaitMs = 0,
-  ): Promise<AudioBuffer | null> {
+  ): Promise<
+    {
+      buffer: AudioBuffer;
+      revBuffer: AudioBuffer | null;
+      choBuffer: AudioBuffer | null;
+      delBuffer: AudioBuffer | null;
+    } | null
+  > {
     const notes = chunk.notes;
     if (notes.length === 0) return null;
 
@@ -7567,6 +7666,9 @@ export class Player<
       gainL?: number;
       gainR?: number;
       gainCurve?: Float32Array;
+      sendRev?: number;
+      sendCho?: number;
+      sendDel?: number;
     }[] = [];
     const simpleMisses = new Array<ChunkNoteEntry>(simpleCount);
     let missCount = 0;
@@ -7623,6 +7725,7 @@ export class Player<
               gainL: gains.gainL,
               gainR: gains.gainR,
               gainCurve: gains.gainCurve,
+              ...this.chunkNoteSendLevels(n),
             });
             simpleCacheHits++;
             handled = true;
@@ -7708,6 +7811,7 @@ export class Player<
                     gainL: gains.gainL,
                     gainR: gains.gainR,
                     gainCurve: gains.gainCurve,
+                    ...this.chunkNoteSendLevels(n),
                   });
                 }
                 simpleCacheHits++;
@@ -7773,6 +7877,7 @@ export class Player<
                   gainL: gains.gainL,
                   gainR: gains.gainR,
                   gainCurve: gains.gainCurve,
+                  ...this.chunkNoteSendLevels(n),
                 });
                 simpleMissesBaked++;
                 simpleLookupMs += item.lookupMs;
@@ -7829,6 +7934,7 @@ export class Player<
                     gainL: gains.gainL,
                     gainR: gains.gainR,
                     gainCurve: gains.gainCurve,
+                    ...this.chunkNoteSendLevels(p.note),
                   });
                   simpleMissesBaked++;
                 } else {
@@ -7890,6 +7996,7 @@ export class Player<
                   gainR: gains.gainR,
                   gainCurve: gains.gainCurve,
                   baked: false,
+                  ...this.chunkNoteSendLevels(n),
                   lookupMs,
                   awaitInflightMs: awaitInflight,
                   missBakeMs: 0,
@@ -7935,6 +8042,7 @@ export class Player<
                   gainR: gainsMiss.gainR,
                   gainCurve: gainsMiss.gainCurve,
                   baked: true,
+                  ...this.chunkNoteSendLevels(n),
                   lookupMs,
                   awaitInflightMs: awaitInflight,
                   missBakeMs,
@@ -7988,6 +8096,7 @@ export class Player<
                   gainR: gainsBake.gainR,
                   gainCurve: gainsBake.gainCurve,
                   baked: true,
+                  ...this.chunkNoteSendLevels(n),
                   lookupMs,
                   awaitInflightMs: awaitInflight,
                   missBakeMs,
@@ -8015,6 +8124,9 @@ export class Player<
                 gainR?: number;
                 gainCurve?: Float32Array;
                 baked?: boolean;
+                sendRev?: number;
+                sendCho?: number;
+                sendDel?: number;
               };
               simpleHits.push({
                 buffer: rr.buffer,
@@ -8022,6 +8134,9 @@ export class Player<
                 gainL: rr.gainL,
                 gainR: rr.gainR,
                 gainCurve: rr.gainCurve,
+                sendRev: rr.sendRev,
+                sendCho: rr.sendCho,
+                sendDel: rr.sendDel,
               });
               if (rr.baked) simpleMissesBaked++;
               else simpleCacheHits++;
@@ -8039,7 +8154,16 @@ export class Player<
     // fromOuterSlot=false so each complex OAC bake contends for the gate
     // independently (maxConcurrentOfflineRenders still limits peak OACs).
     const bakeChunkComplex = this.useTypedArrayChunkComplexBake;
-    const complexBufs: { buffer: AudioBuffer; offset: number }[] = [];
+    const complexBufs: {
+      buffer: AudioBuffer;
+      offset: number;
+      gainL?: number;
+      gainR?: number;
+      gainCurve?: Float32Array;
+      sendRev?: number;
+      sendCho?: number;
+      sendDel?: number;
+    }[] = [];
     const tComplex0 = performance.now();
     if (bakeChunkComplex && complexCount > 0) {
       const complexResults = await Promise.all(
@@ -8062,7 +8186,11 @@ export class Player<
           if (!buf) {
             buf = await this.getComplexNoteBuffer(entry, true, false);
           }
-          return { buffer: buf, offset: n.offset };
+          return {
+            buffer: buf,
+            offset: n.offset,
+            ...this.chunkNoteSendLevels(n),
+          };
         }),
       );
       for (let i = 0; i < complexResults.length; i++) {
@@ -8120,6 +8248,9 @@ export class Player<
       let tileMixShiftSamples = 0;
       let tileMixRelSamples = 0;
       let buffer: AudioBuffer | undefined;
+      let revBuffer: AudioBuffer | null = null;
+      let choBuffer: AudioBuffer | null = null;
+      let delBuffer: AudioBuffer | null = null;
       if (
         this.tileMixCacheEnabled &&
         complexCount === 0 &&
@@ -8143,6 +8274,9 @@ export class Player<
             offset: h.offset,
             gainL: h.gainL ?? 1,
             gainR: h.gainR ?? 1,
+            sendRev: h.sendRev ?? 0,
+            sendCho: h.sendCho ?? 0,
+            sendDel: h.sendDel ?? 0,
             gainCurve: !!h.gainCurve,
             gainCurveKey: h.gainCurve
               ? this.makeGainCurveKey(n, h.buffer.length) ?? undefined
@@ -8160,22 +8294,28 @@ export class Player<
             tileMixShiftSamples = keyResult.shiftSamples;
             tileMixRelSamples = keyResult.relSamples;
             const cached = this.tileMixCache.get(tileMixKey);
-            if (cached && cached.length === tileMixRelSamples) {
-              // Place the stored relative mix at this tile's shift.
-              // Fresh buffer: a hit never shares storage with the cache.
-              const placed = this.createEmptyBuffer(
-                2,
-                bufferLength,
-                sampleRate,
-              );
-              const chCount = Math.min(2, cached.numberOfChannels);
-              for (let ch = 0; ch < chCount; ch++) {
-                placed.getChannelData(ch).set(
-                  cached.getChannelData(ch),
-                  tileMixShiftSamples,
+            if (cached && cached.dry.length === tileMixRelSamples) {
+              // Place the stored relative mixes at this tile's shift.
+              // Fresh buffers: a hit never shares storage with the cache.
+              const place = (src: AudioBuffer): AudioBuffer => {
+                const placed = this.createEmptyBuffer(
+                  2,
+                  bufferLength,
+                  sampleRate,
                 );
-              }
-              buffer = placed;
+                const chCount = Math.min(2, src.numberOfChannels);
+                for (let ch = 0; ch < chCount; ch++) {
+                  placed.getChannelData(ch).set(
+                    src.getChannelData(ch),
+                    tileMixShiftSamples,
+                  );
+                }
+                return placed;
+              };
+              buffer = place(cached.dry);
+              revBuffer = cached.rev ? place(cached.rev) : null;
+              choBuffer = cached.cho ? place(cached.cho) : null;
+              delBuffer = cached.del ? place(cached.del) : null;
               tileMixHit = true;
               mixMs = performance.now() - tMix0;
               mixDetail.mainMs = mixMs;
@@ -8320,29 +8460,89 @@ export class Player<
             }
           }
         }
+        // Wet mixes: same entries scaled by each note's own send level,
+        // so reverb/chorus/delay inputs match per-note sends exactly
+        // (the tile-averaged send mixed channels and drum keys).
+        {
+          const wetEntries = (
+            pick: (e: (typeof allEntries)[number]) => number,
+          ) =>
+            allEntries
+              .filter((e) => pick(e) > 0.001)
+              .map((e) => {
+                const send = pick(e);
+                let gainCurve: Float32Array | undefined;
+                if (e.gainCurve) {
+                  gainCurve = new Float32Array(e.gainCurve.length);
+                  for (let i = 0; i < e.gainCurve.length; i++) {
+                    gainCurve[i] = e.gainCurve[i] * send;
+                  }
+                }
+                return {
+                  buffer: e.buffer,
+                  offset: e.offset,
+                  gainL: (e.gainL ?? 1) * send,
+                  gainR: (e.gainR ?? 1) * send,
+                  gainCurve,
+                };
+              });
+          const mixWet = async (
+            pick: (e: (typeof allEntries)[number]) => number,
+          ): Promise<AudioBuffer | null> => {
+            const entries = wetEntries(pick);
+            if (entries.length === 0) return null;
+            return liveMixOnMain
+              ? this.mixEntriesToBufferSync(
+                entries,
+                2,
+                bufferLength,
+                sampleRate,
+                1,
+              )
+              : await this.mixEntriesToBuffer(
+                entries,
+                2,
+                bufferLength,
+                sampleRate,
+                1,
+              );
+          };
+          revBuffer = await mixWet((e) => e.sendRev ?? 0);
+          choBuffer = await mixWet((e) => e.sendCho ?? 0);
+          delBuffer = await mixWet((e) => e.sendDel ?? 0);
+          mixMs = performance.now() - tMix0;
+        }
         // Clamp then store so subsequent hits see a stable, already-clamped buffer.
         if (!forAudioOffline && buffer) {
           this.softClampBuffer(buffer);
         }
         if (tileMixKey && buffer && tileMixRelSamples > 0) {
-          // Store only the relative mix (from the earliest onset); the
-          // leading silence is not stored, and the stored copy never
-          // aliases the live tile buffer.
-          const rel = this.createEmptyBuffer(
-            2,
-            tileMixRelSamples,
-            sampleRate,
-          );
-          const chCount = Math.min(2, buffer.numberOfChannels);
-          for (let ch = 0; ch < chCount; ch++) {
-            rel.getChannelData(ch).set(
-              buffer.getChannelData(ch).subarray(
-                tileMixShiftSamples,
-                tileMixShiftSamples + tileMixRelSamples,
-              ),
+          // Store only the relative mixes (from the earliest onset); the
+          // leading silence is not stored, and the stored copies never
+          // alias the live tile buffers.
+          const relOf = (src: AudioBuffer): AudioBuffer => {
+            const rel = this.createEmptyBuffer(
+              2,
+              tileMixRelSamples,
+              sampleRate,
             );
-          }
-          this.tileMixCache.set(tileMixKey, rel);
+            const chCount = Math.min(2, src.numberOfChannels);
+            for (let ch = 0; ch < chCount; ch++) {
+              rel.getChannelData(ch).set(
+                src.getChannelData(ch).subarray(
+                  tileMixShiftSamples,
+                  tileMixShiftSamples + tileMixRelSamples,
+                ),
+              );
+            }
+            return rel;
+          };
+          this.tileMixCache.set(tileMixKey, {
+            dry: relOf(buffer),
+            rev: revBuffer ? relOf(revBuffer) : undefined,
+            cho: choBuffer ? relOf(choBuffer) : undefined,
+            del: delBuffer ? relOf(delBuffer) : undefined,
+          });
         }
       } // end if (!tileMixHit)
 
@@ -8442,7 +8642,7 @@ export class Player<
           mixSrcSamplesSum: mixDetail.srcSamplesSum,
         });
       }
-      return buffer;
+      return { buffer, revBuffer, choBuffer, delBuffer };
     }
 
     // OAC path (legacy full mix, or hybrid: complex/misses via OAC + TA hits).
@@ -8558,6 +8758,8 @@ export class Player<
       return buffer;
     });
     oacMs = performance.now() - tOac0;
+    // OAC-rendered tiles keep the averaged-send fallback at start time
+    // (wet buffers are produced by the TA path above).
 
     if (trackStats) {
       let topNoteDuration = 0;
@@ -8619,7 +8821,9 @@ export class Player<
         oacMs,
       });
     }
-    return result;
+    return result
+      ? { buffer: result, revBuffer: null, choBuffer: null, delBuffer: null }
+      : null;
   }
 
   async render(): Promise<AudioBuffer | undefined> {
@@ -8837,7 +9041,8 @@ export class Player<
       };
       // forAudioOffline=true: allow simpleNote cache; no per-window clamp
       // (final peakNormalize on the mixed buffer preserves dynamics).
-      const buf = await this.renderChunkBuffer(chunk, true);
+      const rendered = await this.renderChunkBuffer(chunk, true);
+      const buf = rendered?.buffer;
       if (!buf) continue;
 
       // Mix into the final buffer at the correct absolute frame offset.
@@ -9069,12 +9274,14 @@ export class Player<
       }
     }
     if (isChunkMode) {
-      const state = offlinePlayer.chunkState;
-      if (state.openChunk) offlinePlayer.closeChunk(state);
+      for (const state of offlinePlayer.chunkChannelStates) {
+        if (state?.openChunk) offlinePlayer.closeChunk(state);
+      }
       await offlinePlayer.drainDeferredChunkBakesForPreroll();
-      await Promise.allSettled(state.pending.map((p) => p.bufferPromise));
-      for (let i = 0; i < state.pending.length; i++) {
-        const p = state.pending[i];
+      const pending = offlinePlayer.allChunkPending();
+      await Promise.allSettled(pending.map((p) => p.bufferPromise));
+      for (let i = 0; i < pending.length; i++) {
+        const p = pending[i];
         if (!p.source && p.bufferReady) {
           offlinePlayer.startPendingChunk(p);
         }

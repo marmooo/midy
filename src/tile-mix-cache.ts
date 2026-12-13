@@ -49,6 +49,18 @@ export type TileMixEntryInput = {
   gainCurveKey?: string;
   /** True when the entry's mix uses a per-sample gain curve. */
   gainCurve?: boolean;
+  /** Per-note effect send levels (wet mixes are cached with the dry). */
+  sendRev?: number;
+  sendCho?: number;
+  sendDel?: number;
+};
+
+/** Dry mix plus per-note send-weighted wet mixes for one tile. */
+export type TileMixBuffers = {
+  dry: AudioBuffer;
+  rev?: AudioBuffer;
+  cho?: AudioBuffer;
+  del?: AudioBuffer;
 };
 
 /** Result of makeKey: the cache key plus where the relative mix sits. */
@@ -61,7 +73,7 @@ export type TileMixKeyResult = {
 };
 
 export class TileMixCache {
-  private readonly map = new Map<string, AudioBuffer>();
+  private readonly map = new Map<string, TileMixBuffers>();
   /** Insertion-order keys for FIFO eviction. */
   private readonly order: string[] = [];
   maxSize: number;
@@ -123,7 +135,11 @@ export class TileMixCache {
       const gL = Math.round(e.gainL * 1000);
       const gR = Math.round(e.gainR * 1000);
       const curve = e.gainCurveKey ? `~${e.gainCurveKey}` : "";
-      parts[i] = `${e.noteKey}@${relSamp}:${gL},${gR}${curve}`;
+      const sRev = Math.round((e.sendRev ?? 0) * 1000);
+      const sCho = Math.round((e.sendCho ?? 0) * 1000);
+      const sDel = Math.round((e.sendDel ?? 0) * 1000);
+      parts[i] =
+        `${e.noteKey}@${relSamp}:${gL},${gR}${curve}:${sRev},${sCho},${sDel}`;
     }
     // Sort so order of push does not matter.
     parts.sort();
@@ -137,7 +153,7 @@ export class TileMixCache {
     };
   }
 
-  get(key: string): AudioBuffer | undefined {
+  get(key: string): TileMixBuffers | undefined {
     const buf = this.map.get(key);
     if (buf) {
       this.hits++;
@@ -147,7 +163,7 @@ export class TileMixCache {
     return undefined;
   }
 
-  set(key: string, buf: AudioBuffer): void {
+  set(key: string, buf: TileMixBuffers): void {
     if (this.maxSize <= 0) return;
     if (this.map.has(key)) {
       // Refresh: already present; do not change order aggressively.
