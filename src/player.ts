@@ -463,6 +463,11 @@ export class Player<
   static readonly EXCLUSIVE_CHOKE_FADE_SEC = 0.008;
   tiledVoiceParams: (VoiceParams | null)[] = [];
   tiledVoices: (Voice | null)[] = [];
+  // Program number per timeline noteOn, snapshotted in the cache walk.
+  // Live channel program can be overwritten during the lookahead window
+  // (e.g. a UI syncing program selectors), so tiled appends must use this
+  // snapshot, not channel.programNumber.
+  noteProgramNumbers: number[] = [];
   // segment mode
   segmentChannelStates: (SegmentChannelState | null)[] = [];
   segmentGeneration: number = 0;
@@ -1928,6 +1933,7 @@ export class Player<
     const tiledVoiceParams: (VoiceParams | null)[] = needsTiledData
       ? new Array(timeline.length).fill(null)
       : [];
+    const noteProgramNumbers: number[] = [];
     const tiledVoices: (Voice | null)[] = needsTiledData
       ? new Array(timeline.length).fill(null)
       : [];
@@ -1971,6 +1977,7 @@ export class Player<
             channel,
             event.noteNumber!,
           );
+          noteProgramNumbers[i] = channel.programNumber;
           if (audioBufferId !== undefined) {
             noteAudioBufferIds[i] = audioBufferId;
             const voice = this.resolveVoice(
@@ -2035,6 +2042,7 @@ export class Player<
       }
     }
     this.noteAudioBufferIds = noteAudioBufferIds;
+    this.noteProgramNumbers = noteProgramNumbers;
     this.preloadEntries = preloadEntries;
     {
       const pairs = Array.from(voiceCounter);
@@ -6785,10 +6793,20 @@ export class Player<
     const state = this.segmentChannelStates[channelNumber];
     if (!state) return;
     const channel = this.channels[channelNumber];
+    const snapProg = this.noteProgramNumbers[timelineIndex];
+    const liveProg = channel.programNumber;
+    if (snapProg !== undefined && snapProg !== liveProg) {
+      channel.programNumber = snapProg;
+    }
     // Expand every SF2 zone. tiledVoiceParams only stores the primary zone;
     // multi-layer instruments must contribute all zones to the tile mix.
     const layers = this.resolveVoices(channel, noteNumber, velocity);
-    if (layers.length === 0) return;
+    if (layers.length === 0) {
+      if (snapProg !== undefined && snapProg !== liveProg) {
+        channel.programNumber = liveProg;
+      }
+      return;
+    }
     if (
       state.openSegment &&
       this.tileDuration <= t - state.openSegment.segmentStart
@@ -6829,6 +6847,9 @@ export class Player<
         programNumber: channel.programNumber,
         timelineIndex,
       });
+    }
+    if (snapProg !== undefined && snapProg !== liveProg) {
+      channel.programNumber = liveProg;
     }
   }
 
@@ -7074,6 +7095,13 @@ export class Player<
     velocity: number,
   ): void {
     const state = this.chunkState;
+    // Use the cache-walk program snapshot: the live channel program may
+    // have been overwritten after the lookahead applied a program change.
+    const snapProg = this.noteProgramNumbers[timelineIndex];
+    const liveProg = channel.programNumber;
+    if (snapProg !== undefined && snapProg !== liveProg) {
+      channel.programNumber = snapProg;
+    }
     // Expand every SF2 zone (tiledVoiceParams is primary-only).
     const layers = this.resolveVoices(channel, noteNumber, velocity);
     if (layers.length === 0) return;
@@ -7150,6 +7178,9 @@ export class Player<
         isDrum: channel.isDrum,
         timelineIndex,
       });
+    }
+    if (snapProg !== undefined && snapProg !== liveProg) {
+      channel.programNumber = liveProg;
     }
     state.openChunk.cost += noteCost;
     state.openChunk.sumNoteDuration += noteDuration;

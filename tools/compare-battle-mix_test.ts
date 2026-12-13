@@ -47,17 +47,26 @@ Deno.test("battle05a 7-9s mix", async (t) => {
   await t.step("generate", async () => {
     const bytes = buildScenarioMidi({
       notes: [
-        ...NOTES.map((noteNumber, i) => ({
-          time: i * STEP, channel: 9, noteNumber: [33, 80, 81][i % 3],
-          velocity: 100, duration: 0.09,
+        ...NOTES.map((_noteNumber, i) => ({
+          time: i * STEP,
+          channel: 9,
+          noteNumber: [33, 80, 81][i % 3],
+          velocity: 100,
+          duration: 0.09,
         })),
-        ...NOTES.map((noteNumber, i) => ({
-          time: i * STEP, channel: 5, noteNumber: 56 + (i % 3),
-          velocity: 100, duration: 0.09,
+        ...NOTES.map((_noteNumber, i) => ({
+          time: i * STEP,
+          channel: 5,
+          noteNumber: 56 + (i % 3),
+          velocity: 100,
+          duration: 0.09,
         })),
-        ...NOTES.map((noteNumber, i) => ({
-          time: i * STEP, channel: 2, noteNumber: 38,
-          velocity: 100, duration: 0.09,
+        ...NOTES.map((_noteNumber, i) => ({
+          time: i * STEP,
+          channel: 2,
+          noteNumber: 38,
+          velocity: 100,
+          duration: 0.09,
         })),
       ],
       programs: { 9: 48, 5: 57, 2: 38 },

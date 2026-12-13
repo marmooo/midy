@@ -19,6 +19,8 @@ export interface RenderMidyWorkletOptions {
   soundFontPath: string;
   sampleRate?: number;
   tailSec?: number;
+  cacheMode?: string;
+  overwriteProgram?: { channel: number; programNumber: number; atMs?: number };
   headed?: boolean;
   executablePath?: string;
 }
@@ -140,6 +142,8 @@ export async function renderMidyWorklet(
         soundFontBytesBase64: toBase64(sfBytes),
         sampleRate,
         tailSec,
+        cacheMode: options.cacheMode,
+        overwriteProgram: options.overwriteProgram,
       },
     );
 

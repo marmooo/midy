@@ -42,6 +42,8 @@ export interface ScenarioMidiOptions {
   pitchBends?: TimedPitchBend[];
   /** Program changes applied at t=0 per channel (channel -> program). */
   programs?: Record<number, number>;
+  /** Timed program changes (mid-song). */
+  programChanges?: { time: number; channel: number; programNumber: number }[];
   /** Trailing silence after the last note-off. Default: 2. */
   tailSilence?: number;
   ticksPerBeat?: number;
@@ -122,6 +124,19 @@ export function buildScenarioMidi(options: ScenarioMidiOptions): Uint8Array {
         channel: n.channel,
         noteNumber: n.noteNumber,
         velocity: n.releaseVelocity ?? 0,
+      },
+    });
+  }
+
+  for (const pc of options.programChanges ?? []) {
+    abs.push({
+      ticks: toTicks(pc.time),
+      order: order++,
+      event: {
+        deltaTime: 0,
+        type: "programChange",
+        channel: pc.channel,
+        programNumber: pc.programNumber,
       },
     });
   }

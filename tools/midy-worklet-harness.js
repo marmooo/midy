@@ -174,7 +174,7 @@ async function renderMidyWorklet(params) {
   }
 
   const player = new Midy(ctx);
-  player.cacheMode = "worklet";
+  player.cacheMode = params.cacheMode || "worklet";
   // Critical for compare: offline fluidsynth has no startDelay padding
   player.startDelay = 0;
   await player.loadSoundFont(bytesFromBase64(params.soundFontBytesBase64));
@@ -183,17 +183,20 @@ async function renderMidyWorklet(params) {
     "midi totalTime=" + player.totalTime + " startDelay=" + player.startDelay,
   );
 
+  // Always ensure: chunk realtime routes complex notes to the worklet hybrid.
   await player.ensureWorkletEngine();
   const engine = player.workletEngine;
   if (!engine?.node) throw new Error("no workletEngine.node");
 
-  const prev = engine.node.port.onmessage;
-  engine.node.port.onmessage = (ev) => {
-    if (typeof prev === "function") prev.call(engine.node.port, ev);
-    const msg = ev.data;
-    if (msg?.type === "debug") log("proc:" + msg.message);
-    if (msg?.type === "voiceEnded") log("proc:voiceEnded " + msg.voiceId);
-  };
+  const prev = engine?.node?.port?.onmessage;
+  if (engine?.node) {
+    engine.node.port.onmessage = (ev) => {
+      if (typeof prev === "function") prev.call(engine.node.port, ev);
+      const msg = ev.data;
+      if (msg?.type === "debug") log("proc:" + msg.message);
+      if (msg?.type === "voiceEnded") log("proc:voiceEnded " + msg.voiceId);
+    };
+  }
 
   // Capture only masterVolume: engine.node -> dryGain -> masterVolume
   // already, so also connecting node/dryGain summed the same signal
@@ -203,7 +206,7 @@ async function renderMidyWorklet(params) {
   } catch { /* */ }
 
   // ---- Test B: synth self-test (gate still closed) ----
-  {
+  if (engine) {
     const sr = ctx.sampleRate;
     const sine = new Float32Array(Math.floor(sr * 0.3));
     for (let i = 0; i < sine.length; i++) {
@@ -316,7 +319,7 @@ async function renderMidyWorklet(params) {
   } catch { /* */ }
   return {
     wavBase64: base64FromBytes(wavBytes),
-    cacheMode: "worklet",
+    cacheMode: player.cacheMode,
     sampleRate: ctx.sampleRate,
     frames: outL.length,
     peak: midiPeak,
