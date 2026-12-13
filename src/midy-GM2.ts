@@ -1461,6 +1461,13 @@ export class MidyGM2 extends Player<Note, Channel> {
       const startTime = t + schedulingOffset;
       this.processTimelineEvent(event, startTime, {
         onNoteOn: (channel, event, startTime) => {
+          // Resolve voices with the cache-walk program snapshot: the live
+          // channel program may have been overwritten externally after the
+          // lookahead applied a program change (see noteProgramNumbers).
+          const snapProg = this.noteProgramNumbers[queueIndex];
+          if (snapProg !== undefined && snapProg !== channel.programNumber) {
+            channel.programNumber = snapProg;
+          }
           const note = new Note(
             event.noteNumber!,
             event.velocity!,
