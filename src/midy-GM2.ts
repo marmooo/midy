@@ -2541,7 +2541,11 @@ export class MidyGM2 extends Player<Note, Channel> {
     const audioBuffer = await this.getAudioBuffer(channel, note, realtime);
     // pause()/stop() or a missed sample decode can leave buffer undefined —
     // must not touch .sampleRate or createBufferSource with it.
-    if (note.ending || !audioBuffer) return;
+    // A scheduled note-off (releaseScheduled) sets ending before this async
+    // setup finishes when the lookahead processes noteOff in the same pass;
+    // its release is deferred via note.ready, so still build the source.
+    // Hard stops (ending without releaseScheduled) abort as before.
+    if ((note.ending && !note.releaseScheduled) || !audioBuffer) return;
     const isRendered = audioBuffer instanceof RenderedBuffer;
     note.renderedBuffer = isRendered ? audioBuffer : null;
     note.bufferSource = this.createBufferSource(
@@ -2856,7 +2860,7 @@ export class MidyGM2 extends Player<Note, Channel> {
         } else {
           await this.setNoteAudioNode(channel, layerNote, realtime);
           // pause/stop may have set ending while setNoteAudioNode was in flight
-          if (layerNote.ending) {
+          if (layerNote.ending && !layerNote.releaseScheduled) {
             if (layerNote.bufferSource || layerNote.volumeNode) {
               await this.soundOffNote(layerNote, this.audioContext.currentTime);
             }
@@ -3142,6 +3146,7 @@ export class MidyGM2 extends Player<Note, Channel> {
       const n = stack[i];
       if (n && !n.ending && n.noteGroupId === targetGroupId) {
         n.ending = true;
+        n.releaseScheduled = true;
         n.heldByPedal = false;
         toRelease.push(n);
       }

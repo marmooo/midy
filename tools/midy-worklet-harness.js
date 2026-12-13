@@ -276,7 +276,19 @@ async function renderMidyWorklet(params) {
   // by posting setGate. Update processor:
 
   log("starting MIDI (startDelay=0)");
-  await player.start();
+  const startP = player.start();
+  if (params.overwriteProgram) {
+    const ow = params.overwriteProgram;
+    setTimeout(() => {
+      try {
+        player.channels[ow.channel]?.setProgramChange(ow.programNumber);
+        log(`overwriteProgram ch=${ow.channel} prog=${ow.programNumber}`);
+      } catch (e) {
+        log("overwriteProgram failed " + e);
+      }
+    }, ow.atMs ?? 0);
+  }
+  await startP;
   await sleep(80);
   record = false;
 

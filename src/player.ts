@@ -10668,14 +10668,14 @@ export class Player<
     const releaseDur = voiceParams.releaseVolEnv;
     const invSr = 1 / sampleRate;
     // Reconstruct envelope level at note-off with the same curve used in the
-    // sample loop (exponential attack/decay), so release starts from the true
-    // held amplitude — linear interpolation here used to under/over-shoot.
+    // sample loop (linear attack per SF2, exponential decay), so release
+    // starts from the true held amplitude.
     let gainAtNoteOff: number;
     if (noteOffTime <= delay) {
       gainAtNoteOff = 0;
     } else if (noteOffTime <= attackEnd) {
       const frac = attackDur > 0 ? (noteOffTime - delay) / attackDur : 1;
-      gainAtNoteOff = 1e-6 * Math.pow(attackVolume / 1e-6, frac);
+      gainAtNoteOff = attackVolume * frac;
     } else if (noteOffTime <= holdEnd) {
       gainAtNoteOff = attackVolume;
     } else if (noteOffTime <= decayEnd) {
@@ -10737,8 +10737,7 @@ export class Player<
     for (let i = d1; i < a1; i++) {
       const t = i * invSr;
       const frac = attackDur > 0 ? (t - delay) / attackDur : 1;
-      const startG = 1e-6;
-      gains[i] = startG * Math.pow(attackVolume / startG, frac);
+      gains[i] = attackVolume * frac;
     }
     if (h1 > a1) gains.fill(attackVolume, a1, h1);
     for (let i = h1; i < dec1; i++) {
@@ -14505,7 +14504,11 @@ export class Player<
 
     const audioBuffer = await this.getAudioBuffer(channel, note, realtime);
     // If pause()/stop() interrupts during preparation, abort without creating a node.
-    if (note.ending || !audioBuffer) return;
+    // A scheduled note-off (releaseScheduled) sets ending before this async
+    // setup finishes when the lookahead processes noteOff in the same pass;
+    // its release is deferred via note.ready, so still build the source.
+    // Hard stops (ending without releaseScheduled) abort as before.
+    if ((note.ending && !note.releaseScheduled) || !audioBuffer) return;
     const isRendered = audioBuffer instanceof RenderedBuffer;
     note.renderedBuffer = isRendered ? audioBuffer : null;
     note.bufferSource = this.createBufferSource(

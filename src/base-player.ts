@@ -423,6 +423,11 @@ export class Note {
   filterDcGain: number = 1;
   index: number = -1;
   ending: boolean = false;
+  // True when ending was set by a scheduled note-off (release deferred via
+  // note.ready), as opposed to a hard stop (stop/pause/steal). Async setup
+  // that finishes after a scheduled note-off must still build and route the
+  // note so it sounds until its release time.
+  releaseScheduled: boolean = false;
   bufferSource: AudioBufferSourceNode | null = null;
   volumeNode: GainNode | null = null;
   timelineIndex: number | null = null;
@@ -3079,7 +3084,7 @@ export class BasePlayer<
     } else {
       audioBuffer = await this.createAudioBuffer(voiceParams);
     }
-    if (note.ending || !audioBuffer) return;
+    if ((note.ending && !note.releaseScheduled) || !audioBuffer) return;
     note.renderedBuffer = null;
     note.bufferSource = this.createBufferSource(
       channel,
@@ -3489,7 +3494,7 @@ export class BasePlayer<
           // Bookkeeping only — audio is in the offline tile.
         } else {
           await this.setNoteAudioNode(channel, layerNote, realtime);
-          if (layerNote.ending) {
+          if (layerNote.ending && !layerNote.releaseScheduled) {
             // Worklet notes have no bufferSource/volumeNode — still must stop.
             if (
               layerNote.bufferSource ||
@@ -3805,6 +3810,7 @@ export class BasePlayer<
       const n = stack[i];
       if (n && !n.ending && n.noteGroupId === targetGroupId) {
         n.ending = true;
+        n.releaseScheduled = true;
         n.heldByPedal = false;
         toRelease.push(n);
       }
