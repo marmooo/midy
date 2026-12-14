@@ -1376,7 +1376,12 @@ export class MidyGM2 extends Player<Note, Channel> {
     return channels;
   }
 
-  override isLoopDrum(channel: Channel, noteNumber: number): boolean {
+  override isLoopDrum(
+    channel: Channel,
+    noteNumber: number,
+    voiceParams?: VoiceParams,
+  ): boolean {
+    if (voiceParams) return voiceParams.sampleModes % 2 !== 0;
     const programNumber = channel.programNumber;
     return ((programNumber === 48 && noteNumber === 88) ||
       (programNumber === 56 && 47 <= noteNumber && noteNumber <= 84));
@@ -2687,7 +2692,7 @@ export class MidyGM2 extends Player<Note, Channel> {
     const prevNote = this.drumExclusiveClassNotes[index];
     // Release only the previous instance — noteOff(noteNumber) would also
     // cut the newly started note on the same key (closed-hat retrigger).
-    if (prevNote && !prevNote.ending && prevNote !== note) {
+    if (prevNote && prevNote !== note) {
       this.releaseExclusivePrevNote(prevNote, channel, startTime);
     }
     this.drumExclusiveClassNotes[index] = note;
@@ -2949,7 +2954,9 @@ export class MidyGM2 extends Player<Note, Channel> {
       ? this.volumeEnvelopeLevelAt(note, tRel)
       : 1;
     try {
-      if (note.bufferSource) note.bufferSource.loop = false;
+      if (note.bufferSource && note.voiceParams?.sampleModes === 3) {
+        note.bufferSource.loop = false;
+      }
     } catch { /* ignore */ }
 
     if (note.renderedBuffer?.isFull) {
@@ -3061,12 +3068,22 @@ export class MidyGM2 extends Player<Note, Channel> {
     force: boolean,
   ): Promise<void> | void {
     if (!force) {
-      if (channel.isDrum && !this.isLoopDrum(channel, noteNumber)) {
+      const liveNoteForLoop = channel.isDrum
+        ? this.findNoteForOff(channel, noteNumber)
+        : undefined;
+      if (
+        channel.isDrum &&
+        !this.isLoopDrum(
+          channel,
+          noteNumber,
+          liveNoteForLoop?.voiceParams ?? undefined,
+        )
+      ) {
         // One-shot behaviour applies to live MIDI input only. MIDI-file notes
         // carry a timelineIndex and must release at note-off so their decay
         // matches segment/chunk offline bakes (which force-release drums).
         // Loop drums (isLoopDrum) already fall through and release.
-        const liveNote = this.findNoteForOff(channel, noteNumber);
+        const liveNote = liveNoteForLoop;
         if (!liveNote || liveNote.timelineIndex === null) {
           this.removeFromActiveNotes(channel, noteNumber);
           return;

@@ -1741,8 +1741,15 @@ export class BasePlayer<
     return buffer;
   }
 
-  isLoopDrum(_channel: TChannel, _noteNumber: number): boolean {
-    return false;
+  isLoopDrum(
+    _channel: TChannel,
+    _noteNumber: number,
+    voiceParams?: VoiceParams,
+  ): boolean {
+    // SF2 sampleModes is authoritative: a looped drum sample (odd
+    // sampleModes) loops regardless of kit. Kit tables only serve as
+    // a fallback when no voice is resolved yet.
+    return voiceParams ? voiceParams.sampleModes % 2 !== 0 : false;
   }
 
   /**
@@ -1811,7 +1818,7 @@ export class BasePlayer<
     const wantsLoop = isRendered
       ? renderedOrRaw.isLoop
       : (channel.isDrum
-        ? this.isLoopDrum(channel, noteNumber)
+        ? this.isLoopDrum(channel, noteNumber, voiceParams)
         : (voiceParams.sampleModes % 2 !== 0));
 
     let loopStartSec = 0;
@@ -3165,37 +3172,50 @@ export class BasePlayer<
     prevChannel: TChannel,
     startTime: number,
   ): void {
-    if (prevNote.ending) return;
     const groupId = prevNote.noteGroupId;
     const stack = prevChannel.activeNotes[prevNote.noteNumber];
     const toRelease: TNote[] = [];
+    const toChoke: TNote[] = [];
+    const seen = new Set<TNote>();
+    const consider = (n: TNote | undefined) => {
+      if (!n || seen.has(n) || n.noteGroupId !== groupId) return;
+      seen.add(n);
+      // A previous note already in its release phase must still be
+      // cut by the choke: exclusive-class semantics silence the old
+      // voice when the new one starts, release tail included.
+      if (n.ending) toChoke.push(n);
+      else toRelease.push(n);
+    };
     if (stack) {
-      for (let i = 0; i < stack.length; i++) {
-        const n = stack[i];
-        if (n && !n.ending && n.noteGroupId === groupId) {
-          n.ending = true;
-          n.heldByPedal = false;
-          toRelease.push(n);
-        }
-      }
-      const remaining = stack.filter((n) => n && !toRelease.includes(n));
+      for (let i = 0; i < stack.length; i++) consider(stack[i]);
+      const remaining = stack.filter((n) => n && !seen.has(n));
       if (remaining.length === 0) {
         delete prevChannel.activeNotes[prevNote.noteNumber];
       } else {
         prevChannel.activeNotes[prevNote.noteNumber] = remaining;
       }
-    } else {
-      prevNote.ending = true;
-      prevNote.heldByPedal = false;
-      toRelease.push(prevNote);
+    }
+    for (const n of this.soundingNotes) consider(n);
+    if (seen.size === 0) return;
+    for (const n of toRelease) {
+      n.ending = true;
+      n.heldByPedal = false;
     }
     const sus = prevChannel.sustainNotes;
-    for (const note of toRelease) {
+    for (const note of [...toRelease, ...toChoke]) {
       const si = sus.indexOf(note);
       if (si >= 0) sus.splice(si, 1);
+    }
+    for (const note of toRelease) {
       void Promise.resolve(note.ready).then(() => {
         if (!note.voice) return;
         return this.releaseNote(prevChannel, note, startTime);
+      });
+    }
+    for (const note of toChoke) {
+      void Promise.resolve(note.ready).then(() => {
+        if (!note.voice) return;
+        return this.soundOffNote(note, startTime);
       });
     }
   }
@@ -3210,7 +3230,7 @@ export class BasePlayer<
     const prev = this.exclusiveClassNotes[exclusiveClass];
     if (prev) {
       const [prevNote, prevChannel] = prev;
-      if (prevNote && !prevNote.ending && prevNote !== note) {
+      if (prevNote && prevNote !== note) {
         this.releaseExclusivePrevNote(prevNote, prevChannel, startTime);
       }
     }
@@ -3228,7 +3248,7 @@ export class BasePlayer<
     const index = drumExclusiveClass * this.channels.length +
       channel.channelNumber;
     const prevNote = this.drumExclusiveClassNotes[index];
-    if (prevNote && !prevNote.ending && prevNote !== note) {
+    if (prevNote && prevNote !== note) {
       this.releaseExclusivePrevNote(prevNote, channel, startTime);
     }
     this.drumExclusiveClassNotes[index] = note;
@@ -3716,7 +3736,9 @@ export class BasePlayer<
       ? this.volumeEnvelopeLevelAt(note, tRel)
       : 1;
     try {
-      if (note.bufferSource) note.bufferSource.loop = false;
+      if (note.bufferSource && note.voiceParams?.sampleModes === 3) {
+        note.bufferSource.loop = false;
+      }
     } catch { /* ignore */ }
 
     if (note.volumeEnvelopeNode) {

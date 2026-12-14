@@ -3122,12 +3122,15 @@ export class Player<
 
   /** Channel pan (0..1) combined with SF2 zone pan (-0.5..0.5). */
   protected combinedPanNorm(
-    _state: ArrayLike<number>,
+    state: ArrayLike<number>,
     zonePan: number,
   ): number {
-    // voiceParams.pan already includes CC10 modulator; adding channel
-    // pan again double-counts it.
-    return Math.max(0, Math.min(1, zonePan + 0.5));
+    // voiceParams.pan carries only the zone pan generator: the SF2
+    // default CC10->pan modulator is not applied by transformAllParams
+    // (measured: baked pan stayed centered at CC10=0/127). Add the
+    // channel CC10 contribution here (bipolar, +-0.5 around center).
+    const cc10 = state[128 + 10] ?? (64 / 127);
+    return Math.max(0, Math.min(1, zonePan + 0.5 + (cc10 - 64 / 127)));
   }
 
   /** Onset channel vol²·expr² and pan → left/right gains for dry mix. */
@@ -9615,6 +9618,7 @@ export class Player<
       ? (this.isLoopDrum(
         { programNumber: entry.programNumber } as TChannel,
         entry.noteNumber,
+        voiceParams,
       ) && voiceParams.sampleModes % 2 !== 0)
       : (voiceParams.sampleModes % 2 !== 0);
     const loopStartTime = voiceParams.loopStart / voiceParams.sampleRate;
@@ -13545,6 +13549,7 @@ export class Player<
       ? (this.isLoopDrum(
         { programNumber: entry.programNumber } as TChannel,
         entry.noteNumber,
+        voiceParams,
       ) && voiceParams.sampleModes % 2 !== 0)
       : (voiceParams.sampleModes % 2 !== 0);
     const loopStartTime = voiceParams.loopStart / voiceParams.sampleRate;
@@ -14078,6 +14083,7 @@ export class Player<
       ? (this.isLoopDrum(
         { programNumber: entry.programNumber } as TChannel,
         entry.noteNumber,
+        voiceParams,
       ) && voiceParams.sampleModes % 2 !== 0)
       : (voiceParams.sampleModes % 2 !== 0);
     const loopStartTime = voiceParams.loopStart / voiceParams.sampleRate;
@@ -15494,7 +15500,9 @@ export class Player<
       ? this.volumeEnvelopeLevelAt(note, tRel)
       : 1;
     try {
-      if (note.bufferSource) note.bufferSource.loop = false;
+      if (note.bufferSource && note.voiceParams?.sampleModes === 3) {
+        note.bufferSource.loop = false;
+      }
     } catch { /* ignore */ }
 
     if (note.renderedBuffer?.isFull) {

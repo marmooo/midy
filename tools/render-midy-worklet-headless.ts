@@ -22,6 +22,7 @@ export interface RenderMidyWorkletOptions {
   cacheMode?: string;
   pollStats?: boolean;
   overwriteProgram?: { channel: number; programNumber: number; atMs?: number };
+  dumpVoice?: { channel: number; note: number; velocity?: number };
   headed?: boolean;
   executablePath?: string;
 }
@@ -145,6 +146,7 @@ export async function renderMidyWorklet(
         tailSec,
         cacheMode: options.cacheMode,
         overwriteProgram: options.overwriteProgram,
+        dumpVoice: options.dumpVoice,
         pollStats: options.pollStats,
       },
     );
