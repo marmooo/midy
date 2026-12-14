@@ -4068,6 +4068,18 @@ export class Player<
           Math.round(n.voiceParams.freqVibLFO ?? 0),
         );
       }
+      if ((n.voiceParams.modEnvToPitch ?? 0) !== 0) {
+        parts.push(
+          "modenv",
+          Math.round((n.voiceParams.modEnvToPitch ?? 0) * 100) / 100,
+          Math.round((n.voiceParams.delayModEnv ?? 0) * 1000),
+          Math.round((n.voiceParams.attackModEnv ?? 0) * 1000),
+          Math.round((n.voiceParams.holdModEnv ?? 0) * 1000),
+          Math.round((n.voiceParams.decayModEnv ?? 0) * 1000),
+          Math.round((n.voiceParams.sustainModEnv ?? 0) * 1000),
+          Math.round((n.voiceParams.releaseModEnv ?? 0) * 1000),
+        );
+      }
       if (
         (n.voiceParams.modLfoToPitch ?? 0) !== 0 ||
         (n.voiceParams.modLfoToVolume ?? 0) !== 0 ||
@@ -9727,6 +9739,7 @@ export class Player<
       length,
       sampleRate,
       rateMultipliers ? undefined : this.acquireCurveBuffer("rates", 0, length),
+      noteOffTime,
     );
 
     const gains = this.computeAdsrVolumeGains(
@@ -10791,22 +10804,59 @@ export class Player<
     length: number,
     sampleRate: number,
     out?: Float32Array,
+    noteOffTime: number = Number.POSITIVE_INFINITY,
   ): Float32Array | null {
     const depth = this.vibratoDepthCents(voiceParams, channelStateArray);
     const modDepth = voiceParams.modLfoToPitch ?? 0;
-    if (depth === 0 && modDepth === 0) return rates;
+    const envDepth = voiceParams.modEnvToPitch ?? 0;
+    if (depth === 0 && modDepth === 0 && envDepth === 0) return rates;
     const freqHz = this.centToHz(voiceParams.freqVibLFO ?? 0);
     const modFreqHz = this.centToHz(voiceParams.freqModLFO ?? 0);
-    if (!(freqHz > 0) && !(modFreqHz > 0)) return rates;
+    if (!(freqHz > 0) && !(modFreqHz > 0) && envDepth === 0) return rates;
     const delay = voiceParams.delayVibLFO ?? 0;
     const modDelay = voiceParams.delayModLFO ?? 0;
     const twoPiF = 2 * Math.PI * freqHz;
     const modTwoPiF = 2 * Math.PI * modFreqHz;
+    // Modulation envelope pitch (SF2 modEnvToPitch): the TA bake used
+    // to drop it, so baked modes played at the base pitch while the
+    // worklet/none paths swept. Cents follow the same shape as
+    // setPitchEnvelope (linear in cents = exponential in rate), with
+    // an exponential return to zero during release.
+    const envDelay = voiceParams.delayModEnv ?? 0;
+    const envAttack = Math.max(voiceParams.attackModEnv ?? 0, 1e-4);
+    const envHoldEnd = envDelay + envAttack + (voiceParams.holdModEnv ?? 0);
+    const envDecay = Math.max(voiceParams.decayModEnv ?? 0, 1e-4);
+    const envSustain = envDepth * (1 - (voiceParams.sustainModEnv ?? 0));
+    const envReleaseTau = Math.max(
+      (voiceParams.releaseModEnv ?? 0) * envelopeCurve,
+      1e-4,
+    );
+    const envLevelAt = (t: number): number => {
+      if (t < envDelay) return 0;
+      if (t < envDelay + envAttack) {
+        return envDepth * ((t - envDelay) / envAttack);
+      }
+      if (t < envHoldEnd) return envDepth;
+      if (t < envHoldEnd + envDecay) {
+        const frac = (t - envHoldEnd) / envDecay;
+        return envDepth + (envSustain - envDepth) * frac;
+      }
+      return envSustain;
+    };
+    const envCentsAt = (t: number): number => {
+      if (envDepth === 0) return 0;
+      if (t >= noteOffTime) {
+        return envLevelAt(noteOffTime) *
+          Math.exp(-(t - noteOffTime) / envReleaseTau);
+      }
+      return envLevelAt(t);
+    };
     const centsAt = (t: number): number =>
       (depth !== 0 && t >= delay ? depth * Math.sin(twoPiF * (t - delay)) : 0) +
       (modDepth !== 0 && t >= modDelay
         ? modDepth * Math.sin(modTwoPiF * (t - modDelay))
-        : 0);
+        : 0) +
+      envCentsAt(t);
     if (rates) {
       for (let i = 0; i < length; i++) {
         const cents = centsAt(i / sampleRate);
@@ -13689,6 +13739,7 @@ export class Player<
       rateMultipliers
         ? undefined
         : acquireCurveScratch(scratch, "rates", curveSlot, length),
+      noteOffTime,
     );
     const envMs = performance.now() - tEnv0;
 
@@ -14197,6 +14248,7 @@ export class Player<
       length,
       sampleRate,
       rateMultipliers ? undefined : this.acquireCurveBuffer("rates", 0, length),
+      noteOffTime,
     );
 
     const gains = this.computeAdsrVolumeGains(
