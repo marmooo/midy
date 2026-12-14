@@ -166,19 +166,22 @@ Deno.test(
   "[sound-params] sf2FilterQ: cB → resonanceDb / q / dcGain",
   sanOptions,
   () => {
+    // EMU/FluidSynth convention: SF2 Q in dB is the peak height above
+    // the non-resonant response, so the RBJ q uses dB - 3.01
+    // (Q=0 dB -> q=1/sqrt(2), Butterworth).
     const z = sf2FilterQ(0);
-    assertAlmostEquals(z.resonanceDb, 0, 1e-12);
-    assertAlmostEquals(z.q, 1, 1e-9);
-    assertAlmostEquals(z.dcGain, 1, 1e-9);
+    assertAlmostEquals(z.resonanceDb, -3.01, 1e-12);
+    assertAlmostEquals(z.q, Math.pow(10, -3.01 / 20), 1e-9);
+    assertAlmostEquals(z.dcGain, 1 / Math.sqrt(z.q), 1e-9);
 
     const q = sf2FilterQ(60); // 6 dB resonance
-    assertAlmostEquals(q.resonanceDb, 6, 1e-12);
-    assertAlmostEquals(q.q, Math.pow(10, 6 / 20), 1e-9);
+    assertAlmostEquals(q.resonanceDb, 6 - 3.01, 1e-12);
+    assertAlmostEquals(q.q, Math.pow(10, (6 - 3.01) / 20), 1e-9);
     assertAlmostEquals(q.dcGain, 1 / Math.sqrt(q.q), 1e-9);
 
-    // Negative cB clamps to 0 dB resonance.
+    // Negative cB clamps to 0 dB before the -3.01 shift.
     const neg = sf2FilterQ(-10);
-    assertAlmostEquals(neg.resonanceDb, 0, 1e-12);
+    assertAlmostEquals(neg.resonanceDb, -3.01, 1e-12);
   },
 );
 
@@ -291,10 +294,11 @@ Deno.test(
   "[sound-params] keynumToVolEnvDecay scales decay with note key",
   sanOptions,
   () => {
-    // Positive keynum scale: higher keys → shorter decay (SF2 §8.1.3).
+    // Positive keynum scale: higher keys → shorter decay (SF2 §8.1.3;
+    // timecents += (60 - key) * scale, as in FluidSynth).
     const gens = makeGenerators({
       decayVolEnv: secondsToTimecent(1.0),
-      keynumToVolEnvDecay: -60, // -60 tc per key above C4
+      keynumToVolEnvDecay: 60, // +60 tc per key below C4
     });
     const atC4 = getVoiceParams(
       makeVoice({ key: 60, generators: gens }),
@@ -305,12 +309,13 @@ Deno.test(
       centerControllerState(),
     );
     assertAlmostEquals(atC4.decayVolEnv, 1.0, 1e-9);
-    // (72-60)*(-60) = -720 tc → 2^(-720/1200) ≈ 0.66 of base
+    // (60-72)*60 = -720 tc → 2^(-720/1200) ≈ 0.66 of base
     assertEquals(
       atC5.decayVolEnv < atC4.decayVolEnv,
       true,
-      "higher key with negative keynum scale must shorten decay",
+      "higher key with positive keynum scale must shorten decay",
     );
+    assertAlmostEquals(atC5.decayVolEnv, Math.pow(2, -720 / 1200), 1e-9);
   },
 );
 

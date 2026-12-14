@@ -58,6 +58,13 @@ import {
 
 import { SYNTH_CORE_WASM_BASE64 } from "./bake-wasm.ts";
 import { MixPcmCache } from "./mix-pcm-cache.ts";
+
+// SF2 LFO waveform: triangle, phase in cycles, starts at 0 rising
+// (EMU8000 / FluidSynth LFOs are triangle waves).
+function triWave(phase: number): number {
+  const p = phase - Math.floor(phase);
+  return p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4;
+}
 import { TileMixCache, type TileMixEntryInput } from "./tile-mix-cache.ts";
 import { isAudioWorkletUsable, WorkletEngine } from "./worklet-engine.ts";
 import { WORKLET_MAX_VOICES } from "./worklet-protocol.ts";
@@ -3915,7 +3922,9 @@ export class Player<
    * keeps the formulas valid for MIDI 2.0 16-bit velocities too.
    */
   private static velocityAttenCbNorm(vn: number): number {
-    return -200 * Math.log10(Math.min(1, Math.max(1e-9, vn)));
+    // SF2 default velocity->attenuation (amount 960, concave map):
+    // -400 * log10(v / 127) centibels (amplitude ~ (v / 127)^2).
+    return -400 * Math.log10(Math.min(1, Math.max(1e-9, vn)));
   }
 
   private static velocityFilterCentsNorm(vn: number): number {
@@ -10815,8 +10824,6 @@ export class Player<
     if (!(freqHz > 0) && !(modFreqHz > 0) && envDepth === 0) return rates;
     const delay = voiceParams.delayVibLFO ?? 0;
     const modDelay = voiceParams.delayModLFO ?? 0;
-    const twoPiF = 2 * Math.PI * freqHz;
-    const modTwoPiF = 2 * Math.PI * modFreqHz;
     // Modulation envelope pitch (SF2 modEnvToPitch): the TA bake used
     // to drop it, so baked modes played at the base pitch while the
     // worklet/none paths swept. Cents follow the same shape as
@@ -10825,7 +10832,11 @@ export class Player<
     const envDelay = voiceParams.delayModEnv ?? 0;
     const envAttack = Math.max(voiceParams.attackModEnv ?? 0, 1e-4);
     const envHoldEnd = envDelay + envAttack + (voiceParams.holdModEnv ?? 0);
-    const envDecay = Math.max(voiceParams.decayModEnv ?? 0, 1e-4);
+    const envDecay = Math.max(
+      (voiceParams.decayModEnv ?? 0) *
+        (1 - Math.max(0, Math.min(1, voiceParams.sustainModEnv ?? 0))),
+      1e-4,
+    );
     const envSustain = envDepth * (1 - (voiceParams.sustainModEnv ?? 0));
     const envReleaseTau = Math.max(
       (voiceParams.releaseModEnv ?? 0) * envelopeCurve,
@@ -10852,9 +10863,9 @@ export class Player<
       return envLevelAt(t);
     };
     const centsAt = (t: number): number =>
-      (depth !== 0 && t >= delay ? depth * Math.sin(twoPiF * (t - delay)) : 0) +
+      (depth !== 0 && t >= delay ? depth * triWave(freqHz * (t - delay)) : 0) +
       (modDepth !== 0 && t >= modDelay
-        ? modDepth * Math.sin(modTwoPiF * (t - modDelay))
+        ? modDepth * triWave(modFreqHz * (t - modDelay))
         : 0) +
       envCentsAt(t);
     if (rates) {
@@ -10923,9 +10934,12 @@ export class Player<
     const delay = voiceParams.delayVolEnv;
     const attackEnd = delay + voiceParams.attackVolEnv;
     const holdEnd = attackEnd + voiceParams.holdVolEnv;
-    const decayEnd = holdEnd + voiceParams.decayVolEnv;
+    // SF2: decayVolEnv is the time for a 100 dB fall, so the sustain
+    // level is reached after decay * (sustain dB / 100).
+    const decayDur = voiceParams.decayVolEnv *
+      Math.max(0, voiceParams.sustainVolEnv);
+    const decayEnd = holdEnd + decayDur;
     const attackDur = voiceParams.attackVolEnv;
-    const decayDur = voiceParams.decayVolEnv;
     const releaseDur = voiceParams.releaseVolEnv;
     const invSr = 1 / sampleRate;
     // Reconstruct envelope level at note-off with the same curve used in the
@@ -11041,7 +11055,7 @@ export class Player<
       if (f > 0) {
         for (let i = Math.ceil(d * sampleRate); i < length; i++) {
           const cb = (voiceParams.modLfoToVolume ?? 0) *
-            Math.sin(2 * Math.PI * f * (i / sampleRate - d));
+            triWave(f * (i / sampleRate - d));
           gains[i] *= Math.pow(10, -cb / 200);
         }
       }
@@ -11082,9 +11096,10 @@ export class Player<
     const delay = voiceParams.delayModEnv;
     const attackEnd = delay + voiceParams.attackModEnv;
     const holdEnd = attackEnd + voiceParams.holdModEnv;
-    const decayEnd = holdEnd + voiceParams.decayModEnv;
+    const decayDur = voiceParams.decayModEnv *
+      (1 - Math.max(0, Math.min(1, voiceParams.sustainModEnv)));
+    const decayEnd = holdEnd + decayDur;
     const attackDur = voiceParams.attackModEnv;
-    const decayDur = voiceParams.decayModEnv;
     const releaseDur = voiceParams.releaseModEnv;
     const invSr = 1 / sampleRate;
     // Item 4: fill a caller-provided scratch buffer instead of allocating.
@@ -11169,7 +11184,7 @@ export class Player<
       if (f > 0) {
         for (let i = Math.ceil(d * sampleRate); i < length; i++) {
           const cents = (voiceParams.modLfoToFilterFc ?? 0) *
-            Math.sin(2 * Math.PI * f * (i / sampleRate - d));
+            triWave(f * (i / sampleRate - d));
           freqs[i] = this.clampCutoffFrequency(
             freqs[i] * Math.pow(2, cents / 1200),
           );
@@ -15437,7 +15452,7 @@ export class Player<
 
     const zonePan = voiceParams.pan;
     const chPan = channel.state.panMSB;
-    const pan = Math.max(-1, Math.min(1, zonePan * 2 + (chPan - 0.5) * 2));
+    const pan = Math.max(-1, Math.min(1, zonePan * 2 + (chPan - 64 / 127) * 2));
 
     const detuneCents = channel.detune + (voiceParams.detune || 0);
     const playbackRate = voiceParams.playbackRate *
@@ -15471,7 +15486,10 @@ export class Player<
       delay: voiceParams.delayVolEnv,
       attack: Math.max(1e-4, voiceParams.attackVolEnv),
       hold: voiceParams.holdVolEnv,
-      decay: Math.max(1e-4, voiceParams.decayVolEnv),
+      decay: Math.max(
+        1e-4,
+        voiceParams.decayVolEnv * Math.max(0, voiceParams.sustainVolEnv),
+      ),
       sustain: Math.max(0, Math.min(1, sustainLin)),
       release: Math.max(1e-4, voiceParams.releaseVolEnv),
       // Filter
@@ -15482,7 +15500,10 @@ export class Player<
       delayModEnv: voiceParams.delayModEnv,
       attackModEnv: Math.max(1e-4, voiceParams.attackModEnv),
       holdModEnv: voiceParams.holdModEnv,
-      decayModEnv: Math.max(1e-4, voiceParams.decayModEnv),
+      decayModEnv: Math.max(
+        1e-4,
+        voiceParams.decayModEnv * (1 - modSustainLevel),
+      ),
       sustainModEnv: modSustainLevel,
       releaseModEnv: Math.max(1e-4, voiceParams.releaseModEnv),
       modEnvToPitch: voiceParams.modEnvToPitch,

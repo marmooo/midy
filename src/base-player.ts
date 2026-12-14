@@ -75,7 +75,8 @@ function keynumScaledSecond(
   timecents: number,
   keynumScale: number,
 ): number {
-  return timecentToSecond(timecents + (key - 60) * keynumScale);
+  // SF2: hold/decay times decrease per key number above 60.
+  return timecentToSecond(timecents + (60 - key) * keynumScale);
 }
 
 function getPlaybackRate(
@@ -1138,15 +1139,23 @@ export const FULLY_OPEN_FILTER_CENTS = 13500;
 //   - BiquadFilterNode: pass resonanceDb as Q
 //   - renderSampleTypedArray: pass q (linear) into biquadLowpassCoeffs
 //
-//   resonanceDb = cB/10
+//   resonanceDb = cB/10 - 3.01
 //   q_lin       = 10^(resonanceDb/20)
 //   dcGain      = 1/√q_lin   // keep resonant peaks from raising overall level
+//
+// The -3.01 shift is the EMU/FluidSynth convention (fluid_iir_filter
+// q_from_dB): SF2 Q in dB is the resonance peak height above the
+// non-resonant response, so Q=0dB means q_lin=1/√2 (Butterworth, no
+// hump, -3dB at Fc) rather than q_lin=1. Without the shift the peak
+// sits ~1.5dB too high at Q=100cB and ~1.3dB at Q=200cB when Fc is
+// near a strong partial (measured against FluidSynth).
 export function sf2FilterQ(
   centibels: number,
 ): { q: number; resonanceDb: number; dcGain: number } {
   let resonanceDb = centibels / 10;
   if (resonanceDb < 0) resonanceDb = 0;
   if (resonanceDb > 96) resonanceDb = 96;
+  resonanceDb -= 3.01;
   const qLin = Math.pow(10, resonanceDb / 20);
   const q = Math.max(0.001, qLin);
   const dcGain = 1 / Math.sqrt(q);
@@ -2870,7 +2879,10 @@ export class BasePlayer<
     const attackDur = Math.max(voiceParams.attackVolEnv, 0);
     const attackVolEnvTime = delayVolEnvTime + attackDur;
     const holdVolEnvTime = attackVolEnvTime + voiceParams.holdVolEnv;
-    const decayDur = Math.max(voiceParams.decayVolEnv, 0);
+    const decayDur = Math.max(
+      voiceParams.decayVolEnv * Math.max(0, voiceParams.sustainVolEnv),
+      0,
+    );
     const decayEnd = holdVolEnvTime + decayDur;
     const g = note.volumeEnvelopeNode.gain;
     g.cancelScheduledValues(scheduleTime);
@@ -3652,7 +3664,7 @@ export class BasePlayer<
     const delay = vp.delayVolEnv;
     const attack = vp.attackVolEnv;
     const hold = vp.holdVolEnv;
-    const decay = vp.decayVolEnv;
+    const decay = vp.decayVolEnv * Math.max(0, vp.sustainVolEnv);
     if (tRel <= delay) return 1e-6;
     if (tRel <= delay + attack) {
       const frac = (tRel - delay) / Math.max(attack, 1e-9);
@@ -4282,7 +4294,7 @@ export class BasePlayer<
           const voiceGain = Math.max(0, baseAtten * gain);
           const pan = Math.max(
             -1,
-            Math.min(1, zonePan * 2 + (chPan - 0.5) * 2),
+            Math.min(1, zonePan * 2 + (chPan - 64 / 127) * 2),
           );
           engine.setVoiceParams(voiceId, { gain: voiceGain, pan });
         }

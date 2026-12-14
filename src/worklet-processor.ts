@@ -22,6 +22,13 @@ export const WORKLET_PROCESSOR_SOURCE = `
 const MAX_VOICES = ${WORKLET_MAX_VOICES};
 const NAME = ${JSON.stringify(MIDY_WORKLET_NAME)};
 const TWO_PI = Math.PI * 2;
+
+// SF2 LFO waveform: triangle (phase in radians, starts at 0 rising).
+function triWavePhase(phaseRad) {
+  const p = phaseRad / TWO_PI;
+  const f = p - Math.floor(p);
+  return f < 0.25 ? 4 * f : f < 0.75 ? 2 - 4 * f : 4 * f - 4;
+}
 const FULLY_OPEN_CENTS = 13500;
 // Update LFO / pitch scale / filter Fc every N samples (block-rate).
 // At 48kHz, N=8 ≈ 0.17ms — inaudible for LFO while cutting sin/pow cost ~8×.
@@ -346,8 +353,14 @@ class MidySynthProcessor extends AudioWorkletProcessor {
       const cpuPct = processCount > 0 && quantumMs > 0
         ? (avgProcMs / quantumMs) * 100
         : 0;
+      let detail = "";
+      for (let i = 0; i < this.activeSlots.length && i < 24; i++) {
+        const v = this.voices[this.activeSlots[i]];
+        detail += v.voiceId + ":s" + v.envStage + ":e" + v.envLevel.toFixed(2) + ":r" + (v.releasing ? 1 : 0) + ":f" + Math.round((v.releaseFrame - currentFrame) / sampleRate * 1000) + " ";
+      }
       this.port.postMessage({
         type: "stats",
+        detail,
         active: this.activeSlots.length,
         peakActive: this.peakActive,
         samples: this.samples.size,
@@ -658,6 +671,7 @@ class MidySynthProcessor extends AudioWorkletProcessor {
 
   handleNoteOff(msg) {
     const v = this.voiceById.get(msg.voiceId | 0);
+    this.port.postMessage({ type: "debug", message: "noteOff id=" + msg.voiceId + " found=" + (v ? 1 : 0) + " active=" + (v && v.active ? 1 : 0) + " releasing=" + (v && v.releasing ? 1 : 0) + " durMs=" + (v ? Math.round((Math.floor((+msg.when) * sampleRate) - v.startFrame) / sampleRate * 1000) : -1) });
     if (!v || !v.active || v.releasing) return;
     if (msg.release != null) v.release = Math.max(1e-4, +msg.release);
     const when = +msg.when;
@@ -1222,14 +1236,14 @@ class MidySynthProcessor extends AudioWorkletProcessor {
               modLfo = 0;
               if (v.modLfoAge >= v.modLfoDelay && v.modLfoFreq > 0 &&
                 (v.needsPitchMod || v.needsVolLfo)) {
-                modLfo = Math.sin(v.modLfoPhase);
+                modLfo = triWavePhase(v.modLfoPhase);
                 v.modLfoPhase += TWO_PI * v.modLfoFreq * blockDt;
                 if (v.modLfoPhase > TWO_PI) v.modLfoPhase -= TWO_PI;
               }
               vibLfo = 0;
               if (v.vibLfoAge >= v.vibLfoDelay && v.vibLfoFreq > 0 &&
                 v.vibLfoToPitch !== 0) {
-                vibLfo = Math.sin(v.vibLfoPhase);
+                vibLfo = triWavePhase(v.vibLfoPhase);
                 v.vibLfoPhase += TWO_PI * v.vibLfoFreq * blockDt;
                 if (v.vibLfoPhase > TWO_PI) v.vibLfoPhase -= TWO_PI;
               }
@@ -1350,14 +1364,14 @@ class MidySynthProcessor extends AudioWorkletProcessor {
               v.vibLfoAge += blockDt;
               modLfo = 0;
               if (v.modLfoAge >= v.modLfoDelay && v.modLfoFreq > 0) {
-                modLfo = Math.sin(v.modLfoPhase);
+                modLfo = triWavePhase(v.modLfoPhase);
                 v.modLfoPhase += TWO_PI * v.modLfoFreq * blockDt;
                 if (v.modLfoPhase > TWO_PI) v.modLfoPhase -= TWO_PI;
               }
               vibLfo = 0;
               if (v.vibLfoAge >= v.vibLfoDelay && v.vibLfoFreq > 0 &&
                 v.vibLfoToPitch !== 0) {
-                vibLfo = Math.sin(v.vibLfoPhase);
+                vibLfo = triWavePhase(v.vibLfoPhase);
                 v.vibLfoPhase += TWO_PI * v.vibLfoFreq * blockDt;
                 if (v.vibLfoPhase > TWO_PI) v.vibLfoPhase -= TWO_PI;
               }

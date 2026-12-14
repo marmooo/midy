@@ -131,7 +131,7 @@ Deno.test("vibrato depth: resolved vibLfoToPitch wins, else CC1 * 50", () => {
   assertEquals(p.depth(vpWith({ vibLfoToPitch: 0 }), undefined), 0);
 });
 
-Deno.test("vibrato rate curve: 1.0 before delay, sine after", () => {
+Deno.test("vibrato rate curve: 1.0 before delay, triangle after", () => {
   const p = makePlayer();
   const length = SR; // 1 s
   const delay = 0.5;
@@ -146,16 +146,18 @@ Deno.test("vibrato rate curve: 1.0 before delay, sine after", () => {
   if (!curve) throw new Error("expected a vibrato curve");
   assertEquals(curve.length, length);
   const period = 1 / freqHz;
-  // Reference: the same sine the realtime OscillatorNode produces, evaluated
-  // at each sample's exact time (the LFO frequency is 4.999 Hz, not exactly
-  // 5 Hz, so period points do not land exactly on samples — compare against
-  // the reference value at the sample time, not against 1.0).
+  // Reference: the SF2 LFO waveform is a triangle (as in FluidSynth),
+  // evaluated at each sample's exact time (the LFO frequency is
+  // 4.999 Hz, not exactly 5 Hz, so period points do not land exactly
+  // on samples — compare against the reference value at the sample
+  // time, not against 1.0).
+  const triWave = (x: number): number => {
+    const p = x - Math.floor(x);
+    return p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4;
+  };
   const refRate = (t: number): number => {
     if (t < delay) return 1;
-    return Math.pow(
-      2,
-      (depth * Math.sin(2 * Math.PI * freqHz * (t - delay))) / 1200,
-    );
+    return Math.pow(2, (depth * triWave(freqHz * (t - delay))) / 1200);
   };
   for (
     const t of [
@@ -176,8 +178,8 @@ Deno.test("vibrato rate curve: 1.0 before delay, sine after", () => {
   }
   // Before the delay the LFO has not started: rate exactly 1.
   assertEquals(curve[Math.round(0.25 * SR)], 1);
-  // Quarter period after the delay: sin(π/2) = 1 → max rate (within a
-  // sample of the exact quarter point).
+  // Quarter period after the delay: triangle peak = 1 → max rate
+  // (within a sample of the exact quarter point).
   const rate = (cents: number) => Math.pow(2, cents / 1200);
   assertAlmostEquals(
     curve[Math.round((delay + period / 4) * SR)],
@@ -201,12 +203,13 @@ Deno.test("vibrato rate curve: multiplies into an existing bend curve", () => {
   const out = p.vibrato(bend, vp, stateWith(0), length, SR);
   assertEquals(out, bend); // multiplied in place, same buffer
   const period = 1 / freqHz;
+  const triWave = (x: number): number => {
+    const p = x - Math.floor(x);
+    return p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4;
+  };
   const refRate = (t: number): number => {
     if (t < delay) return 1;
-    return Math.pow(
-      2,
-      (depth * Math.sin(2 * Math.PI * freqHz * (t - delay))) / 1200,
-    );
+    return Math.pow(2, (depth * triWave(freqHz * (t - delay))) / 1200);
   };
   assertEquals(bend[Math.round(0.25 * SR)], 2);
   for (

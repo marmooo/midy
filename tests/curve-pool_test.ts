@@ -145,9 +145,12 @@ function refAdsr(
   const delay = voiceParams.delayVolEnv;
   const attackEnd = delay + voiceParams.attackVolEnv;
   const holdEnd = attackEnd + voiceParams.holdVolEnv;
-  const decayEnd = holdEnd + voiceParams.decayVolEnv;
+  // SF2: decayVolEnv is the time for a 100 dB fall; reaching the
+  // sustain level (sustainVolEnv * 100 dB down) takes
+  // decayVolEnv * sustainVolEnv.
+  const decayDur = voiceParams.decayVolEnv * voiceParams.sustainVolEnv;
+  const decayEnd = holdEnd + decayDur;
   const attackDur = voiceParams.attackVolEnv;
-  const decayDur = voiceParams.decayVolEnv;
   const releaseDur = voiceParams.releaseVolEnv;
   const invSr = 1 / sampleRate;
   let gainAtNoteOff: number;
@@ -309,9 +312,12 @@ function refFilterFreqs(
   const delay = voiceParams.delayModEnv;
   const attackEnd = delay + voiceParams.attackModEnv;
   const holdEnd = attackEnd + voiceParams.holdModEnv;
-  const decayEnd = holdEnd + voiceParams.decayModEnv;
+  // SF2: decayModEnv is the time for a full-range fall; reaching the
+  // sustain level takes decayModEnv * (1 - sustainModEnv).
+  const decayDur = voiceParams.decayModEnv *
+    (1 - voiceParams.sustainModEnv);
+  const decayEnd = holdEnd + decayDur;
   const attackDur = voiceParams.attackModEnv;
-  const decayDur = voiceParams.decayModEnv;
   const releaseDur = voiceParams.releaseModEnv;
   const invSr = 1 / sampleRate;
   const freqAt = (t: number): number => {
