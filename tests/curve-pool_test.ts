@@ -141,12 +141,12 @@ function refAdsr(
   const attackVolume = cbToRatio(-voiceParams.initialAttenuation) *
     attenuationScale;
   const sustainVolume = attackVolume *
-    cbToRatio(-1000 * voiceParams.sustainVolEnv);
+    cbToRatio(-960 * voiceParams.sustainVolEnv);
   const delay = voiceParams.delayVolEnv;
   const attackEnd = delay + voiceParams.attackVolEnv;
   const holdEnd = attackEnd + voiceParams.holdVolEnv;
-  // SF2: decayVolEnv is the time for a 100 dB fall; reaching the
-  // sustain level (sustainVolEnv * 100 dB down) takes
+  // SF2: decayVolEnv is the time for a 96 dB fall (EMU 960cB); reaching the
+  // sustain level (sustainVolEnv * 96 dB down) takes
   // decayVolEnv * sustainVolEnv.
   const decayDur = voiceParams.decayVolEnv * voiceParams.sustainVolEnv;
   const decayEnd = holdEnd + decayDur;
@@ -238,8 +238,8 @@ Deno.test("ADSR gains match the per-sample reference (cap off)", () => {
   // Spot checks on the constant stretches.
   assertEquals(got[0], 0); // delay
   // Sustain is NOT 0.5: sustainVolEnv is interpreted as
-  // cbToRatio(-1000 * sustainVolEnv), i.e. cbToRatio(-500) here.
-  const sustain = cbToRatio(-1000 * 0.5);
+  // cbToRatio(-960 * sustainVolEnv), i.e. cbToRatio(-480) here.
+  const sustain = cbToRatio(-960 * 0.5);
   assertAlmostEquals(got[Math.floor(0.4 * 44100)], sustain, 1e-6);
 });
 

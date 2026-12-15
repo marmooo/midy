@@ -91,6 +91,7 @@ export function estimatePitchHz(
   })();
   if (energy0 <= 0) return null;
 
+  const scores = new Float64Array(maxLag + 1);
   let bestLag = -1;
   let bestScore = -Infinity;
   for (let lag = minLag; lag <= maxLag; lag++) {
@@ -100,6 +101,7 @@ export function estimatePitchHz(
       sum += (frame[i] - mean) * (frame[i + lag] - mean);
     }
     const normalized = sum / energy0;
+    scores[lag] = normalized;
     if (normalized > bestScore) {
       bestScore = normalized;
       bestLag = lag;
@@ -110,7 +112,21 @@ export function estimatePitchHz(
   // period later; a low best score means "no clear pitch found" (silence,
   // noise, or something too short/complex to call a fundamental on).
   if (bestLag <= 0 || bestScore < 0.3) return null;
-  return sampleRate / bestLag;
+  // Parabolic interpolation around the peak lag: integer lags quantize
+  // pitch to sr/lag steps (51.7 cents per step at 1400 Hz), which made
+  // A/B comparisons flip by a whole step on waveform differences alone.
+  let refinedLag = bestLag;
+  if (bestLag > minLag && bestLag < maxLag) {
+    const a = scores[bestLag - 1];
+    const b = scores[bestLag];
+    const c = scores[bestLag + 1];
+    const denom = a - 2 * b + c;
+    if (denom !== 0) {
+      const shift = 0.5 * (a - c) / denom;
+      if (Math.abs(shift) <= 1) refinedLag = bestLag + shift;
+    }
+  }
+  return sampleRate / refinedLag;
 }
 
 /** MIDI note number -> frequency in Hz (A4 = MIDI 69 = 440Hz, equal temperament). */

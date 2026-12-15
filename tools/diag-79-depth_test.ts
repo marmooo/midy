@@ -114,6 +114,7 @@ Deno.test("Ocarina depth and wet tail", async (t) => {
   }
   let noteWet = 0;
   let chunkWet = 0;
+  let workletWet = 0;
   for (const [rev, cho] of [[91, 64], [91, 0], [0, 64]] as const) {
     const midiPath = `${OUT_DIR}/depth79-${rev}-${cho}.mid`;
     await Deno.writeFile(
@@ -219,15 +220,21 @@ Deno.test("Ocarina depth and wet tail", async (t) => {
         chunkWet = wet;
       }
       if (cacheMode === "worklet" && rev === 91 && cho === 0) {
+        workletWet = wet;
         // Regression guard for the tile send averaging bug: chunk used to
-        // sit ~20dB above note here. Note/worklet tails fluctuate between
-        // runs (realtime capture, release remnants), so only the guarded
-        // direction (chunk much louder than note) fails the test.
-        if (chunkWet - noteWet > 6) {
+        // sit ~20dB above the exact-send modes here. The deep tail window
+        // (3.3-5.5s, -70..-85dB) is comb-mode sparse, so single-mode tail
+        // levels swing by +-10dB between runs when the input spectrum
+        // shifts; the worklet tail is run-stable. Guard against the
+        // louder of the two exact-send references (note, worklet): the
+        // averaging bug put chunk ~14-20dB above both, while observed
+        // run-to-run gaps stay below 0dB against this reference.
+        const refWet = Math.max(noteWet, workletWet);
+        if (chunkWet - refWet > 6) {
           throw new Error(
-            `chunk wetTail ${chunkWet.toFixed(1)} vs note ${
-              noteWet.toFixed(1)
-            }`,
+            `chunk wetTail ${chunkWet.toFixed(1)} vs exact-send ref ${
+              refWet.toFixed(1)
+            } (note ${noteWet.toFixed(1)}, worklet ${workletWet.toFixed(1)})`,
           );
         }
       }

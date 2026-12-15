@@ -890,14 +890,15 @@ export class Midy extends MidyGM2 {
       (n.filterDcGain || 1) *
       (1 + this.getChannelAmplitudeControl(ch));
     const sustainVolume = attackVolume *
-      cbToRatio(-1000 * voiceParams.sustainVolEnv);
+      cbToRatio(-960 * voiceParams.sustainVolEnv);
     const delayVolEnvTime = startTime + voiceParams.delayVolEnv;
     const attackTime = this.getRelativeKeyBasedValue(ch, noteNumber, 73) * 2;
     const attackVolEnvTime = delayVolEnvTime +
       voiceParams.attackVolEnv * attackTime;
     const holdVolEnvTime = attackVolEnvTime + voiceParams.holdVolEnv;
     const decayTime = this.getRelativeKeyBasedValue(ch, noteNumber, 75) * 2;
-    const decayDuration = voiceParams.decayVolEnv * decayTime;
+    const decayDuration = voiceParams.decayVolEnv *
+      voiceParams.sustainVolEnv * decayTime;
     n.volumeEnvelopeNode.gain
       .cancelScheduledValues(scheduleTime)
       .setValueAtTime(0, startTime)
@@ -1308,7 +1309,8 @@ export class Midy extends MidyGM2 {
     const attackModEnvTime = delayModEnvTime +
       voiceParams.attackModEnv * attackTime;
     const holdModEnvTime = attackModEnvTime + voiceParams.holdModEnv;
-    const decayDuration = voiceParams.decayModEnv * decayTime;
+    const decayDuration = voiceParams.decayModEnv *
+      voiceParams.sustainModEnv * decayTime;
     n.adjustedBaseFreq = baseFreq;
     n.filterEnvelopeNode.frequency
       .cancelScheduledValues(scheduleTime)

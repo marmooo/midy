@@ -759,10 +759,12 @@ class MidySynthProcessor extends AudioWorkletProcessor {
       case ENV_RELEASE: {
         v.envTime += dt;
         const startLevel = v._relStart != null ? v._relStart : (v._relStart = v.envLevel || 1e-6);
-        // SF2 releaseVolEnv is time for 100dB drop: exponential, matching
+        // SF2 releaseVolEnv is time for 96dB drop (EMU 960cB): exponential, matching
         // TA bake (tau = release * envelopeCurve). Linear stayed far too
         // loud for most of the release.
-        v.envLevel = startLevel * Math.exp(-v.envTime / (v.release * 0.0868589));
+        // 0.09048 = envelopeCurve = 1 / (-ln(10^(-960/200))) = 1 / (4.8 * ln(10)):
+        // exp(-t / (release * 0.09048)) falls 96 dB at t = release.
+        v.envLevel = startLevel * Math.exp(-v.envTime / (v.release * 0.09048));
         if (v.envTime >= v.release || v.envLevel < 1e-5) {
           v.envStage = ENV_DONE;
           v.envLevel = 0;
@@ -835,10 +837,12 @@ class MidySynthProcessor extends AudioWorkletProcessor {
       case ENV_RELEASE: {
         v.envTime += dt;
         const startLevel = v._relStart != null ? v._relStart : (v._relStart = v.envLevel || 1e-6);
-        // SF2 releaseVolEnv is time for 100dB drop: exponential, matching
+        // SF2 releaseVolEnv is time for 96dB drop (EMU 960cB): exponential, matching
         // TA bake (tau = release * envelopeCurve). Linear stayed far too
         // loud for most of the release.
-        v.envLevel = startLevel * Math.exp(-v.envTime / (v.release * 0.0868589));
+        // 0.09048 = envelopeCurve = 1 / (-ln(10^(-960/200))) = 1 / (4.8 * ln(10)):
+        // exp(-t / (release * 0.09048)) falls 96 dB at t = release.
+        v.envLevel = startLevel * Math.exp(-v.envTime / (v.release * 0.09048));
         if (v.envTime >= v.release || v.envLevel < 1e-5) {
           v.envStage = ENV_DONE;
           v.envLevel = 0;

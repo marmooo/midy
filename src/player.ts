@@ -2175,7 +2175,7 @@ export class Player<
 
   /**
    * Raw classification releaseTail (seconds): releaseVolEnv * envelopeCurve * 5.
-   * SF2 releaseVolEnv is the time for a 100dB drop; the product is a
+   * SF2 releaseVolEnv is the time for a 96dB drop (EMU 960cB); the product is a
    * conservative "practically done" estimate used by tile cost / classify.
    */
   protected rawReleaseTailSec(
@@ -2203,7 +2203,7 @@ export class Player<
 
   /**
    * Wall-clock release duration (seconds) for offline ADSR buffer length
-   * and gain curves. SF2 uses releaseVolEnv as the 100dB-time buffer extent.
+   * and gain curves. SF2 uses releaseVolEnv as the 96dB-time buffer extent.
    * When playReleaseCap is on, caps to maxReleaseTailSec and adds the kill
    * fade so the buffer ends after a short ramp to zero.
    */
@@ -2211,7 +2211,7 @@ export class Player<
     if (!this.playReleaseCap || this.maxReleaseTailSec <= 0) {
       return releaseVolEnv;
     }
-    // releaseVolEnv is SF2 100dB-time (seconds of buffer after note-off).
+    // releaseVolEnv is SF2 96dB-time (seconds of buffer after note-off).
     // Cap wall-clock release to maxReleaseTailSec; only then append kill fade.
     if (releaseVolEnv <= this.maxReleaseTailSec) {
       return releaseVolEnv;
@@ -3145,9 +3145,17 @@ export class Player<
     state: ArrayLike<number>,
   ): { gainL: number; gainR: number } {
     const pan0 = state[128 + 10] ?? (64 / 127);
-    // Volume/expression: channel owns absolute SF2 gain (see updateChannelVolume).
+    const vol0 = state[128 + 7] ?? DEFAULT_VOLUME_MSB;
+    const expr0 = state[128 + 11] ?? DEFAULT_EXPRESSION_MSB;
+    // Volume/expression: channel owns SF2 gain (see updateChannelVolume);
+    // attenuation excludes CC7/CC11, so dry mix gains carry it here.
+    const channelGain = sf2VolumeExprGain(vol0, expr0) /
+      DEFAULT_SF2_VOLUME_EXPR_GAIN;
     const { gainLeft, gainRight } = this.panToGain(pan0);
-    return { gainL: gainLeft, gainR: gainRight };
+    return {
+      gainL: channelGain * gainLeft,
+      gainR: channelGain * gainRight,
+    };
   }
 
   /** Mix scales for a chunk note: unity if mix-baked, else from state. */
@@ -10834,7 +10842,7 @@ export class Player<
     const envHoldEnd = envDelay + envAttack + (voiceParams.holdModEnv ?? 0);
     const envDecay = Math.max(
       (voiceParams.decayModEnv ?? 0) *
-        (1 - Math.max(0, Math.min(1, voiceParams.sustainModEnv ?? 0))),
+        Math.max(0, Math.min(1, voiceParams.sustainModEnv ?? 0)),
       1e-4,
     );
     const envSustain = envDepth * (1 - (voiceParams.sustainModEnv ?? 0));
@@ -10930,12 +10938,12 @@ export class Player<
     const attackVolume = cbToRatio(-voiceParams.initialAttenuation) *
       attenuationScale;
     const sustainVolume = attackVolume *
-      cbToRatio(-1000 * voiceParams.sustainVolEnv);
+      cbToRatio(-960 * voiceParams.sustainVolEnv);
     const delay = voiceParams.delayVolEnv;
     const attackEnd = delay + voiceParams.attackVolEnv;
     const holdEnd = attackEnd + voiceParams.holdVolEnv;
-    // SF2: decayVolEnv is the time for a 100 dB fall, so the sustain
-    // level is reached after decay * (sustain dB / 100).
+    // SF2: decayVolEnv is the time for a 96 dB fall (EMU 960cB), so the sustain
+    // level is reached after decay * (sustain dB / 96).
     const decayDur = voiceParams.decayVolEnv *
       Math.max(0, voiceParams.sustainVolEnv);
     const decayEnd = holdEnd + decayDur;
@@ -11096,8 +11104,12 @@ export class Player<
     const delay = voiceParams.delayModEnv;
     const attackEnd = delay + voiceParams.attackModEnv;
     const holdEnd = attackEnd + voiceParams.holdModEnv;
+    // Modenv level falls 1 -> (1 - sustainModEnv), so the decay
+    // segment spans decayModEnv * sustainModEnv (full decay time
+    // covers a fall to 0). Using (1 - sustainModEnv) inverted this:
+    // sustainModEnv=1 (e.g. piano) jumped to base instantly.
     const decayDur = voiceParams.decayModEnv *
-      (1 - Math.max(0, Math.min(1, voiceParams.sustainModEnv)));
+      Math.max(0, Math.min(1, voiceParams.sustainModEnv));
     const decayEnd = holdEnd + decayDur;
     const attackDur = voiceParams.attackModEnv;
     const releaseDur = voiceParams.releaseModEnv;
@@ -15458,7 +15470,7 @@ export class Player<
     const playbackRate = voiceParams.playbackRate *
       Math.pow(2, detuneCents / 1200);
 
-    const sustainLin = cbToRatio(-1000 * voiceParams.sustainVolEnv);
+    const sustainLin = cbToRatio(-960 * voiceParams.sustainVolEnv);
 
     // Filter Q (linear) + DC gain compensation, same as TypedArray bake path.
     const { q: filterQ, dcGain: filterDcGain } = sf2FilterQ(

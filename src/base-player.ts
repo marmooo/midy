@@ -279,10 +279,11 @@ export function getVoiceParams(
     sampleModes: staticGenerators.get("sampleModes"),
     exclusiveClass: staticGenerators.get("exclusiveClass"),
   };
-  // Absolute CC7/CC11 onset levels come from SF2 default modulators (same
-  // path as FluidSynth). Channel gain carries only the *relative* square-law
-  // change from DEFAULT_SF2_VOLUME_EXPR_GAIN (GM CC7=100, CC11=127) so mid-note drops match
-  // fluid_conv.c without double-applying attenuation at the default level.
+  // CC7/CC11 amplitude is owned by channel gain (updateChannelVolume,
+  // mix gains, worklet voice gain: sf2VolumeExprGain / DEFAULT). The
+  // CC7/CC11 modulator contribution is therefore stripped from
+  // initialAttenuation below; leaving it in applied the square-law
+  // drop twice (attenuation + channel gain) in none/note modes.
   //
   // Pitch wheel (controller type 14) is owned by channel.detune / the
   // almost-simple rate curve — same rationale as setPitchBend avoiding
@@ -318,8 +319,20 @@ export function getVoiceParams(
   // effective = staticAtten * 0.4 + (afterModulators - staticAtten)
   {
     const staticAtten = staticGenerators.get("initialAttenuation");
-    const afterMod = generators.get("initialAttenuation");
-    const modDelta = afterMod - staticAtten;
+    // Measure attenuation with CC7/CC11 at the GM defaults (100/127),
+    // where channel gain (sf2VolumeExprGain / DEFAULT) is 1, so
+    // modDelta keeps only the default-level CC7/CC11 contribution and
+    // channel gain carries every deviation from it. Stripping to
+    // CC7=127 instead would raise every render by the 41.5 cB default
+    // contribution vs FluidSynth. This also strips CC7/CC11
+    // amount-source dependence beyond the defaults, which channel
+    // gain cannot reproduce (rare in banks; FluidSynth would apply it).
+    const stateBase = stateForMods.slice();
+    stateBase[128 + 7] = DEFAULT_VOLUME_MSB;
+    stateBase[128 + 11] = DEFAULT_EXPRESSION_MSB;
+    const attAtBase = voice.transformAllParams(stateBase)
+      .get("initialAttenuation");
+    const modDelta = attAtBase - staticAtten;
     generators.set("initialAttenuation", staticAtten * 0.4 + modDelta);
   }
 
@@ -1120,7 +1133,11 @@ export function sf2ModulatorVolumeExprGain(
 // starting from full scale (release). Both reference the same 100dB/100%
 // change from full scale, so decay and release share one curve constant
 // — used for both the Volume and Modulation envelopes.
-export const envelopeCurve = 1 / (-Math.log(cbToRatio(-1000)));
+// EMU8000 / FluidSynth peak attenuation is 960 cB (96 dB), not the
+// SF2 text's 1000 cB: envelope decay/release fall 96 dB over the
+// generator time (FluidSynth FLUID_PEAK_ATTENUATION). Sustain levels
+// likewise scale by 960 (cbToRatio(-960 * sustainVolEnv)).
+export const envelopeCurve = 1 / (-Math.log(cbToRatio(-960)));
 
 // https://www.synthfont.com/sfspec24.pdf
 // SF2 spec's defined maximum (and default) value for the initialFilterFc
@@ -1353,6 +1370,35 @@ export class BasePlayer<
   // the JS reference alone often does not release the underlying PCM until
   // the source node itself is torn down with buffer reassigned.
   private scratchBufferForNeuter: AudioBuffer | null = null;
+
+  // SF2 LFO waveform: triangle starting at 0 rising (EMU8000 / FluidSynth),
+  // matching triWave in player.ts and triWavePhase in the worklet. The
+  // built-in OscillatorNode types cannot express this phase ("triangle"
+  // starts at -1), so the realtime LFOs use a PeriodicWave built from the
+  // triangle's Fourier series: (8/pi^2) * sum (-1)^k sin((2k+1)t)/(2k+1)^2.
+  // With 128 coefficients the series stays within 0.32% of the exact
+  // triangle (peak 0.9968); normalization is disabled so the amplitude
+  // matches the TA/worklet paths instead of being rescaled to peak 1.
+  private triangleLfoWave: PeriodicWave | null = null;
+
+  protected getTriangleLfoWave(): PeriodicWave {
+    if (!this.triangleLfoWave) {
+      const n = 128;
+      const real = new Float32Array(n);
+      const imag = new Float32Array(n);
+      const scale = 8 / (Math.PI * Math.PI);
+      for (let h = 1; h < n; h += 2) {
+        const k = (h - 1) / 2;
+        imag[h] = scale * (k % 2 === 0 ? 1 : -1) / (h * h);
+      }
+      this.triangleLfoWave = this.audioContext.createPeriodicWave(
+        real,
+        imag,
+        { disableNormalization: true },
+      );
+    }
+    return this.triangleLfoWave;
+  }
 
   static channelSettings = {
     detune: 0,
@@ -2872,7 +2918,7 @@ export class BasePlayer<
       1e-6,
     );
     const sustainVolume = Math.max(
-      attackVolume * cbToRatio(-1000 * voiceParams.sustainVolEnv),
+      attackVolume * cbToRatio(-960 * voiceParams.sustainVolEnv),
       1e-6,
     );
     const delayVolEnvTime = startTime + voiceParams.delayVolEnv;
@@ -2960,7 +3006,10 @@ export class BasePlayer<
           .setValueAtTime(rate, delayT)
           .exponentialRampToValueAtTime(peekRate, attackT)
           .setValueAtTime(peekRate, holdT)
-          .exponentialRampToValueAtTime(sustainRate, holdT + vp.decayModEnv);
+          .exponentialRampToValueAtTime(
+            sustainRate,
+            holdT + Math.max(vp.decayModEnv * vp.sustainModEnv, 1e-4),
+          );
       }
       return;
     }
@@ -2985,7 +3034,10 @@ export class BasePlayer<
     const delayModEnvTime = note.startTime + voiceParams.delayModEnv;
     const attackModEnvTime = delayModEnvTime + voiceParams.attackModEnv;
     const holdModEnvTime = attackModEnvTime + voiceParams.holdModEnv;
-    const decayDuration = voiceParams.decayModEnv;
+    const decayDuration = Math.max(
+      voiceParams.decayModEnv * voiceParams.sustainModEnv,
+      1e-4,
+    );
     bufferSource.playbackRate
       .setValueAtTime(baseRate, delayModEnvTime)
       .exponentialRampToValueAtTime(peekRate, attackModEnvTime)
@@ -3024,7 +3076,10 @@ export class BasePlayer<
     const delayModEnvTime = startTime + voiceParams.delayModEnv;
     const attackModEnvTime = delayModEnvTime + voiceParams.attackModEnv;
     const holdModEnvTime = attackModEnvTime + voiceParams.holdModEnv;
-    const decayDuration = voiceParams.decayModEnv;
+    const decayDuration = Math.max(
+      voiceParams.decayModEnv * voiceParams.sustainModEnv,
+      1e-4,
+    );
     note.adjustedBaseFreq = adjustedBaseFreq;
     note.filterEnvelopeNode.frequency
       .cancelScheduledValues(scheduleTime)
@@ -3046,6 +3101,7 @@ export class BasePlayer<
     if (!src) return;
     note.modLfo = new OscillatorNode(audioContext, {
       frequency: this.centToHz(voiceParams.freqModLFO),
+      periodicWave: this.getTriangleLfoWave(),
     });
     note.modLfoToPitch = new GainNode(audioContext);
     note.modLfoToVolume = new GainNode(audioContext);
@@ -3660,7 +3716,7 @@ export class BasePlayer<
     const dc = note.filterDcGain || 1;
     const attackVolume = cbToRatio(-vp.initialAttenuation) * dc;
     const sustainVolume = attackVolume *
-      cbToRatio(-1000 * vp.sustainVolEnv);
+      cbToRatio(-960 * vp.sustainVolEnv);
     const delay = vp.delayVolEnv;
     const attack = vp.attackVolEnv;
     const hold = vp.holdVolEnv;
@@ -3693,11 +3749,11 @@ export class BasePlayer<
     heldLevel: number,
   ): void {
     const held = Math.max(heldLevel, 1e-6);
-    // SF2 releaseVolEnv is the time for a 100 dB drop; zero means instantaneous.
+    // SF2 releaseVolEnv is the time for a 96 dB drop (EMU 960cB); zero means instantaneous.
     // Use a 1-sample floor only to keep AudioParam automation well-defined.
     const dur = Math.max(releaseDur, 1e-4);
     const floor = 1e-5;
-    // SF2: τ such that exp(-t/τ) falls 100 dB when t = releaseDur.
+    // SF2: τ such that exp(-t/τ) falls 96 dB when t = releaseDur.
     const tau = Math.max(dur * envelopeCurve, 1e-4);
     try {
       // cancelAndHoldAtTime freezes the current automation value at endTime
@@ -4130,6 +4186,7 @@ export class BasePlayer<
     }
     note.vibLfo = new OscillatorNode(audioContext, {
       frequency: this.centToHz(voiceParams.freqVibLFO),
+      periodicWave: this.getTriangleLfoWave(),
     });
     note.vibLfoToPitch = new GainNode(audioContext);
     this.setVibLfoToPitch(channel, note, scheduleTime);
@@ -4260,8 +4317,9 @@ export class BasePlayer<
 
   updateChannelVolume(channel: TChannel, scheduleTime: number): void {
     const state = channel.state;
-    // Relative square-law vs GM default. Absolute onset lives in modulators;
-    // at default volume this factor is 1 (no double application).
+    // Square-law vs GM default (CC7=100, CC11=127). Channel gain is
+    // the sole CC7/CC11 owner: getVoiceParams strips their modulator
+    // contribution from initialAttenuation.
     const abs = sf2VolumeExprGain(state.volumeMSB, state.expressionMSB);
     const gain = abs / DEFAULT_SF2_VOLUME_EXPR_GAIN;
 

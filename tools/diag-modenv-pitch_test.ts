@@ -106,7 +106,7 @@ function buildModEnvSf2(): Uint8Array {
         ["EOI", 2],
       ], [20, 2]),
     ),
-    chunk("ibag", recs([[0, 0], [2, 0], [14, 0]], [2, 2])),
+    chunk("ibag", recs([[0, 0], [2, 0], [13, 1]], [2, 2])),
     chunk("imod", recs([[0, 0, 0, 0, 0]], [2, 2, 2, 2, 2])),
     chunk(
       "igen",

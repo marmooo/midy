@@ -2317,11 +2317,12 @@ export class MidyGM2 extends Player<Note, Channel> {
     const attackVolume = cbToRatio(-voiceParams.initialAttenuation) *
       (1 + this.getAmplitudeControl(channel));
     const sustainVolume = attackVolume *
-      cbToRatio(-1000 * voiceParams.sustainVolEnv);
+      cbToRatio(-960 * voiceParams.sustainVolEnv);
     const delayVolEnvTime = startTime + voiceParams.delayVolEnv;
     const attackVolEnvTime = delayVolEnvTime + voiceParams.attackVolEnv;
     const holdVolEnvTime = attackVolEnvTime + voiceParams.holdVolEnv;
-    const decayDuration = voiceParams.decayVolEnv;
+    const decayDuration = voiceParams.decayVolEnv *
+      voiceParams.sustainVolEnv;
     note.volumeEnvelopeNode.gain
       .cancelScheduledValues(scheduleTime)
       .setValueAtTime(0, startTime)
@@ -2434,7 +2435,10 @@ export class MidyGM2 extends Player<Note, Channel> {
     const delayModEnvTime = startTime + voiceParams.delayModEnv;
     const attackModEnvTime = delayModEnvTime + voiceParams.attackModEnv;
     const holdModEnvTime = attackModEnvTime + voiceParams.holdModEnv;
-    const decayDuration = voiceParams.decayModEnv;
+    const decayDuration = Math.max(
+      voiceParams.decayModEnv * voiceParams.sustainModEnv,
+      1e-4,
+    );
     note.adjustedBaseFreq = adjustedBaseFreq;
     note.filterEnvelopeNode.frequency
       .cancelScheduledValues(scheduleTime)
@@ -2467,6 +2471,8 @@ export class MidyGM2 extends Player<Note, Channel> {
     if (!voiceParams || !bufferSource) return;
     note.vibLfo = new OscillatorNode(audioContext, {
       frequency: this.centToHz(voiceParams.freqVibLFO),
+      // SF2 LFO waveform is a 0-rising triangle (see BasePlayer).
+      periodicWave: this.getTriangleLfoWave(),
     });
     note.vibLfo.start(note.startTime + voiceParams.delayVibLFO);
     note.vibLfoToPitch = new GainNode(audioContext);
