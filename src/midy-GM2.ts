@@ -272,6 +272,8 @@ const defaultControlValues = new Int8Array([
 // attenuation [or, for the Modulation Envelope, zero value] were reached"
 // starting from full scale (release). Both reference the same 100dB/100%
 // change from full scale, so decay and release share one curve constant
+// (EMU8000/FluidSynth peak attenuation is 960 cB, not the SF2 text's
+// 1000 cB; see envelopeCurve in base-player.ts)
 // — used identically across every cache mode ("none"/
 // "segment"/"full") for both the Volume and Modulation envelopes.
 
@@ -2588,7 +2590,9 @@ export class MidyGM2 extends Player<Note, Channel> {
           Q: resonanceDb,
         });
       } else {
-        note.filterDcGain = 1;
+        // Keep the SF2 p.59 filter gain even when bypassing the
+        // filter (see base-player).
+        note.filterDcGain = sf2FilterQ(voiceParams.initialFilterQ).dcGain;
         note.filterEnvelopeNode = null;
       }
       if (isPortamento) {

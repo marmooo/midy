@@ -1030,8 +1030,10 @@ class MidySynthProcessor extends AudioWorkletProcessor {
         this.statSimpleVQ++;
         v.rateScale = baseRate > 0 ? baseRate : 1;
         const rate = v.rateScale;
-        const gPanL = v.gain * v.panL * mg;
-        const gPanR = v.gain * v.panR * mg;
+        // simplePath implies the filter is bypassed; the SF2 p.59
+        // filter gain (1/sqrt(q)) still applies (see basePan below).
+        const gPanL = v.gain * v.panL * mg * v.filterDcGain;
+        const gPanR = v.gain * v.panR * mg * v.filterDcGain;
         const pcmL = sample.pcmL;
         const pcmR = sample.pcmR;
         const len = sample.length;
@@ -1183,9 +1185,15 @@ class MidySynthProcessor extends AudioWorkletProcessor {
         const le = sample.loopEnd;
         const loopLen = loop ? (le - ls) : 0;
         let phase = v.phase;
-        const basePanL = v.gain * v.panL * mg;
-        const basePanR = v.gain * v.panR * mg;
         const filtOn = v.filterEnabled;
+        // SF2 p.59 filter gain (1/sqrt(q)) applies even when the
+        // filter is bypassed as fully open (EMU/FluidSynth keep it in
+        // the filter coefficients at any Fc); processFilterInPlace
+        // applies it on the filtered path, so fold it into the base
+        // gain here for the bypassed path.
+        const dcGain = filtOn ? 1 : v.filterDcGain;
+        const basePanL = v.gain * v.panL * mg * dcGain;
+        const basePanR = v.gain * v.panR * mg * dcGain;
         let rate = v.rateScale > 0 ? v.rateScale : (baseRate > 0 ? baseRate : 1);
         let volLfo = v.volLfo;
 

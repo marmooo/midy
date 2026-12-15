@@ -307,9 +307,12 @@ export class Player<
    *   at low velocity — ≤ ~0.3 dB at v≥60, ~0.5 dB at v≈32, ~1 dB at
    *   v≈16 (larger only on near-silent notes).
    * - Filter (initialFilterFc): error = 2400/127 ≈ 18.9 cents per
-   *   velocity unit, uniform at any velocity — ≤ ~38 cents (2.2% in
-   *   frequency) at step 4. It shifts the whole filter envelope, not
-   *   just a static cutoff.
+   *   velocity unit — ≤ ~38 cents (2.2% in frequency) at step 4. The
+   *   SF2 default modulator is switch-gated (inactive below velocity
+   *   64), so the default error is 0 there; quantization never rounds
+   *   across the switch threshold (see quantizedVelocity), which would
+   *   otherwise jump the contribution by ~1190 cents. It shifts the
+   *   whole filter envelope, not just a static cutoff.
    * Loudness JND is ~0.5–1 dB for isolated tones and ~1–3 dB for one
    * voice in a mix (simultaneous masking within critical bands plus
    * temporal masking); cutoff JND is ~1–3% isolated and ~2–4x higher
@@ -3914,7 +3917,18 @@ export class Player<
     if (step <= 1) return velocity;
     const stepEff = step * this.velocityMax / 127;
     const q = Math.round(velocity / stepEff) * stepEff;
-    return Math.min(this.velocityMax, Math.max(1, Math.round(q)));
+    let qv = Math.min(this.velocityMax, Math.max(1, Math.round(q)));
+    // Never cross the SF2 default velocity->filterFc switch threshold
+    // (inactive below velocity 64, i.e. normalized 0.5): the default
+    // contribution jumps by ~1190 cents there, so rounding 62/63 up to
+    // 64 would bake a far darker filter than the note's own velocity.
+    // Clamping to the same side keeps the quantization error at the
+    // usual ~19 cents per velocity unit. Cache key and bake both go
+    // through this function, so they stay in agreement.
+    const half = this.velocityMax / 2;
+    if (velocity < half && qv >= half) qv = Math.ceil(half) - 1;
+    else if (velocity >= half && qv < half) qv = Math.ceil(half);
+    return qv;
   }
 
   /**
@@ -3922,9 +3936,10 @@ export class Player<
    * DefaultModulators, ModulatorSource.map), on normalized velocity
    * vn = velocity / velocityMax (0 < vn ≤ 1):
    * - velocity → initialAttenuation, amount 960, concave, direction=1:
-   *   contribution = 960 * (-(20/96)*log10(vn)) = -200*log10(vn) cB.
-   * - velocity → initialFilterFc, amount -2400, linear, direction=1:
-   *   contribution = -2400*(1 - vn) cents.
+   *   contribution = 960 * (-(400/960)*log10(vn)) = -400*log10(vn) cB.
+   * - velocity → initialFilterFc, amount -2400, linear, direction=1,
+   *   with a switch amount source (SF2 8.4.2): the contribution is
+   *   -2400*(1 - vn) cents at velocity >= 64 (vn >= 0.5) and 0 below.
    * Both are additive on the generator value, so the delta between two
    * velocities is exact regardless of other modulators. Normalized form
    * keeps the formulas valid for MIDI 2.0 16-bit velocities too.
@@ -3936,6 +3951,8 @@ export class Player<
   }
 
   private static velocityFilterCentsNorm(vn: number): number {
+    // Switch amount source: inactive below velocity 64 (vn < 0.5).
+    if (vn < 0.5) return 0;
     return -2400 * (1 - Math.min(1, Math.max(0, vn)));
   }
 
@@ -9679,12 +9696,15 @@ export class Player<
       voiceParams.initialFilterQ,
       voiceParams.modEnvToFilterFc,
     );
-    let filterDcGain = 1;
+    // The SF2 p.59 filter gain (1/sqrt(q)) applies even when the
+    // filter coefficients are skipped as fully open: EMU/FluidSynth
+    // keep it in the filter at any Fc, so fully-open notes would
+    // otherwise lose ~1.5 dB at Q=0.
+    const qDc = sf2FilterQ(voiceParams.initialFilterQ);
+    const filterDcGain = qDc.dcGain;
     let filterQ = Math.SQRT1_2;
     if (filterAudible) {
-      const qDc = sf2FilterQ(voiceParams.initialFilterQ);
       filterQ = qDc.q;
-      filterDcGain = qDc.dcGain;
     }
 
     const tEnv0 = performance.now();
@@ -9745,7 +9765,7 @@ export class Player<
       );
     }
     // Item 6: vibrato LFO (pitch-only). The TA path had no LFO, so
-    // vibrato was silently dropped; fold the sine into the rate curve
+    // vibrato was silently dropped; fold the triangle LFO into the rate curve
     // (multiplied into the bend curve when present, otherwise the
     // vibrato curve itself). The pooled "rates" scratch is used only
     // when there is no bend curve to multiply into.
@@ -10801,12 +10821,13 @@ export class Player<
 
   /**
    * Fold the vibrato LFO into a per-sample rate curve (item 6). The
-   * realtime path runs a sine OscillatorNode at centToHz(freqVibLFO),
-   * started after delayVibLFO, into bufferSource.detune (cents); the TA
-   * path had no LFO, so vibrato was silently dropped. This computes the
-   * same sine — 0 before the delay, depth * sin(2πf(t − delay)) after —
-   * as a rate multiplier 2^(cents/1200), the same machinery as the
-   * pitch-bend rate curve.
+   * realtime path runs a triangle OscillatorNode (PeriodicWave, see
+   * getTriangleLfoWave) at centToHz(freqVibLFO), started after
+   * delayVibLFO, into bufferSource.detune (cents); the TA path had no
+   * LFO, so vibrato was silently dropped. This computes the same
+   * triangle — 0 before the delay, depth * triWave(f(t − delay))
+   * after — as a rate multiplier 2^(cents/1200), the same machinery
+   * as the pitch-bend rate curve.
    *
    * When `rates` (e.g. the pitch-bend curve) is given, the vibrato is
    * multiplied into it in place and returned. When it is null, the curve
@@ -13655,12 +13676,15 @@ export class Player<
       voiceParams.initialFilterQ,
       voiceParams.modEnvToFilterFc,
     );
-    let filterDcGain = 1;
+    // The SF2 p.59 filter gain (1/sqrt(q)) applies even when the
+    // filter coefficients are skipped as fully open: EMU/FluidSynth
+    // keep it in the filter at any Fc, so fully-open notes would
+    // otherwise lose ~1.5 dB at Q=0.
+    const qDc = sf2FilterQ(voiceParams.initialFilterQ);
+    const filterDcGain = qDc.dcGain;
     let filterQ = Math.SQRT1_2;
     if (filterAudible) {
-      const qDc = sf2FilterQ(voiceParams.initialFilterQ);
       filterQ = qDc.q;
-      filterDcGain = qDc.dcGain;
     }
 
     let channelGain = 1;
@@ -13753,7 +13777,7 @@ export class Player<
       );
     }
     // Item 6: vibrato LFO (pitch-only). The TA path had no LFO, so
-    // vibrato was silently dropped; fold the sine into the rate curve
+    // vibrato was silently dropped; fold the triangle LFO into the rate curve
     // (multiplied into the bend curve when present, otherwise the
     // vibrato curve itself). The pooled "rates" scratch is used only
     // when there is no bend curve to multiply into.
@@ -14195,12 +14219,15 @@ export class Player<
       voiceParams.initialFilterQ,
       voiceParams.modEnvToFilterFc,
     );
-    let filterDcGain = 1;
+    // The SF2 p.59 filter gain (1/sqrt(q)) applies even when the
+    // filter coefficients are skipped as fully open: EMU/FluidSynth
+    // keep it in the filter at any Fc, so fully-open notes would
+    // otherwise lose ~1.5 dB at Q=0.
+    const qDc = sf2FilterQ(voiceParams.initialFilterQ);
+    const filterDcGain = qDc.dcGain;
     let filterQ = Math.SQRT1_2;
     if (filterAudible) {
-      const qDc = sf2FilterQ(voiceParams.initialFilterQ);
       filterQ = qDc.q;
-      filterDcGain = qDc.dcGain;
     }
 
     // Channel pan when baking mix (volume/expression via SF2 modulators).
@@ -14264,7 +14291,7 @@ export class Player<
       );
     }
     // Item 6: vibrato LFO (pitch-only). The TA path had no LFO, so
-    // vibrato was silently dropped; fold the sine into the rate curve
+    // vibrato was silently dropped; fold the triangle LFO into the rate curve
     // (multiplied into the bend curve when present, otherwise the
     // vibrato curve itself). The pooled "rates" scratch is used only
     // when there is no bend curve to multiply into.
@@ -14850,7 +14877,10 @@ export class Player<
           Q: resonanceDb,
         });
       } else {
-        note.filterDcGain = 1;
+        // Keep the SF2 p.59 filter gain even when bypassing the filter
+        // (see base-player): fully-open notes would otherwise lose
+        // ~1.5 dB at Q=0 vs EMU/FluidSynth.
+        note.filterDcGain = sf2FilterQ(voiceParams.initialFilterQ).dcGain;
         note.filterEnvelopeNode = null;
       }
       this.setVolumeEnvelope(channel, note, now);

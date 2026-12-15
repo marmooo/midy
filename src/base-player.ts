@@ -3184,7 +3184,11 @@ export class BasePlayer<
         Q: resonanceDb,
       });
     } else {
-      note.filterDcGain = 1;
+      // SF2 p.59 filter gain (sqrt(1/Q)) applies even when the filter
+      // itself is bypassed as fully open: EMU/FluidSynth keep the
+      // 1/sqrt(q) gain in the filter coefficients at any Fc, so
+      // skipping it here would drop fully-open notes by ~1.5 dB at Q=0.
+      note.filterDcGain = sf2FilterQ(voiceParams.initialFilterQ).dcGain;
       note.filterEnvelopeNode = null;
     }
     this.setVolumeEnvelope(channel, note, now);
