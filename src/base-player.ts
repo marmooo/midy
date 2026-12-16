@@ -480,6 +480,21 @@ export class Note {
   /** Voice id inside WorkletEngine when cacheMode === "worklet". */
   workletVoiceId: number | null = null;
   /**
+   * Worklet param updates (CC7/CC11/pan/pitchbend/sends) received
+   * before the worklet voice exists. Timeline lookahead can process
+   * a CC while the note's async setup is still pending; flushed by
+   * the worklet noteOn path once the voiceId is assigned.
+   */
+  workletPendingParams: {
+    when: number;
+    gain?: number;
+    pan?: number;
+    playbackRate?: number;
+    revSend?: number;
+    choSend?: number;
+    delSend?: number;
+  }[] | null = null;
+  /**
    * Set by hard steal / force-stop paths. Distinct from lookAhead noteOff
    * (ending only): a killed note must not start a worklet voice after a
    * late sample upload.
@@ -2866,15 +2881,6 @@ export class BasePlayer<
     // as updateChannelVolume). Without this, live MIDI / MPE under the
     // 0.7.4 "live → worklet when cacheMode !== none" route never hears
     // setPitchBend / setPitchBendRange.
-    const engine = (this as unknown as {
-      workletEngine?: {
-        setVoiceParams: (
-          id: number,
-          p: { gain?: number; pan?: number; playbackRate?: number },
-        ) => void;
-      } | null;
-    }).workletEngine;
-
     for (let i = 0; i < 128; i++) {
       const stack = channel.activeNotes[i];
       if (!stack) continue;
@@ -2888,12 +2894,10 @@ export class BasePlayer<
           continue;
         }
 
-        const voiceId = note.workletVoiceId;
-        if (voiceId == null || !engine) continue;
         const baseRate = note.voiceParams?.playbackRate ?? 1;
         const detuneCents = this.calcNoteDetune(channel, note);
         const playbackRate = baseRate * Math.pow(2, detuneCents / 1200);
-        engine.setVoiceParams(voiceId, { playbackRate });
+        this.queueWorkletParams(note, { playbackRate }, scheduleTime);
       }
     }
   }
@@ -4319,6 +4323,131 @@ export class BasePlayer<
     };
   }
 
+  /**
+   * Push a worklet param update, or stash it on the note when the
+   * worklet voice does not exist yet (async note setup pending).
+   * Stashed entries are flushed at voiceId assignment.
+   */
+  queueWorkletParams(
+    note: TNote,
+    params: {
+      gain?: number;
+      pan?: number;
+      playbackRate?: number;
+      revSend?: number;
+      choSend?: number;
+      delSend?: number;
+    },
+    when: number,
+  ): void {
+    const engine = (this as unknown as {
+      workletEngine?: {
+        setVoiceParams: (
+          id: number,
+          p: typeof params,
+          when?: number,
+        ) => void;
+      } | null;
+    }).workletEngine;
+    const voiceId = note.workletVoiceId;
+    if (engine && voiceId != null) {
+      engine.setVoiceParams(voiceId, params, when);
+      return;
+    }
+    // Stash only when this note can still become a worklet voice:
+    // worklet cache mode, or a voiceId/engine already exists. In
+    // other modes the stash would never be flushed.
+    const cacheMode = (this as unknown as { cacheMode?: string })
+      .cacheMode;
+    if (cacheMode !== "worklet" && !engine && voiceId == null) return;
+    if (!note.workletPendingParams) note.workletPendingParams = [];
+    note.workletPendingParams.push({ when, ...params });
+    if (note.workletPendingParams.length > 128) {
+      note.workletPendingParams.splice(
+        0,
+        note.workletPendingParams.length - 128,
+      );
+    }
+  }
+
+  /**
+   * Push CC7/CC11/pan into each active worklet voice on the channel.
+   * Channel gain nodes are not in the worklet path (worklet →
+   * masterVolume), so subclasses overriding updateChannelVolume
+   * (MidyGM2, Midy) must call this as well: their overrides shadow
+   * the base implementation, and without this push mid-note
+   * CC7/CC11/pan updates never reach worklet voices. `gain` is the
+   * channel CC gain without any amplitude-control effect factor,
+   * matching the gain computed at worklet noteOn.
+   */
+  pushWorkletChannelVolume(
+    channel: TChannel,
+    gain: number,
+    chPan: number,
+    scheduleTime: number,
+  ): void {
+    const stacks = channel.activeNotes;
+    for (let i = 0; i < stacks.length; i++) {
+      const stack = stacks[i];
+      if (!stack) continue;
+      for (let j = 0; j < stack.length; j++) {
+        const note = stack[j] as {
+          workletVoiceId?: number | null;
+          workletBaseAtten?: number;
+          workletZonePan?: number;
+        };
+        const baseAtten = note.workletBaseAtten ?? 1;
+        const zonePan = note.workletZonePan ?? 0;
+        const voiceGain = Math.max(0, baseAtten * gain);
+        const pan = Math.max(
+          -1,
+          Math.min(1, zonePan * 2 + (chPan - 64 / 127) * 2),
+        );
+        this.queueWorkletParams(
+          note as unknown as TNote,
+          { gain: voiceGain, pan },
+          scheduleTime,
+        );
+      }
+    }
+  }
+
+  /** Key-based (drum) variant of pushWorkletChannelVolume. */
+  pushWorkletKeyVolume(
+    channel: TChannel,
+    keyNumber: number,
+    gain: number,
+    chPan: number,
+    scheduleTime: number,
+  ): void {
+    const stacks = channel.activeNotes;
+    for (let i = 0; i < stacks.length; i++) {
+      const stack = stacks[i];
+      if (!stack) continue;
+      for (let j = 0; j < stack.length; j++) {
+        const note = stack[j] as {
+          noteNumber?: number;
+          workletVoiceId?: number | null;
+          workletBaseAtten?: number;
+          workletZonePan?: number;
+        };
+        if (note.noteNumber !== keyNumber) continue;
+        const baseAtten = note.workletBaseAtten ?? 1;
+        const zonePan = note.workletZonePan ?? 0;
+        const voiceGain = Math.max(0, baseAtten * gain);
+        const pan = Math.max(
+          -1,
+          Math.min(1, zonePan * 2 + (chPan - 64 / 127) * 2),
+        );
+        this.queueWorkletParams(
+          note as unknown as TNote,
+          { gain: voiceGain, pan },
+          scheduleTime,
+        );
+      }
+    }
+  }
+
   updateChannelVolume(channel: TChannel, scheduleTime: number): void {
     const state = channel.state;
     // Square-law vs GM default (CC7=100, CC11=127). Channel gain is
@@ -4327,41 +4456,7 @@ export class BasePlayer<
     const abs = sf2VolumeExprGain(state.volumeMSB, state.expressionMSB);
     const gain = abs / DEFAULT_SF2_VOLUME_EXPR_GAIN;
 
-    // Worklet mode: push gain/pan into each active worklet voice on this channel.
-    // Channel gain nodes are not in the path (worklet → masterVolume).
-    const engine = (this as unknown as {
-      workletEngine?: {
-        setVoiceParams: (
-          id: number,
-          p: { gain?: number; pan?: number; playbackRate?: number },
-        ) => void;
-      } | null;
-    }).workletEngine;
-    if (engine) {
-      const chPan = state.panMSB;
-      const stacks = channel.activeNotes;
-      for (let i = 0; i < stacks.length; i++) {
-        const stack = stacks[i];
-        if (!stack) continue;
-        for (let j = 0; j < stack.length; j++) {
-          const note = stack[j] as {
-            workletVoiceId?: number | null;
-            workletBaseAtten?: number;
-            workletZonePan?: number;
-          };
-          const voiceId = note.workletVoiceId;
-          if (voiceId == null) continue;
-          const baseAtten = note.workletBaseAtten ?? 1;
-          const zonePan = note.workletZonePan ?? 0;
-          const voiceGain = Math.max(0, baseAtten * gain);
-          const pan = Math.max(
-            -1,
-            Math.min(1, zonePan * 2 + (chPan - 64 / 127) * 2),
-          );
-          engine.setVoiceParams(voiceId, { gain: voiceGain, pan });
-        }
-      }
-    }
+    this.pushWorkletChannelVolume(channel, gain, state.panMSB, scheduleTime);
 
     if (!channel.gainL) return;
     const { gainLeft, gainRight } = this.panToGain(state.panMSB);

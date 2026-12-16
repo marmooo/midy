@@ -935,10 +935,10 @@ export class Midy extends MidyGM2 {
 
   setDelaySend(channel: Channel, note: Note, scheduleTime: number): void {
     const level = this.calcDelaySendLevel(channel, note);
-    if (note.workletVoiceId != null && this.workletEngine) {
-      this.workletEngine.setVoiceEffectSends(note.workletVoiceId, {
-        delay: level,
-      });
+    if (
+      (this as unknown as { cacheMode?: string }).cacheMode === "worklet"
+    ) {
+      this.queueWorkletParams(note, { delSend: level }, scheduleTime);
       return;
     }
     note.delaySend = this.updateNoteSendGain(
@@ -1364,12 +1364,17 @@ export class Midy extends MidyGM2 {
     scheduleTime: number,
   ): void {
     const ch = channel as unknown as Channel;
-    if (!ch.gainL) return;
     const state = ch.state as ControllerState;
     const effect = this.getChannelAmplitudeControl(ch);
-    const gain = (sf2VolumeExprGain(state.volume, state.expression) /
-      DEFAULT_SF2_VOLUME_EXPR_GAIN) *
-      (1 + effect);
+    const baseGain = sf2VolumeExprGain(state.volume, state.expression) /
+      DEFAULT_SF2_VOLUME_EXPR_GAIN;
+    const gain = baseGain * (1 + effect);
+    // Worklet voices sit behind masterVolume, not the channel gain
+    // nodes; push the update into them (this override shadows the
+    // base-class push). Gain excludes the effect factor, matching
+    // the gain computed at worklet noteOn.
+    this.pushWorkletChannelVolume(ch, baseGain, state.pan, scheduleTime);
+    if (!ch.gainL) return;
     const { gainLeft, gainRight } = this.panToGain(state.pan);
     const timeConstant = this.perceptualSmoothingTime / 5;
     ch.gainL.gain
@@ -1386,14 +1391,11 @@ export class Midy extends MidyGM2 {
     scheduleTime: number,
   ): void {
     const ch = channel as unknown as Channel;
-    const gainL = ch.keyBasedGainLs[keyNumber];
-    if (!gainL) return;
-    const gainR = ch.keyBasedGainRs[keyNumber]!;
     const state = ch.state as ControllerState;
     const effect = this.getChannelAmplitudeControl(ch);
-    const defaultGain = (sf2VolumeExprGain(state.volume, state.expression) /
-      DEFAULT_SF2_VOLUME_EXPR_GAIN) *
-      (1 + effect);
+    const baseGain = sf2VolumeExprGain(state.volume, state.expression) /
+      DEFAULT_SF2_VOLUME_EXPR_GAIN;
+    const defaultGain = baseGain * (1 + effect);
     const defaultPan = state.pan;
     const keyBasedVolume = this.getKeyBasedValue(ch, keyNumber, 7);
     const gain = (0 <= keyBasedVolume)
@@ -1401,6 +1403,17 @@ export class Midy extends MidyGM2 {
       : defaultGain;
     const keyBasedPan = this.getKeyBasedValue(ch, keyNumber, 10);
     const pan = (0 <= keyBasedPan) ? keyBasedPan / 127 : defaultPan;
+    // Worklet drum voices are not behind the key-based gain nodes.
+    this.pushWorkletKeyVolume(
+      ch,
+      keyNumber,
+      (0 <= keyBasedVolume) ? baseGain * keyBasedVolume / 64 : baseGain,
+      pan,
+      scheduleTime,
+    );
+    const gainL = ch.keyBasedGainLs[keyNumber];
+    if (!gainL) return;
+    const gainR = ch.keyBasedGainRs[keyNumber]!;
     const { gainLeft, gainRight } = this.panToGain(pan);
     gainL.gain
       .cancelScheduledValues(scheduleTime)

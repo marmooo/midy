@@ -536,10 +536,23 @@ export class WorkletEngine {
     this.post({ type: "setVoiceLimit", value: n > 0 ? n : 0 });
   }
 
-  /** Dynamic gain / pan / playbackRate update (channel CC). */
+  /**
+   * Dynamic gain / pan / playbackRate update (channel CC).
+   * `when` is an AudioContext time; the processor applies the update
+   * at that frame (required for offline renders, where every message
+   * is delivered before rendering starts). Omit for immediate.
+   */
   setVoiceParams(
     voiceId: number,
-    params: { gain?: number; pan?: number; playbackRate?: number },
+    params: {
+      gain?: number;
+      pan?: number;
+      playbackRate?: number;
+      revSend?: number;
+      choSend?: number;
+      delSend?: number;
+    },
+    when?: number,
   ): void {
     this.post({
       type: "setVoiceParams",
@@ -547,6 +560,10 @@ export class WorkletEngine {
       gain: params.gain,
       pan: params.pan,
       playbackRate: params.playbackRate,
+      revSend: params.revSend,
+      choSend: params.choSend,
+      delSend: params.delSend,
+      when,
     });
   }
 
@@ -557,6 +574,7 @@ export class WorkletEngine {
   setVoiceEffectSends(
     voiceId: number,
     sends: { reverb?: number; chorus?: number; delay?: number },
+    when?: number,
   ): void {
     // Per-voice sends: the processor scales this voice's contribution
     // to each send bus by its own level (no shared max bus).
@@ -566,6 +584,7 @@ export class WorkletEngine {
       revSend: sends.reverb,
       choSend: sends.chorus,
       delSend: sends.delay,
+      when,
     });
   }
 

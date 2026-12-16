@@ -161,6 +161,12 @@ class Voice {
     this.revSend = 0;
     this.choSend = 0;
     this.delSend = 0;
+    // Scheduled setVoiceParams entries ({frame, gain, pan, ...}),
+    // applied in process() when their frame arrives. Offline renders
+    // deliver every message before rendering starts, so immediate
+    // application would either drop updates for not-yet-active
+    // voices or apply them from frame 0.
+    this.pendingParams = null;
 
     // Volume envelope
     this.envStage = ENV_IDLE;
@@ -215,6 +221,7 @@ class Voice {
     this.vibLfoAge = 0;
 
     this.startFrame = 0;
+    this.startWhen = 0;
     this.releaseFrame = -1; // absolute frame to enter release; -1 = none
     this._relStart = undefined;
     this._modRelStart = undefined;
@@ -465,9 +472,84 @@ class MidySynthProcessor extends AudioWorkletProcessor {
     }
   }
 
+  // Convert a main-side time to a processor frame for voice v.
+  // Times are song-relative; anchor at the voice's startWhen.
+  paramFrame(v, when) {
+    if (when == null) return currentFrame;
+    const base = v.startWhen != null ? v.startWhen : 0;
+    return v.startFrame + Math.round((+when - base) * sampleRate);
+  }
+
   handleSetVoiceParams(msg) {
     const v = this.voiceById.get(msg.voiceId | 0);
-    if (!v || !v.active) return;
+    if (!v) {
+      // Params can arrive before the noteOn message is processed
+      // (main-side CC processed during lookahead). Keep them by
+      // voiceId; handleNoteOn adopts the queue.
+      if (!this.pendingByVoiceId) this.pendingByVoiceId = new Map();
+      const id = msg.voiceId | 0;
+      let q = this.pendingByVoiceId.get(id);
+      if (!q) {
+        q = [];
+        this.pendingByVoiceId.set(id, q);
+      }
+      const frame = currentFrame;
+      let i = q.length;
+      while (i > 0 && (q[i - 1].when ?? 0) > (msg.when ?? 0)) i--;
+      q.splice(i, 0, {
+        frame: frame,
+        when: msg.when,
+        gain: msg.gain,
+        pan: msg.pan,
+        playbackRate: msg.playbackRate,
+        revSend: msg.revSend,
+        choSend: msg.choSend,
+        delSend: msg.delSend,
+      });
+      if (q.length > 512) q.splice(0, q.length - 512);
+      this.dbg("setVoiceParams queued-pre id=" + id + " frame=" + frame);
+      return;
+    }
+    if (msg.when != null) {
+      const frame = this.paramFrame(v, msg.when);
+      if (frame > currentFrame) {
+        if (!v.pendingParams) v.pendingParams = [];
+        const q = v.pendingParams;
+        // A CC can reach here twice (handler + applyVoiceParams path);
+        // an identical frame+fields entry is a no-op, keep one.
+        for (let j = 0; j < q.length; j++) {
+          const e = q[j];
+          if (
+            e.frame === frame && e.gain === msg.gain &&
+            e.pan === msg.pan && e.playbackRate === msg.playbackRate &&
+            e.revSend === msg.revSend && e.choSend === msg.choSend &&
+            e.delSend === msg.delSend
+          ) return;
+        }
+        // Keep sorted by frame (messages normally arrive in order).
+        let i = q.length;
+        while (i > 0 && q[i - 1].frame > frame) i--;
+        q.splice(i, 0, {
+          frame: frame,
+          gain: msg.gain,
+          pan: msg.pan,
+          playbackRate: msg.playbackRate,
+          revSend: msg.revSend,
+          choSend: msg.choSend,
+          delSend: msg.delSend,
+        });
+        if (q.length > 512) q.splice(0, q.length - 512);
+        this.dbg(
+          "setVoiceParams queued id=" + v.voiceId + " frame=" + frame +
+            " now=" + currentFrame,
+        );
+        return;
+      }
+    }
+    this.applyVoiceParams(v, msg);
+  }
+
+  applyVoiceParams(v, msg) {
     if (msg.gain != null) v.gain = Math.max(0, +msg.gain);
     if (msg.pan != null) {
       const pan = Math.max(-1, Math.min(1, +msg.pan));
@@ -560,6 +642,11 @@ class MidySynthProcessor extends AudioWorkletProcessor {
     // Resolve start frame before alloc (soft cap + lookAhead-safe steal).
     const when0 = +msg.when || currentTime;
     const startFrame0 = Math.max(currentFrame, Math.floor(when0 * sampleRate));
+    // Main-side times are song-relative (scheduleTime = songT +
+    // startDelay - timeOffset), while currentFrame is context-
+    // absolute. Param updates therefore convert relative to this
+    // voice's startWhen/startFrame pair (see paramFrame()).
+    const startWhen0 = when0;
     const v = this.findFreeVoice(startFrame0);
     if (!v) {
       // Soft cap full and only live victims — refuse lookAhead overbook.
@@ -647,6 +734,7 @@ class MidySynthProcessor extends AudioWorkletProcessor {
     v.vibLfoAge = 0;
 
     v.startFrame = startFrame0;
+    v.startWhen = startWhen0;
     // Feature flags: skip sin/pow/modEnv work when depths are inaudible
     // or LFO freq is zero (cannot modulate). Thresholds allow more voices
     // onto simplePath without audible change.
@@ -666,6 +754,18 @@ class MidySynthProcessor extends AudioWorkletProcessor {
     v.rateScale = v.playbackRate * (sample.sampleRate / sampleRate);
     v.volLfo = 1;
     this.voiceById.set(v.voiceId, v);
+    if (this.pendingByVoiceId) {
+      const pre = this.pendingByVoiceId.get(v.voiceId);
+      if (pre && pre.length > 0) {
+        for (const e of pre) e.frame = this.paramFrame(v, e.when);
+        pre.sort((a, b) => a.frame - b.frame);
+        v.pendingParams = pre;
+        this.dbg(
+          "noteOn adopted pre-params id=" + v.voiceId + " n=" + pre.length,
+        );
+      }
+      this.pendingByVoiceId.delete(v.voiceId);
+    }
     this.activateVoice(v);
   }
 
@@ -1019,6 +1119,14 @@ class MidySynthProcessor extends AudioWorkletProcessor {
       if (!v.active || !v.sample) {
         this.releaseSlot(v);
         continue;
+      }
+
+      if (v.pendingParams && v.pendingParams.length > 0) {
+        const q = v.pendingParams;
+        while (q.length > 0 && q[0].frame < frame0 + n) {
+          this.applyVoiceParams(v, q.shift());
+        }
+        if (q.length === 0) v.pendingParams = null;
       }
 
       const sample = v.sample;

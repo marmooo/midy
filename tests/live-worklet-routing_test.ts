@@ -92,7 +92,10 @@ Deno.test({
     );
     const start = text.indexOf("override updateChannelDetune");
     const body = text.slice(start, start + 1500);
-    assertEquals(body.includes("workletVoiceId"), true);
+    // Worklet updates go through queueWorkletParams (which stashes
+    // updates for voices whose async setup is still pending) and
+    // reach the processor as setVoiceParams.
+    assertEquals(body.includes("queueWorkletParams"), true);
     assertEquals(body.includes("setVoiceParams"), true);
   },
 });

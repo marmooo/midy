@@ -15515,6 +15515,15 @@ export class Player<
 
     const voiceId = engine.allocVoiceId();
     note.workletVoiceId = voiceId;
+    // Flush param updates that arrived before the voice existed
+    // (lookahead CC processed during async note setup). The
+    // processor queues them by frame, so timing is preserved.
+    if (note.workletPendingParams && note.workletPendingParams.length > 0) {
+      for (const p of note.workletPendingParams) {
+        engine.setVoiceParams(voiceId, p, p.when);
+      }
+      note.workletPendingParams = null;
+    }
     this.soundingNotes.add(note);
     this.sampleWorkletPolyPeaks();
 

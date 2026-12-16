@@ -141,6 +141,8 @@ export type WorkletSetVoiceParamsMsg = {
   pan?: number;
   /** Absolute playback rate (includes key + detune + pitch bend). */
   playbackRate?: number;
+  /** AudioContext time at which to apply (omit = immediate). */
+  when?: number;
 };
 
 /** Enable/disable verbose processor→main debug posts. */
