@@ -657,6 +657,53 @@ void sc_voice_set_params(
 }
 
 
+/* Mid-note vibrato depth (CC1). Mirrors the JS processor: recompute
+ * the simple-path flags with the same thresholds as sc_voice_on,
+ * and catch the LFO age/phase up to note-on time when the voice
+ * leaves the simple path. */
+void sc_voice_set_vib_depth(int32_t voice_id, float depth_cents) {
+  int32_t i;
+  Voice *v;
+  if (!sc_isfinite(depth_cents)) return;
+  for (i = 0; i < SC_MAX_VOICES; i++) {
+    v = &g_voices[i];
+    if (!v->active || v->voice_id != voice_id) continue;
+    {
+      int32_t was_simple = v->simple_path;
+      int32_t mod_lfo_live = v->mod_lfo_freq > 0;
+      int32_t vib_lfo_live = v->vib_lfo_freq > 0;
+      v->vib_lfo_to_pitch = depth_cents;
+      v->needs_pitch_mod =
+          (v->mod_env_to_pitch > 2.0f || v->mod_env_to_pitch < -2.0f) ||
+          (mod_lfo_live &&
+           (v->mod_lfo_to_pitch > 2.0f || v->mod_lfo_to_pitch < -2.0f)) ||
+          (vib_lfo_live &&
+           (depth_cents > 2.0f || depth_cents < -2.0f));
+      v->needs_vol_lfo = mod_lfo_live &&
+          (v->mod_lfo_to_volume > 1.0f || v->mod_lfo_to_volume < -1.0f);
+      v->needs_mod_env = v->needs_pitch_mod || v->filter_enabled;
+      v->simple_path =
+          !v->filter_enabled && !v->needs_pitch_mod &&
+          !v->needs_vol_lfo && !v->needs_mod_env;
+      if (was_simple && !v->simple_path) {
+        float age = (g_frame0 - v->start_frame) * g_inv_sr;
+        if (age > v->vib_lfo_age) {
+          float t = age - v->vib_lfo_delay;
+          v->vib_lfo_age = age;
+          if (t > 0) {
+            float ph = SC_TWO_PI * v->vib_lfo_freq * t;
+            ph -= SC_TWO_PI * (float)(int32_t)(ph / SC_TWO_PI);
+            v->vib_lfo_phase = ph;
+          } else {
+            v->vib_lfo_phase = 0.0f;
+          }
+        }
+      }
+    }
+    return;
+  }
+}
+
 void sc_all_sound_off(void) {
   int32_t i;
   for (i = 0; i < SC_MAX_VOICES; i++) {
