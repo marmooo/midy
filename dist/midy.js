@@ -641,7 +641,7 @@ var import_midi_file2 = __toESM(require_midi_file());
 // src/base-player.ts
 var import_midi_file = __toESM(require_midi_file());
 
-// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.4/node_modules/@marmooo/soundfont/esm/Constants.js
+// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.6/node_modules/@marmooo/soundfont/esm/Constants.js
 var GeneratorKeys = [
   "startAddrsOffset",
   "endAddrsOffset",
@@ -709,7 +709,7 @@ var GeneratorKeys = [
   "overridingRootKey"
 ];
 
-// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.4/node_modules/@marmooo/soundfont/esm/Modulator.js
+// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.6/node_modules/@marmooo/soundfont/esm/Modulator.js
 var ModulatorSource = class _ModulatorSource {
   constructor(type, polarity, direction, cc, index) {
     Object.defineProperty(this, "type", {
@@ -777,7 +777,7 @@ var ModulatorSource = class _ModulatorSource {
         } else if (absV >= 1) {
           v = Math.sign(v) * 1;
         } else {
-          const concave = -(20 / 96) * Math.log10(1 - absV);
+          const concave = -(400 / 960) * Math.log10(1 - absV);
           v = Math.sign(v) * concave;
         }
         break;
@@ -789,7 +789,7 @@ var ModulatorSource = class _ModulatorSource {
         } else if (absV >= 1) {
           v = Math.sign(v) * 1;
         } else {
-          v = Math.sign(v) * (1 + 20 / 96 * Math.log10(absV));
+          v = Math.sign(v) * (1 + 400 / 960 * Math.log10(absV));
         }
         break;
       }
@@ -804,7 +804,7 @@ var ModulatorSource = class _ModulatorSource {
   }
 };
 
-// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.4/node_modules/@marmooo/soundfont/esm/Stream.js
+// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.6/node_modules/@marmooo/soundfont/esm/Stream.js
 var Stream = class {
   constructor(data3, offset) {
     Object.defineProperty(this, "data", {
@@ -872,7 +872,7 @@ var Stream = class {
   }
 };
 
-// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.4/node_modules/@marmooo/soundfont/esm/WriteStream.js
+// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.6/node_modules/@marmooo/soundfont/esm/WriteStream.js
 var WriteStream = class {
   constructor(initialSize = 1024) {
     Object.defineProperty(this, "data", {
@@ -968,7 +968,7 @@ var WriteStream = class {
   }
 };
 
-// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.4/node_modules/@marmooo/soundfont/esm/RiffWriter.js
+// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.6/node_modules/@marmooo/soundfont/esm/RiffWriter.js
 function writeChunk(type, data3) {
   const padded = (data3.length & 1) === 1;
   const result = new Uint8Array(8 + data3.length + (padded ? 1 : 0));
@@ -983,7 +983,7 @@ function writeChunk(type, data3) {
   return result;
 }
 
-// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.4/node_modules/@marmooo/soundfont/esm/Structs.js
+// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.6/node_modules/@marmooo/soundfont/esm/Structs.js
 var VersionTag = class _VersionTag {
   constructor(major, minor) {
     Object.defineProperty(this, "major", {
@@ -1579,7 +1579,7 @@ var BoundedValue = class {
   }
 };
 
-// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.4/node_modules/@marmooo/soundfont/esm/Generator.js
+// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.6/node_modules/@marmooo/soundfont/esm/Generator.js
 var RangeGeneratorKeys = [
   "keyRange",
   "velRange"
@@ -1874,7 +1874,7 @@ function createDefaultInstrumentGeneratorStore() {
   return store;
 }
 
-// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.4/node_modules/@marmooo/soundfont/esm/AudioData.js
+// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.6/node_modules/@marmooo/soundfont/esm/AudioData.js
 var AudioDataTypes = ["pcm16", "pcm24", "compressed"];
 var AudioTypesSet = new Set(AudioDataTypes);
 var AudioData = class {
@@ -1931,7 +1931,7 @@ var AudioData = class {
   }
 };
 
-// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.4/node_modules/@marmooo/soundfont/esm/Voice.js
+// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.6/node_modules/@marmooo/soundfont/esm/Voice.js
 function buildModulatorIndexes(modulators) {
   const controllerToDestinations = /* @__PURE__ */ new Map();
   const destinationToModulators = /* @__PURE__ */ new Map();
@@ -2158,7 +2158,7 @@ var Voice = class {
   }
 };
 
-// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.4/node_modules/@marmooo/soundfont/esm/RiffParser.js
+// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.6/node_modules/@marmooo/soundfont/esm/RiffParser.js
 function parseChunk(input, offset, bigEndian) {
   const stream2 = new Stream(input, offset);
   const type = stream2.readString(4);
@@ -2202,22 +2202,30 @@ var Chunk = class {
   }
 };
 
-// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.4/node_modules/@marmooo/soundfont/esm/DefaultModulators.js
+// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.6/node_modules/@marmooo/soundfont/esm/DefaultModulators.js
 var DefaultModulators = [
   new ModulatorList(ModulatorSource.parse(1282), 48, 960, ModulatorSource.parse(0), 0),
-  new ModulatorList(ModulatorSource.parse(258), 8, -2400, ModulatorSource.parse(0), 0),
+  new ModulatorList(
+    ModulatorSource.parse(258),
+    8,
+    -2400,
+    // SF2 8.4.2 amount source: velocity, switch, positive — the
+    // modulator is inactive below velocity 64.
+    ModulatorSource.parse(3074),
+    0
+  ),
   new ModulatorList(ModulatorSource.parse(13), 6, 50, ModulatorSource.parse(0), 0),
   new ModulatorList(ModulatorSource.parse(129), 6, 50, ModulatorSource.parse(0), 0),
   new ModulatorList(ModulatorSource.parse(1415), 48, 960, ModulatorSource.parse(0), 0),
   // specification is wrong
   new ModulatorList(ModulatorSource.parse(650), 48, 1, ModulatorSource.parse(0), 0),
   new ModulatorList(ModulatorSource.parse(1419), 48, 960, ModulatorSource.parse(0), 0),
-  new ModulatorList(ModulatorSource.parse(219), 16, 0.2, ModulatorSource.parse(0), 0),
-  new ModulatorList(ModulatorSource.parse(221), 15, 0.2, ModulatorSource.parse(0), 0),
+  new ModulatorList(ModulatorSource.parse(219), 16, 200, ModulatorSource.parse(0), 0),
+  new ModulatorList(ModulatorSource.parse(221), 15, 200, ModulatorSource.parse(0), 0),
   new ModulatorList(ModulatorSource.parse(526), 51, 127, ModulatorSource.parse(16), 0)
 ];
 
-// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.4/node_modules/@marmooo/soundfont/esm/SoundFont.js
+// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.6/node_modules/@marmooo/soundfont/esm/SoundFont.js
 var CachedInstrumentZone = class {
   constructor(generators, modulators, keyRange, velRange) {
     Object.defineProperty(this, "generators", {
@@ -2280,6 +2288,18 @@ var CachedPresetZone = class {
     });
   }
 };
+function modulatorIdentity(modulator) {
+  return `${modulator.sourceOper.toValue()}|${modulator.destinationOper}|${modulator.amountSourceOper.toValue()}`;
+}
+function replaceModulators(base, overrides) {
+  if (overrides.length === 0)
+    return base;
+  const overrideIds = new Set(overrides.map(modulatorIdentity));
+  return [
+    ...base.filter((m) => !overrideIds.has(modulatorIdentity(m))),
+    ...overrides
+  ];
+}
 var SoundFont = class _SoundFont {
   constructor(result) {
     Object.defineProperty(this, "presetHeaders", {
@@ -2404,9 +2424,8 @@ var SoundFont = class _SoundFont {
     let cached = inner.get(instrumentZone);
     if (!cached) {
       const modulators = [
-        ...DefaultModulators,
-        ...presetZone.modulators,
-        ...instrumentZone.modulators
+        ...replaceModulators(DefaultModulators, instrumentZone.modulators),
+        ...presetZone.modulators
       ];
       const indexes = buildModulatorIndexes(modulators);
       const generators = createDefaultInstrumentGeneratorStore();
@@ -2463,7 +2482,7 @@ var SoundFont = class _SoundFont {
         if (globalGenerators) {
           gen = globalGenerators.clone();
           gen.overlay(generators);
-          mod = globalModulators.length === 0 ? modulatorSegments[i] : [...globalModulators, ...modulatorSegments[i]];
+          mod = globalModulators.length === 0 ? modulatorSegments[i] : replaceModulators(globalModulators, modulatorSegments[i]);
         } else {
           gen = generators;
           mod = modulatorSegments[i];
@@ -2498,7 +2517,7 @@ var SoundFont = class _SoundFont {
         if (globalGenerators) {
           gen = globalGenerators.clone();
           gen.overlay(generators);
-          mod = globalModulators.length === 0 ? modulatorSegments[i] : [...globalModulators, ...modulatorSegments[i]];
+          mod = globalModulators.length === 0 ? modulatorSegments[i] : replaceModulators(globalModulators, modulatorSegments[i]);
         } else {
           gen = generators;
           mod = modulatorSegments[i];
@@ -2659,7 +2678,7 @@ var SoundFont = class _SoundFont {
   }
 };
 
-// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.4/node_modules/@marmooo/soundfont/esm/Parser.js
+// ../../../.cache/deno/deno_esbuild/registry.npmjs.org/@marmooo/soundfont@0.3.6/node_modules/@marmooo/soundfont/esm/Parser.js
 function parseData(input, option = {}) {
   const chunkList = parseRiff(input, 0, input.length, option);
   if (chunkList.length !== 1) {
@@ -5757,7 +5776,7 @@ function timecentToSecond(value) {
   return Math.pow(2, value / 1200);
 }
 function keynumScaledSecond(key, timecents, keynumScale) {
-  return timecentToSecond(timecents + (key - 60) * keynumScale);
+  return timecentToSecond(timecents + (60 - key) * keynumScale);
 }
 function getPlaybackRate(key, originalPitch, generators) {
   const overridingRootKey = generators.get("overridingRootKey");
@@ -5932,8 +5951,11 @@ function getVoiceParams(voice, controllerState) {
   const generators = transformed === staticGenerators ? staticGenerators.clone() : transformed;
   {
     const staticAtten = staticGenerators.get("initialAttenuation");
-    const afterMod = generators.get("initialAttenuation");
-    const modDelta = afterMod - staticAtten;
+    const stateBase = stateForMods.slice();
+    stateBase[128 + 7] = DEFAULT_VOLUME_MSB;
+    stateBase[128 + 11] = DEFAULT_EXPRESSION_MSB;
+    const attAtBase = voice.transformAllParams(stateBase).get("initialAttenuation");
+    const modDelta = attAtBase - staticAtten;
     generators.set("initialAttenuation", staticAtten * 0.4 + modDelta);
   }
   for (let i = 0; i < ValueGeneratorKeys.length; i++) {
@@ -6013,6 +6035,11 @@ var Note = class {
   filterDcGain = 1;
   index = -1;
   ending = false;
+  // True when ending was set by a scheduled note-off (release deferred via
+  // note.ready), as opposed to a hard stop (stop/pause/steal). Async setup
+  // that finishes after a scheduled note-off must still build and route the
+  // note so it sounds until its release time.
+  releaseScheduled = false;
   bufferSource = null;
   volumeNode = null;
   timelineIndex = null;
@@ -6050,6 +6077,13 @@ var Note = class {
   noteGroupId = 0;
   /** Voice id inside WorkletEngine when cacheMode === "worklet". */
   workletVoiceId = null;
+  /**
+   * Worklet param updates (CC7/CC11/pan/pitchbend/sends) received
+   * before the worklet voice exists. Timeline lookahead can process
+   * a CC while the note's async setup is still pending; flushed by
+   * the worklet noteOn path once the voiceId is assigned.
+   */
+  workletPendingParams = null;
   /**
    * Set by hard steal / force-stop paths. Distinct from lookAhead noteOff
    * (ending only): a killed note must not start a worklet voice after a
@@ -6537,12 +6571,13 @@ var DEFAULT_SF2_VOLUME_EXPR_GAIN = sf2VolumeExprGain(
   DEFAULT_VOLUME_MSB,
   DEFAULT_EXPRESSION_MSB
 );
-var envelopeCurve = 1 / -Math.log(cbToRatio(-1e3));
+var envelopeCurve = 1 / -Math.log(cbToRatio(-960));
 var FULLY_OPEN_FILTER_CENTS = 13500;
 function sf2FilterQ(centibels) {
   let resonanceDb = centibels / 10;
   if (resonanceDb < 0) resonanceDb = 0;
   if (resonanceDb > 96) resonanceDb = 96;
+  resonanceDb -= 3.01;
   const qLin = Math.pow(10, resonanceDb / 20);
   const q = Math.max(1e-3, qLin);
   const dcGain = 1 / Math.sqrt(q);
@@ -6698,6 +6733,33 @@ var BasePlayer = class _BasePlayer extends EventTarget {
   // the JS reference alone often does not release the underlying PCM until
   // the source node itself is torn down with buffer reassigned.
   scratchBufferForNeuter = null;
+  // SF2 LFO waveform: triangle starting at 0 rising (EMU8000 / FluidSynth),
+  // matching triWave in player.ts and triWavePhase in the worklet. The
+  // built-in OscillatorNode types cannot express this phase ("triangle"
+  // starts at -1), so the realtime LFOs use a PeriodicWave built from the
+  // triangle's Fourier series: (8/pi^2) * sum (-1)^k sin((2k+1)t)/(2k+1)^2.
+  // With 128 coefficients the series stays within 0.32% of the exact
+  // triangle (peak 0.9968); normalization is disabled so the amplitude
+  // matches the TA/worklet paths instead of being rescaled to peak 1.
+  triangleLfoWave = null;
+  getTriangleLfoWave() {
+    if (!this.triangleLfoWave) {
+      const n = 128;
+      const real = new Float32Array(n);
+      const imag = new Float32Array(n);
+      const scale = 8 / (Math.PI * Math.PI);
+      for (let h = 1; h < n; h += 2) {
+        const k = (h - 1) / 2;
+        imag[h] = scale * (k % 2 === 0 ? 1 : -1) / (h * h);
+      }
+      this.triangleLfoWave = this.audioContext.createPeriodicWave(
+        real,
+        imag,
+        { disableNormalization: true }
+      );
+    }
+    return this.triangleLfoWave;
+  }
   static channelSettings = {
     detune: 0,
     programNumber: 0,
@@ -6986,8 +7048,8 @@ var BasePlayer = class _BasePlayer extends EventTarget {
     this.rawAudioBufferCache.set(audioBufferId, buffer2);
     return buffer2;
   }
-  isLoopDrum(_channel, _noteNumber) {
-    return false;
+  isLoopDrum(_channel, _noteNumber, voiceParams) {
+    return voiceParams ? voiceParams.sampleModes % 2 !== 0 : false;
   }
   /**
    * Tile a looped SF2 sample into a longer AudioBuffer so sustained notes do
@@ -7040,7 +7102,7 @@ var BasePlayer = class _BasePlayer extends EventTarget {
     const isRendered = renderedOrRaw instanceof RenderedBuffer;
     let audioBuffer = isRendered ? renderedOrRaw.buffer : renderedOrRaw;
     const bufferSource = new AudioBufferSourceNode(this.audioContext);
-    const wantsLoop = isRendered ? renderedOrRaw.isLoop : channel2.isDrum ? this.isLoopDrum(channel2, noteNumber) : voiceParams.sampleModes % 2 !== 0;
+    const wantsLoop = isRendered ? renderedOrRaw.isLoop : channel2.isDrum ? this.isLoopDrum(channel2, noteNumber, voiceParams) : voiceParams.sampleModes % 2 !== 0;
     let loopStartSec = 0;
     let loopEndSec = audioBuffer.duration;
     if (wantsLoop) {
@@ -7809,7 +7871,6 @@ var BasePlayer = class _BasePlayer extends EventTarget {
     return pitchWheel * pitchWheelSensitivity;
   }
   updateChannelDetune(channel2, scheduleTime) {
-    const engine = this.workletEngine;
     for (let i = 0; i < 128; i++) {
       const stack = channel2.activeNotes[i];
       if (!stack) continue;
@@ -7821,12 +7882,10 @@ var BasePlayer = class _BasePlayer extends EventTarget {
           this.setDetune(channel2, note, scheduleTime);
           continue;
         }
-        const voiceId = note.workletVoiceId;
-        if (voiceId == null || !engine) continue;
         const baseRate = note.voiceParams?.playbackRate ?? 1;
         const detuneCents = this.calcNoteDetune(channel2, note);
         const playbackRate = baseRate * Math.pow(2, detuneCents / 1200);
-        engine.setVoiceParams(voiceId, { playbackRate });
+        this.queueWorkletParams(note, { playbackRate }, scheduleTime);
       }
     }
   }
@@ -7843,20 +7902,23 @@ var BasePlayer = class _BasePlayer extends EventTarget {
       1e-6
     );
     const sustainVolume = Math.max(
-      attackVolume * cbToRatio(-1e3 * voiceParams.sustainVolEnv),
+      attackVolume * cbToRatio(-960 * voiceParams.sustainVolEnv),
       1e-6
     );
     const delayVolEnvTime = startTime + voiceParams.delayVolEnv;
     const attackDur = Math.max(voiceParams.attackVolEnv, 0);
     const attackVolEnvTime = delayVolEnvTime + attackDur;
     const holdVolEnvTime = attackVolEnvTime + voiceParams.holdVolEnv;
-    const decayDur = Math.max(voiceParams.decayVolEnv, 0);
+    const decayDur = Math.max(
+      voiceParams.decayVolEnv * Math.max(0, voiceParams.sustainVolEnv),
+      0
+    );
     const decayEnd = holdVolEnvTime + decayDur;
     const g = note.volumeEnvelopeNode.gain;
     g.cancelScheduledValues(scheduleTime);
     g.setValueAtTime(0, Math.min(scheduleTime, startTime));
     g.setValueAtTime(1e-6, delayVolEnvTime);
-    const N = 8;
+    const N = 64;
     if (attackDur > 1e-6) {
       for (let i = 1; i <= N; i++) {
         const frac = i / N;
@@ -7891,6 +7953,18 @@ var BasePlayer = class _BasePlayer extends EventTarget {
         scheduleTime
       );
       src.playbackRate.cancelScheduledValues(scheduleTime).setValueAtTime(rate, scheduleTime);
+      const vp = note.voiceParams;
+      if (vp && vp.modEnvToPitch !== 0 && !pitchAlreadyBaked) {
+        const peekRate = rate * this.centToRate(vp.modEnvToPitch);
+        const sustainRate = rate * this.centToRate(vp.modEnvToPitch * (1 - vp.sustainModEnv));
+        const delayT = note.startTime + vp.delayModEnv;
+        const attackT = delayT + vp.attackModEnv;
+        const holdT = attackT + vp.holdModEnv;
+        src.playbackRate.setValueAtTime(rate, delayT).exponentialRampToValueAtTime(peekRate, attackT).setValueAtTime(peekRate, holdT).exponentialRampToValueAtTime(
+          sustainRate,
+          holdT + Math.max(vp.decayModEnv * vp.sustainModEnv, 1e-4)
+        );
+      }
       return;
     }
     const timeConstant = this.perceptualSmoothingTime / 5;
@@ -7908,7 +7982,10 @@ var BasePlayer = class _BasePlayer extends EventTarget {
     const delayModEnvTime = note.startTime + voiceParams.delayModEnv;
     const attackModEnvTime = delayModEnvTime + voiceParams.attackModEnv;
     const holdModEnvTime = attackModEnvTime + voiceParams.holdModEnv;
-    const decayDuration = voiceParams.decayModEnv;
+    const decayDuration = Math.max(
+      voiceParams.decayModEnv * voiceParams.sustainModEnv,
+      1e-4
+    );
     bufferSource.playbackRate.setValueAtTime(baseRate, delayModEnvTime).exponentialRampToValueAtTime(peekRate, attackModEnvTime).setValueAtTime(peekRate, holdModEnvTime).exponentialRampToValueAtTime(
       sustainRate,
       holdModEnvTime + decayDuration
@@ -7936,7 +8013,10 @@ var BasePlayer = class _BasePlayer extends EventTarget {
     const delayModEnvTime = startTime + voiceParams.delayModEnv;
     const attackModEnvTime = delayModEnvTime + voiceParams.attackModEnv;
     const holdModEnvTime = attackModEnvTime + voiceParams.holdModEnv;
-    const decayDuration = voiceParams.decayModEnv;
+    const decayDuration = Math.max(
+      voiceParams.decayModEnv * voiceParams.sustainModEnv,
+      1e-4
+    );
     note.adjustedBaseFreq = adjustedBaseFreq;
     note.filterEnvelopeNode.frequency.cancelScheduledValues(scheduleTime).setValueAtTime(adjustedBaseFreq, startTime).setValueAtTime(adjustedBaseFreq, delayModEnvTime).exponentialRampToValueAtTime(adjustedPeekFreq, attackModEnvTime).setValueAtTime(adjustedPeekFreq, holdModEnvTime).exponentialRampToValueAtTime(
       adjustedSustainFreq,
@@ -7950,7 +8030,8 @@ var BasePlayer = class _BasePlayer extends EventTarget {
     const src = note.bufferSource;
     if (!src) return;
     note.modLfo = new OscillatorNode(audioContext, {
-      frequency: this.centToHz(voiceParams.freqModLFO)
+      frequency: this.centToHz(voiceParams.freqModLFO),
+      periodicWave: this.getTriangleLfoWave()
     });
     note.modLfoToPitch = new GainNode(audioContext);
     note.modLfoToVolume = new GainNode(audioContext);
@@ -7997,7 +8078,7 @@ var BasePlayer = class _BasePlayer extends EventTarget {
     } else {
       audioBuffer = await this.createAudioBuffer(voiceParams);
     }
-    if (note.ending || !audioBuffer) return;
+    if (note.ending && !note.releaseScheduled || !audioBuffer) return;
     note.renderedBuffer = null;
     note.bufferSource = this.createBufferSource(
       channel2,
@@ -8020,7 +8101,7 @@ var BasePlayer = class _BasePlayer extends EventTarget {
         Q: resonanceDb
       });
     } else {
-      note.filterDcGain = 1;
+      note.filterDcGain = sf2FilterQ(voiceParams.initialFilterQ).dcGain;
       note.filterEnvelopeNode = null;
     }
     this.setVolumeEnvelope(channel2, note, now);
@@ -8064,37 +8145,47 @@ var BasePlayer = class _BasePlayer extends EventTarget {
    * retrigger), delete activeNotes[noteNumber], and crash the next layer push.
    */
   releaseExclusivePrevNote(prevNote, prevChannel, startTime) {
-    if (prevNote.ending) return;
     const groupId = prevNote.noteGroupId;
     const stack = prevChannel.activeNotes[prevNote.noteNumber];
     const toRelease = [];
+    const toChoke = [];
+    const seen = /* @__PURE__ */ new Set();
+    const consider = (n) => {
+      if (!n || seen.has(n) || n.noteGroupId !== groupId) return;
+      seen.add(n);
+      if (n.ending) toChoke.push(n);
+      else toRelease.push(n);
+    };
     if (stack) {
-      for (let i = 0; i < stack.length; i++) {
-        const n = stack[i];
-        if (n && !n.ending && n.noteGroupId === groupId) {
-          n.ending = true;
-          n.heldByPedal = false;
-          toRelease.push(n);
-        }
-      }
-      const remaining = stack.filter((n) => n && !toRelease.includes(n));
+      for (let i = 0; i < stack.length; i++) consider(stack[i]);
+      const remaining = stack.filter((n) => n && !seen.has(n));
       if (remaining.length === 0) {
         delete prevChannel.activeNotes[prevNote.noteNumber];
       } else {
         prevChannel.activeNotes[prevNote.noteNumber] = remaining;
       }
-    } else {
-      prevNote.ending = true;
-      prevNote.heldByPedal = false;
-      toRelease.push(prevNote);
+    }
+    for (const n of this.soundingNotes) consider(n);
+    if (seen.size === 0) return;
+    for (const n of toRelease) {
+      n.ending = true;
+      n.heldByPedal = false;
     }
     const sus = prevChannel.sustainNotes;
-    for (const note of toRelease) {
+    for (const note of [...toRelease, ...toChoke]) {
       const si = sus.indexOf(note);
       if (si >= 0) sus.splice(si, 1);
+    }
+    for (const note of toRelease) {
       void Promise.resolve(note.ready).then(() => {
         if (!note.voice) return;
         return this.releaseNote(prevChannel, note, startTime);
+      });
+    }
+    for (const note of toChoke) {
+      void Promise.resolve(note.ready).then(() => {
+        if (!note.voice) return;
+        return this.soundOffNote(note, startTime);
       });
     }
   }
@@ -8104,7 +8195,7 @@ var BasePlayer = class _BasePlayer extends EventTarget {
     const prev = this.exclusiveClassNotes[exclusiveClass];
     if (prev) {
       const [prevNote, prevChannel] = prev;
-      if (prevNote && !prevNote.ending && prevNote !== note) {
+      if (prevNote && prevNote !== note) {
         this.releaseExclusivePrevNote(prevNote, prevChannel, startTime);
       }
     }
@@ -8116,7 +8207,7 @@ var BasePlayer = class _BasePlayer extends EventTarget {
     if (drumExclusiveClass === 0) return;
     const index = drumExclusiveClass * this.channels.length + channel2.channelNumber;
     const prevNote = this.drumExclusiveClassNotes[index];
-    if (prevNote && !prevNote.ending && prevNote !== note) {
+    if (prevNote && prevNote !== note) {
       this.releaseExclusivePrevNote(prevNote, channel2, startTime);
     }
     this.drumExclusiveClassNotes[index] = note;
@@ -8291,6 +8382,7 @@ var BasePlayer = class _BasePlayer extends EventTarget {
       this.enforceMaxVoices(t2, layers.length);
     }
     const groupId = this.nextNoteGroupId++;
+    const layerNotes = [];
     for (let i = 0; i < layers.length; i++) {
       const layerNote = i === 0 && primary ? primary : this.createNoteInstance(noteNumber, velocity, t2);
       layerNote.noteGroupId = groupId;
@@ -8309,11 +8401,15 @@ var BasePlayer = class _BasePlayer extends EventTarget {
         channel2.activeNotes[noteNumber] = [];
       }
       channel2.activeNotes[noteNumber].push(layerNote);
+      layerNotes.push(layerNote);
+    }
+    for (let i = 0; i < layerNotes.length; i++) {
+      const layerNote = layerNotes[i];
       try {
         if (layerNote.isTiledGhost) {
         } else {
           await this.setNoteAudioNode(channel2, layerNote, realtime);
-          if (layerNote.ending) {
+          if (layerNote.ending && !layerNote.releaseScheduled) {
             if (layerNote.bufferSource || layerNote.volumeNode || layerNote.workletVoiceId != null) {
               await this.soundOffNote(layerNote, this.audioContext.currentTime);
             }
@@ -8427,11 +8523,11 @@ var BasePlayer = class _BasePlayer extends EventTarget {
     if (!vp) return 1;
     const dc = note.filterDcGain || 1;
     const attackVolume = cbToRatio(-vp.initialAttenuation) * dc;
-    const sustainVolume = attackVolume * cbToRatio(-1e3 * vp.sustainVolEnv);
+    const sustainVolume = attackVolume * cbToRatio(-960 * vp.sustainVolEnv);
     const delay = vp.delayVolEnv;
     const attack = vp.attackVolEnv;
     const hold = vp.holdVolEnv;
-    const decay = vp.decayVolEnv;
+    const decay = vp.decayVolEnv * Math.max(0, vp.sustainVolEnv);
     if (tRel <= delay) return 1e-6;
     if (tRel <= delay + attack) {
       const frac = (tRel - delay) / Math.max(attack, 1e-9);
@@ -8460,7 +8556,7 @@ var BasePlayer = class _BasePlayer extends EventTarget {
     try {
       param.cancelAndHoldAtTime(endTime);
       param.setValueAtTime(held, endTime);
-      const N = 6;
+      const N = 64;
       for (let i = 1; i <= N; i++) {
         const t2 = endTime + dur * i / N;
         const g = Math.max(held * Math.exp(-(dur * i) / N / tau), floor);
@@ -8477,12 +8573,27 @@ var BasePlayer = class _BasePlayer extends EventTarget {
   }
   releaseNote(_channel, note, endTime) {
     if (note.isTiledGhost) return;
-    const volDuration = note.voiceParams?.releaseVolEnv ?? 0;
+    let volDuration = note.voiceParams?.releaseVolEnv ?? 0;
+    if (note.voiceParams?.sampleModes === 3) {
+      const hdr = note.voiceParams.sample?.sampleHeader;
+      if (hdr) {
+        const tailSamples = Math.max(
+          0,
+          hdr.end - hdr.start - note.voiceParams.loopEnd
+        );
+        volDuration = Math.min(
+          volDuration,
+          tailSamples / note.voiceParams.sampleRate / Math.max(note.voiceParams.playbackRate, 1e-6)
+        );
+      }
+    }
     const releaseVolEnvTime = endTime + Math.max(volDuration, 1e-4);
     const tRel = Math.max(0, endTime - note.startTime);
     const heldFromEnvelope = note.volumeEnvelopeNode ? this.volumeEnvelopeLevelAt(note, tRel) : 1;
     try {
-      if (note.bufferSource) note.bufferSource.loop = false;
+      if (note.bufferSource && note.voiceParams?.sampleModes === 3) {
+        note.bufferSource.loop = false;
+      }
     } catch {
     }
     if (note.volumeEnvelopeNode) {
@@ -8569,6 +8680,7 @@ var BasePlayer = class _BasePlayer extends EventTarget {
       const n = stack[i];
       if (n && !n.ending && n.noteGroupId === targetGroupId) {
         n.ending = true;
+        n.releaseScheduled = true;
         n.heldByPedal = false;
         toRelease.push(n);
       }
@@ -8763,28 +8875,38 @@ var BasePlayer = class _BasePlayer extends EventTarget {
   startVibrato(channel2, note, scheduleTime) {
     const audioContext = this.audioContext;
     const { voiceParams } = note;
-    if (!voiceParams || !note.bufferSource) return;
+    const bufferSource = note.bufferSource;
+    if (!voiceParams || !bufferSource) return;
     if (note.vibLfo) {
       this.setVibLfoToPitch(channel2, note, scheduleTime);
       return;
     }
     note.vibLfo = new OscillatorNode(audioContext, {
-      frequency: this.centToHz(voiceParams.freqVibLFO)
+      frequency: this.centToHz(voiceParams.freqVibLFO),
+      periodicWave: this.getTriangleLfoWave()
     });
     note.vibLfoToPitch = new GainNode(audioContext);
     this.setVibLfoToPitch(channel2, note, scheduleTime);
     note.vibLfo.start(note.startTime + voiceParams.delayVibLFO);
     note.vibLfo.connect(note.vibLfoToPitch);
-    note.vibLfoToPitch.connect(note.bufferSource.detune);
+    note.vibLfoToPitch.connect(bufferSource.detune);
   }
   setVibLfoToPitch(channel2, note, scheduleTime) {
-    if (!note.vibLfoToPitch) {
-      if (note.bufferSource) this.startVibrato(channel2, note, scheduleTime);
-      return;
-    }
     const gen = note.voiceParams?.vibLfoToPitch ?? 0;
     const wheel = channel2.state.modulationDepthMSB * channel2.modulationDepthRange;
     const depth = gen !== 0 ? gen : wheel;
+    if (!note.vibLfoToPitch) {
+      if (note.bufferSource) {
+        this.startVibrato(channel2, note, scheduleTime);
+      } else {
+        this.queueWorkletParams(
+          note,
+          { vibLfoToPitch: depth },
+          scheduleTime
+        );
+      }
+      return;
+    }
     const timeConstant = this.perceptualSmoothingTime / 5;
     note.vibLfoToPitch.gain.cancelAndHoldAtTime(scheduleTime).setTargetAtTime(depth, scheduleTime, timeConstant);
   }
@@ -8853,7 +8975,7 @@ var BasePlayer = class _BasePlayer extends EventTarget {
   updateModulation(channel2, scheduleTime) {
     channel2.processScheduledNotes((note) => {
       if (note.renderedBuffer?.isFull || note.isTiledGhost) return;
-      if (!note.bufferSource) return;
+      if (!note.bufferSource && note.workletVoiceId == null) return;
       this.setVibLfoToPitch(channel2, note, scheduleTime);
     });
   }
@@ -8864,32 +8986,90 @@ var BasePlayer = class _BasePlayer extends EventTarget {
       gainRight: Math.sin(theta)
     };
   }
+  /**
+   * Push a worklet param update, or stash it on the note when the
+   * worklet voice does not exist yet (async note setup pending).
+   * Stashed entries are flushed at voiceId assignment.
+   */
+  queueWorkletParams(note, params, when) {
+    const engine = this.workletEngine;
+    const voiceId = note.workletVoiceId;
+    if (engine && voiceId != null) {
+      engine.setVoiceParams(voiceId, params, when);
+      return;
+    }
+    const cacheMode = this.cacheMode;
+    if (cacheMode !== "worklet" && !engine && voiceId == null) return;
+    if (!note.workletPendingParams) note.workletPendingParams = [];
+    note.workletPendingParams.push({ when, ...params });
+    if (note.workletPendingParams.length > 128) {
+      note.workletPendingParams.splice(
+        0,
+        note.workletPendingParams.length - 128
+      );
+    }
+  }
+  /**
+   * Push CC7/CC11/pan into each active worklet voice on the channel.
+   * Channel gain nodes are not in the worklet path (worklet →
+   * masterVolume), so subclasses overriding updateChannelVolume
+   * (MidyGM2, Midy) must call this as well: their overrides shadow
+   * the base implementation, and without this push mid-note
+   * CC7/CC11/pan updates never reach worklet voices. `gain` is the
+   * channel CC gain without any amplitude-control effect factor,
+   * matching the gain computed at worklet noteOn.
+   */
+  pushWorkletChannelVolume(channel2, gain, chPan, scheduleTime) {
+    const stacks = channel2.activeNotes;
+    for (let i = 0; i < stacks.length; i++) {
+      const stack = stacks[i];
+      if (!stack) continue;
+      for (let j = 0; j < stack.length; j++) {
+        const note = stack[j];
+        const baseAtten = note.workletBaseAtten ?? 1;
+        const zonePan = note.workletZonePan ?? 0;
+        const voiceGain = Math.max(0, baseAtten * gain);
+        const pan = Math.max(
+          -1,
+          Math.min(1, zonePan * 2 + (chPan - 64 / 127) * 2)
+        );
+        this.queueWorkletParams(
+          note,
+          { gain: voiceGain, pan },
+          scheduleTime
+        );
+      }
+    }
+  }
+  /** Key-based (drum) variant of pushWorkletChannelVolume. */
+  pushWorkletKeyVolume(channel2, keyNumber, gain, chPan, scheduleTime) {
+    const stacks = channel2.activeNotes;
+    for (let i = 0; i < stacks.length; i++) {
+      const stack = stacks[i];
+      if (!stack) continue;
+      for (let j = 0; j < stack.length; j++) {
+        const note = stack[j];
+        if (note.noteNumber !== keyNumber) continue;
+        const baseAtten = note.workletBaseAtten ?? 1;
+        const zonePan = note.workletZonePan ?? 0;
+        const voiceGain = Math.max(0, baseAtten * gain);
+        const pan = Math.max(
+          -1,
+          Math.min(1, zonePan * 2 + (chPan - 64 / 127) * 2)
+        );
+        this.queueWorkletParams(
+          note,
+          { gain: voiceGain, pan },
+          scheduleTime
+        );
+      }
+    }
+  }
   updateChannelVolume(channel2, scheduleTime) {
     const state = channel2.state;
     const abs = sf2VolumeExprGain(state.volumeMSB, state.expressionMSB);
     const gain = abs / DEFAULT_SF2_VOLUME_EXPR_GAIN;
-    const engine = this.workletEngine;
-    if (engine) {
-      const chPan = state.panMSB;
-      const stacks = channel2.activeNotes;
-      for (let i = 0; i < stacks.length; i++) {
-        const stack = stacks[i];
-        if (!stack) continue;
-        for (let j = 0; j < stack.length; j++) {
-          const note = stack[j];
-          const voiceId = note.workletVoiceId;
-          if (voiceId == null) continue;
-          const baseAtten = note.workletBaseAtten ?? 1;
-          const zonePan = note.workletZonePan ?? 0;
-          const voiceGain = Math.max(0, baseAtten * gain);
-          const pan = Math.max(
-            -1,
-            Math.min(1, zonePan * 2 + (chPan - 0.5) * 2)
-          );
-          engine.setVoiceParams(voiceId, { gain: voiceGain, pan });
-        }
-      }
-    }
+    this.pushWorkletChannelVolume(channel2, gain, state.panMSB, scheduleTime);
     if (!channel2.gainL) return;
     const { gainLeft, gainRight } = this.panToGain(state.panMSB);
     const timeConstant = this.perceptualSmoothingTime / 5;
@@ -9197,175 +9377,16 @@ function bakeChannelMixForMode(mode2) {
 }
 
 // src/synth_core_wasm_b64.ts
-var SYNTH_CORE_WASM_BASE64 = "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X3NldF9mcmFtZTADEnNjX3NldF9zYW1wbGVfcmF0ZQQPc2Nfc2FtcGxlX2FsbG9jBRJzY19zYW1wbGVfcmVnaXN0ZXIGDnNjX2VuZGVkX2NvdW50BwtzY19lbmRlZF9pZAgLc2Nfdm9pY2Vfb24JDmxvd3Bhc3NfY29lZmZzCgxzY192b2ljZV9vZmYLDXNjX3ZvaWNlX3N0b3AME3NjX3ZvaWNlX3NldF9wYXJhbXMNEHNjX2FsbF9zb3VuZF9vZmYOEHNjX2FjdGl2ZV92b2ljZXMPC3NjX291dHB1dF9sEAtzY19vdXRwdXRfchEQc2NfYmVuY2hfc3RhcnRfbhIQc2NfcHJvY2Vzc19yYW5nZRMLcHJvY2Vzc19lbnYUCnNjX3Byb2Nlc3MVDHNjX3NpbXBsZV92cRYNc2NfY29tcGxleF92cRcOc2NfcGVha19hY3RpdmUYDHNjX21peF9jbGVhchkKc2NfbWl4X2FkZAcSAQAPX19zdGFja19wb2ludGVyCQgBAAUuZGF0YQA4CXByb2R1Y2VycwEMcHJvY2Vzc2VkLWJ5AQxVYnVudHUgY2xhbmcRMTguMS4zICgxdWJ1bnR1MSkALA90YXJnZXRfZmVhdHVyZXMCKw9tdXRhYmxlLWdsb2JhbHMrCHNpZ24tZXh0";
+var SYNTH_CORE_WASM_BASE64 = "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c2V0X21hc3Rlcl9nYWluAg1zY19zZXRfZnJhbWUwAxJzY19zZXRfc2FtcGxlX3JhdGUED3NjX3NhbXBsZV9hbGxvYwUSc2Nfc2FtcGxlX3JlZ2lzdGVyBg5zY19lbmRlZF9jb3VudAcLc2NfZW5kZWRfaWQIC3NjX3ZvaWNlX29uCQ5sb3dwYXNzX2NvZWZmcwoMc2Nfdm9pY2Vfb2ZmCw1zY192b2ljZV9zdG9wDBNzY192b2ljZV9zZXRfcGFyYW1zDRZzY192b2ljZV9zZXRfdmliX2RlcHRoDhBzY19hbGxfc291bmRfb2ZmDxBzY19hY3RpdmVfdm9pY2VzEAtzY19vdXRwdXRfbBELc2Nfb3V0cHV0X3ISEHNjX2JlbmNoX3N0YXJ0X24TEHNjX3Byb2Nlc3NfcmFuZ2UUC3Byb2Nlc3NfZW52FQpzY19wcm9jZXNzFgxzY19zaW1wbGVfdnEXDXNjX2NvbXBsZXhfdnEYDnNjX3BlYWtfYWN0aXZlGQxzY19taXhfY2xlYXIaCnNjX21peF9hZGQbEHNjX3JlbmRlcl9zYW1wbGUHEgEAD19fc3RhY2tfcG9pbnRlcgkIAQAFLmRhdGEAOAlwcm9kdWNlcnMBDHByb2Nlc3NlZC1ieQEMVWJ1bnR1IGNsYW5nETE4LjEuMyAoMXVidW50dTEpACwPdGFyZ2V0X2ZlYXR1cmVzAisPbXV0YWJsZS1nbG9iYWxzKwhzaWduLWV4dA==";
 
 // src/bake-worker-pool.ts
-function jobPriority(request) {
-  const t2 = request?.type;
-  if (t2 === "mix" || t2 === "mixBatch" || t2 === "mixIntoShared") return 0;
-  return 1;
-}
-var BakeWorkerPool = class _BakeWorkerPool {
-  workers = [];
-  free = [];
-  queue = [];
-  pendingById = /* @__PURE__ */ new Map();
-  nextId = 1;
-  size;
-  started = false;
-  workerUrl = null;
-  /** Workers that successfully instantiated the bake WASM core. */
-  wasmReadyCount = 0;
-  wasmFailedCount = 0;
-  wasmReadyWaiters = [];
-  /**
-   * True once every worker has answered initWasm (ok or fail).
-   * Mix still runs on JS fallback if WASM failed; we only wait so the
-   * first large tile can prefer the SIMD/atomics binary when available.
-   */
-  wasmInitSettled = false;
-  /** Minimum number of mix entries before offloading to a worker is worth it. */
-  /** Aligned with Player.workerMixMinEntries default (1). */
-  static MIN_ENTRIES_FOR_WORKER = 1;
-  /** Minimum dest length (samples) before simple-note render is offloaded. */
-  static MIN_SAMPLES_FOR_RENDER = 2048;
-  /**
-   * Minimum entries*destLen "work units" before mixParallel splits across
-   * workers. Below this, postMessage + combine overhead dominates.
-   *
-   * Raised from 4*2048 after benches: at ~32k dest the pure mix is only
-   * ~1ms while worker round-trip is several ms, so parallel rarely pays
-   * off until work is substantially larger.
-   */
-  static MIN_WORK_FOR_PARALLEL = 16 * 8192;
-  /**
-   * Target samples per time-split slice. Larger slices reduce the number
-   * of worker jobs (and thus postMessage overhead) while still giving
-   * useful parallelism on long tiles.
-   */
-  static TIME_SPLIT_SLICE_SAMPLES = 16384;
-  /** Minimum destLen to consider time-split at all. */
-  static MIN_DEST_FOR_TIME_SPLIT = 16384;
-  /**
-   * Above this destLen, always prefer time-split over entry-split when
-   * parallelising. Entry-split combine cost scales with destLen and
-   * becomes dominant (benches: combine alone ~6–8ms at 65k–262k).
-   */
-  static PREFER_TIME_SPLIT_DEST = 65536;
-  /**
-   * Entry-split is only worth it when there are enough entries to give
-   * each worker real work AND dest is short enough that combine stays
-   * cheap. Below this many entries (relative to pool size) we skip
-   * entry-split entirely.
-   */
-  static MIN_ENTRIES_PER_WORKER_FOR_ENTRY_SPLIT = 4;
-  /**
-   * Max time to wait for at least one worker WASM init before first mix.
-   * Keeps preroll from stalling if instantiate is slow / fails.
-   */
-  static WASM_READY_WAIT_MS = 80;
-  /**
-   * When false, always use the private-partial + combine/placement path
-   * even if SharedArrayBuffer is available. Intended for A/B benches
-   * (SAB on vs off under the same COOP/COEP page).
-   * Default true. Set from Player.useSharedDestMix via getBakeWorkerPool().
-   */
-  static preferSharedDest = true;
-  /**
-   * True when SharedArrayBuffer is usable for shared dest mix.
-   * Browsers require cross-origin isolation (COOP+COEP). Deno exposes SAB
-   * without COOP/COEP. Platform result is cached; preferSharedDest is
-   * consulted on every call so benches can flip it per run.
-   */
-  static _canUseSharedDest = null;
-  static canUseSharedDest() {
-    if (!_BakeWorkerPool.preferSharedDest) return false;
-    if (_BakeWorkerPool._canUseSharedDest != null) {
-      return _BakeWorkerPool._canUseSharedDest;
-    }
-    let ok = false;
-    try {
-      if (typeof SharedArrayBuffer === "undefined") {
-        ok = false;
-      } else if (typeof crossOriginIsolated === "boolean" && !crossOriginIsolated) {
-        ok = false;
-      } else {
-        const sab = new SharedArrayBuffer(4);
-        ok = sab.byteLength === 4;
-      }
-    } catch {
-      ok = false;
-    }
-    _BakeWorkerPool._canUseSharedDest = ok;
-    return ok;
-  }
-  /**
-   * Cap on parallel parts for mixParallel / mixTimeSplit.
-   * 0 = no extra cap (use pool size). 1 = force single-worker mix (A/B baseline).
-   * Set from Player.mixParallelMaxParts via getBakeWorkerPool().
-   */
-  maxParallelParts = 0;
-  constructor(size = 0) {
-    const hw = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 2 : 2;
-    this.size = size > 0 ? size : Math.max(1, Math.min(4, hw));
-  }
-  /** Number of worker threads in the pool. */
-  get poolSize() {
-    return this.size;
-  }
-  /** Effective parallel-parts cap (1..poolSize). */
-  effectiveMaxParts() {
-    const pool = Math.max(1, this.size);
-    if (this.maxParallelParts > 0) {
-      return Math.max(1, Math.min(pool, this.maxParallelParts | 0));
-    }
-    return pool;
-  }
-  /** How many workers reported successful WASM instantiate. */
-  get wasmWorkersReady() {
-    return this.wasmReadyCount;
-  }
-  /**
-   * Resolve when ≥1 worker has WASM ready, all workers settled, or timeout.
-   * Safe to call before ensureStarted (no-op then).
-   */
-  waitForWasmReady(timeoutMs = _BakeWorkerPool.WASM_READY_WAIT_MS) {
-    if (this.wasmReadyCount > 0 || this.wasmInitSettled) {
-      return Promise.resolve();
-    }
-    if (!this.started) return Promise.resolve();
-    return new Promise((resolve) => {
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        resolve();
-      };
-      this.wasmReadyWaiters.push(finish);
-      setTimeout(finish, timeoutMs);
-    });
-  }
-  notifyWasmSettled(ok) {
-    if (ok) this.wasmReadyCount++;
-    else this.wasmFailedCount++;
-    if (this.wasmReadyCount + this.wasmFailedCount >= this.size) {
-      this.wasmInitSettled = true;
-    }
-    if (ok || this.wasmInitSettled) {
-      const waiters = this.wasmReadyWaiters;
-      this.wasmReadyWaiters = [];
-      for (let i = 0; i < waiters.length; i++) waiters[i]();
-    }
-  }
-  ensureStarted() {
-    if (this.started) return;
-    this.started = true;
-    const workerSource = `
+var BAKE_WORKER_SOURCE = `
 
 // --- WASM bake mix (optional; falls back to JS) ---
 var __wasmExports = null;
 var __wasmMemory = null;
 var __wasmReady = false;
+var __wasmRenderReady = false; // sc_render_sample present (old binaries lack it)
 var __wasmFailed = false;
 var __wasmHeap = 65536; // bump cursor in bytes (leave low memory for tables)
 
@@ -9393,6 +9414,9 @@ function ensureWasm(b64) {
     __wasmExports = exp;
     __wasmMemory = exp.memory;
     __wasmReady = true;
+    // Old embedded binaries (before sc_render_sample) still accelerate
+    // mix; only the render path falls back to JS in that case.
+    __wasmRenderReady = typeof exp.sc_render_sample === "function";
     return true;
   }).catch(function(err) {
     console.error("[midy bake-wasm]", err && err.message ? err.message : err);
@@ -9491,6 +9515,64 @@ function wasmMix(destLen, destChCount, entries) {
   return { left: destLeft, right: destRight };
 }
 
+// WASM single-note render (sc_render_sample, one call per dest channel).
+// Same per-channel semantics as renderOneSample below: linear-interp
+// resample + loop wrap + optional lowpass + per-sample gains, with the
+// phase in double inside the C function. Gains / filterFreqs /
+// rateMultipliers are shared across channels and are copied once.
+// Returns null when WASM render is unavailable (old binary) or throws,
+// so the caller falls back to the JS loop.
+function wasmRenderSample(p) {
+  if (!__wasmReady || !__wasmRenderReady) return null;
+  var e = __wasmExports;
+  var destLen = p.destLen | 0;
+  var destChCount = p.destChCount | 0;
+  var srcChCount = p.srcChannels.length;
+  var f32Bytes = 4;
+  var cursor = 65536; // leave low region alone (same as wasmMix)
+  var destPtrs = [];
+  var srcPtrs = [];
+  var c, i;
+  for (c = 0; c < destChCount; c++) { destPtrs.push(cursor); cursor += destLen * f32Bytes; }
+  for (c = 0; c < srcChCount; c++) { srcPtrs.push(cursor); cursor += p.srcChannels[c].length * f32Bytes; }
+  var gainsPtr = cursor; cursor += p.gains.length * f32Bytes;
+  var filterPtr = 0;
+  if (p.filterFreqs) { filterPtr = cursor; cursor += p.filterFreqs.length * f32Bytes; }
+  var ratePtr = 0;
+  if (p.rateMultipliers) { ratePtr = cursor; cursor += p.rateMultipliers.length * f32Bytes; }
+  wasmGrowFor(cursor + 65536);
+  // Grow may detach old buffer views \u2014 only create views after grow.
+  for (c = 0; c < srcChCount; c++) {
+    new Float32Array(__wasmMemory.buffer, srcPtrs[c], p.srcChannels[c].length).set(p.srcChannels[c]);
+  }
+  new Float32Array(__wasmMemory.buffer, gainsPtr, p.gains.length).set(p.gains);
+  if (p.filterFreqs) {
+    new Float32Array(__wasmMemory.buffer, filterPtr, p.filterFreqs.length).set(p.filterFreqs);
+  }
+  if (p.rateMultipliers) {
+    new Float32Array(__wasmMemory.buffer, ratePtr, p.rateMultipliers.length).set(p.rateMultipliers);
+  }
+  for (c = 0; c < destChCount; c++) {
+    var sc = Math.min(c, srcChCount - 1);
+    e.sc_render_sample(
+      destPtrs[c], destLen,
+      srcPtrs[sc], p.srcChannels[sc].length,
+      p.srcRate, p.destRate, p.playbackRate,
+      p.isLoop ? 1 : 0, p.loopStartSrc, p.loopEndSrc, p.startOffsetSrc,
+      gainsPtr, filterPtr, p.filterQ, ratePtr
+    );
+  }
+  var out = [];
+  var transfer = [];
+  for (i = 0; i < destChCount; i++) {
+    var dst = new Float32Array(destLen);
+    dst.set(new Float32Array(__wasmMemory.buffer, destPtrs[i], destLen));
+    out.push(dst);
+    transfer.push(dst.buffer);
+  }
+  return { channels: out, transfer: transfer };
+}
+
 
 function biquadLowpassCoeffs(freq, q, sampleRate) {
   var nyquist = sampleRate * 0.5;
@@ -9515,6 +9597,58 @@ function biquadLowpassCoeffs(freq, q, sampleRate) {
     a1: a1n * invA0,
     a2: a2n * invA0
   };
+}
+
+// --- Worker-resident source PCM (item 2: source sharing) ---
+// Main thread registers a source PCM once per worker (by numeric id) and
+// later sends only {srcId, srcOffset, srcLen} per entry. This removes the
+// per-tile structured clone of overlapping source PCM that made
+// mixParallelMaxParts=2/4 slower than 1 (see tools/SAB-BAKE-MIX.md).
+// Wire entry forms (all carry startSample/gain/gainRight/gainCurve):
+//   - inline: {left, right} (+ optional srcOffset/srcLen)
+//   - register: {srcId, left, right} (+ optional srcOffset/srcLen)
+//   - reference: {srcId, srcOffset, srcLen}
+// A reference to an unknown id throws so the caller falls back to
+// main-thread mix (never silently wrong audio).
+var __sources = new Map(); // id -> {left: Float32Array, right?: Float32Array}
+
+function resolveMixEntries(entries) {
+  var out = new Array(entries.length);
+  for (var i = 0; i < entries.length; i++) {
+    var e = entries[i];
+    var left, right;
+    if (e.left) {
+      // Inline PCM (first sight, or registry disabled / over cap).
+      left = e.left;
+      right = e.right;
+      if (e.srcId != null) {
+        __sources.set(e.srcId, { left: left, right: right || undefined });
+      }
+    } else if (e.srcId != null) {
+      // Reference: must already be registered.
+      var reg = __sources.get(e.srcId);
+      if (!reg) throw new Error("unknown mix source id " + e.srcId);
+      left = reg.left;
+      right = reg.right;
+    } else {
+      throw new Error("mix entry has neither inline PCM nor srcId");
+    }
+    var srcOffset = e.srcOffset | 0;
+    var srcLen = e.srcLen != null ? (e.srcLen | 0) : (left.length - srcOffset);
+    var end = Math.min(srcOffset + srcLen, left.length);
+    if (end < srcOffset) end = srcOffset;
+    out[i] = {
+      left: left.subarray(srcOffset, end),
+      right: right
+        ? right.subarray(srcOffset, Math.min(srcOffset + srcLen, right.length))
+        : undefined,
+      startSample: e.startSample,
+      gain: e.gain,
+      gainRight: e.gainRight,
+      gainCurve: e.gainCurve,
+    };
+  }
+  return out;
 }
 
 function mixEntriesInto(destLeft, destRight, destLen, entries) {
@@ -9659,11 +9793,12 @@ function handleMix(msg) {
   var t0 = performance.now();
   var destLen = msg.destLen;
   var destChCount = msg.destChCount;
+  var entries = resolveMixEntries(msg.entries);
   var destLeft, destRight;
   var usedWasm = false;
   // Prefer WASM for larger tiles (copy overhead otherwise dominates).
-  if (__wasmReady && destLen >= 2048 && msg.entries && msg.entries.length > 0) {
-    var mixed = wasmMix(destLen, destChCount, msg.entries);
+  if (__wasmReady && destLen >= 2048 && entries.length > 0) {
+    var mixed = wasmMix(destLen, destChCount, entries);
     if (mixed) {
       destLeft = mixed.left;
       destRight = mixed.right;
@@ -9673,7 +9808,7 @@ function handleMix(msg) {
   if (!usedWasm) {
     destLeft = new Float32Array(destLen);
     destRight = destChCount > 1 ? new Float32Array(destLen) : null;
-    mixEntriesInto(destLeft, destRight, destLen, msg.entries);
+    mixEntriesInto(destLeft, destRight, destLen, entries);
   }
   var workerMs = performance.now() - t0;
   var transfer = [destLeft.buffer];
@@ -9693,9 +9828,10 @@ function handleMixIntoShared(msg) {
   var destChCount = msg.destChCount | 0;
   var destLeft = msg.destLeft;
   var destRight = destChCount > 1 ? (msg.destRight || null) : null;
+  var entries = resolveMixEntries(msg.entries);
   var usedWasm = false;
-  if (__wasmReady && destLen >= 2048 && msg.entries && msg.entries.length > 0) {
-    var mixed = wasmMix(destLen, destChCount, msg.entries);
+  if (__wasmReady && destLen >= 2048 && entries.length > 0) {
+    var mixed = wasmMix(destLen, destChCount, entries);
     if (mixed) {
       destLeft.set(mixed.left);
       if (destRight && mixed.right) destRight.set(mixed.right);
@@ -9704,7 +9840,7 @@ function handleMixIntoShared(msg) {
   }
   if (!usedWasm) {
     // mixEntriesInto does += ; dest was zeroed on main for the whole SAB.
-    mixEntriesInto(destLeft, destRight, destLen, msg.entries);
+    mixEntriesInto(destLeft, destRight, destLen, entries);
   }
   var workerMs = performance.now() - t0;
   // Intentionally no transfer list and no audio buffers in the reply.
@@ -9720,10 +9856,11 @@ function handleMixBatch(msg) {
     var job = jobs[j];
     var destLen = job.destLen;
     var destChCount = job.destChCount;
+    var entries = resolveMixEntries(job.entries);
     var destLeft, destRight;
     var usedWasm = false;
-    if (__wasmReady && destLen >= 2048 && job.entries && job.entries.length > 0) {
-      var mixed = wasmMix(destLen, destChCount, job.entries);
+    if (__wasmReady && destLen >= 2048 && entries.length > 0) {
+      var mixed = wasmMix(destLen, destChCount, entries);
       if (mixed) {
         destLeft = mixed.left;
         destRight = mixed.right;
@@ -9733,7 +9870,7 @@ function handleMixBatch(msg) {
     if (!usedWasm) {
       destLeft = new Float32Array(destLen);
       destRight = destChCount > 1 ? new Float32Array(destLen) : null;
-      mixEntriesInto(destLeft, destRight, destLen, job.entries);
+      mixEntriesInto(destLeft, destRight, destLen, entries);
     }
     transfer.push(destLeft.buffer);
     if (destRight) transfer.push(destRight.buffer);
@@ -9752,6 +9889,16 @@ function handleMixBatch(msg) {
 }
 
 function renderOneSample(p) {
+  // Prefer WASM for longer notes (copy-in/out overhead otherwise dominates,
+  // same 2048 threshold as wasmMix). Any failure falls back to the JS loop.
+  if (__wasmReady && __wasmRenderReady && (p.destLen | 0) >= 2048) {
+    try {
+      var rendered = wasmRenderSample(p);
+      if (rendered) return rendered;
+    } catch (err) {
+      // Fall through to JS below.
+    }
+  }
   var srcChannels = p.srcChannels;
   var srcRate = p.srcRate;
   var destRate = p.destRate;
@@ -9852,6 +9999,14 @@ self.onmessage = function(ev) {
       });
       return;
     }
+    if (msg.type === "releaseSources") {
+      // Fire-and-forget: drop resident source PCM by id. Main thread is
+      // the authority (it removes the id from its per-worker has-set first,
+      // so no in-flight job references a released id).
+      var ids = msg.ids || [];
+      for (var k = 0; k < ids.length; k++) __sources.delete(ids[k]);
+      return;
+    }
     if (msg.type === "mix") {
       handleMix(msg);
     } else if (msg.type === "mixIntoShared") {
@@ -9870,8 +10025,203 @@ self.onmessage = function(ev) {
       message: err && err.message ? err.message : String(err),
     });
   }
-};
-`;
+};`;
+function jobPriority(request) {
+  const t2 = request?.type;
+  if (t2 === "mix" || t2 === "mixBatch" || t2 === "mixIntoShared") return 0;
+  return 1;
+}
+var BakeWorkerPool = class _BakeWorkerPool {
+  workers = [];
+  free = [];
+  queue = [];
+  pendingById = /* @__PURE__ */ new Map();
+  nextId = 1;
+  size;
+  started = false;
+  workerUrl = null;
+  /** Workers that successfully instantiated the bake WASM core. */
+  wasmReadyCount = 0;
+  wasmFailedCount = 0;
+  wasmReadyWaiters = [];
+  /**
+   * True once every worker has answered initWasm (ok or fail).
+   * Mix still runs on JS fallback if WASM failed; we only wait so the
+   * first large tile can prefer the SIMD/atomics binary when available.
+   */
+  wasmInitSettled = false;
+  /** Minimum number of mix entries before offloading to a worker is worth it. */
+  /** Aligned with Player.workerMixMinEntries default (1). */
+  static MIN_ENTRIES_FOR_WORKER = 1;
+  /** Minimum dest length (samples) before simple-note render is offloaded. */
+  static MIN_SAMPLES_FOR_RENDER = 2048;
+  /**
+   * Minimum entries*destLen "work units" before mixParallel splits across
+   * workers. Below this, postMessage + combine overhead dominates.
+   *
+   * Raised from 4*2048 after benches: at ~32k dest the pure mix is only
+   * ~1ms while worker round-trip is several ms, so parallel rarely pays
+   * off until work is substantially larger.
+   */
+  static MIN_WORK_FOR_PARALLEL = 16 * 8192;
+  /**
+   * Target samples per time-split slice. Larger slices reduce the number
+   * of worker jobs (and thus postMessage overhead) while still giving
+   * useful parallelism on long tiles.
+   */
+  static TIME_SPLIT_SLICE_SAMPLES = 16384;
+  /** Minimum destLen to consider time-split at all. */
+  static MIN_DEST_FOR_TIME_SPLIT = 16384;
+  /**
+   * Above this destLen, always prefer time-split over entry-split when
+   * parallelising. Entry-split combine cost scales with destLen and
+   * becomes dominant (benches: combine alone ~6–8ms at 65k–262k).
+   */
+  static PREFER_TIME_SPLIT_DEST = 65536;
+  /**
+   * Entry-split is only worth it when there are enough entries to give
+   * each worker real work AND dest is short enough that combine stays
+   * cheap. Below this many entries (relative to pool size) we skip
+   * entry-split entirely.
+   */
+  static MIN_ENTRIES_PER_WORKER_FOR_ENTRY_SPLIT = 4;
+  /**
+   * Max time to wait for at least one worker WASM init before first mix.
+   * Keeps preroll from stalling if instantiate is slow / fails.
+   */
+  static WASM_READY_WAIT_MS = 80;
+  /**
+   * When false, always use the private-partial + combine/placement path
+   * even if SharedArrayBuffer is available. Intended for A/B benches
+   * (SAB on vs off under the same COOP/COEP page).
+   * Default true. Set from Player.useSharedDestMix via getBakeWorkerPool().
+   */
+  static preferSharedDest = true;
+  /**
+   * True when SharedArrayBuffer is usable for shared dest mix.
+   * Browsers require cross-origin isolation (COOP+COEP). Deno exposes SAB
+   * without COOP/COEP. Platform result is cached; preferSharedDest is
+   * consulted on every call so benches can flip it per run.
+   */
+  static _canUseSharedDest = null;
+  static canUseSharedDest() {
+    if (!_BakeWorkerPool.preferSharedDest) return false;
+    if (_BakeWorkerPool._canUseSharedDest != null) {
+      return _BakeWorkerPool._canUseSharedDest;
+    }
+    let ok = false;
+    try {
+      if (typeof SharedArrayBuffer === "undefined") {
+        ok = false;
+      } else if (typeof crossOriginIsolated === "boolean" && !crossOriginIsolated) {
+        ok = false;
+      } else {
+        const sab = new SharedArrayBuffer(4);
+        ok = sab.byteLength === 4;
+      }
+    } catch {
+      ok = false;
+    }
+    _BakeWorkerPool._canUseSharedDest = ok;
+    return ok;
+  }
+  /**
+   * Cap on parallel parts for mixParallel / mixTimeSplit when the SAB dest
+   * path is usable. 0 = no extra cap (use pool size). 1 = force
+   * single-worker mix (A/B baseline).
+   * Set from Player.mixParallelMaxParts via getBakeWorkerPool().
+   */
+  maxParallelParts = 0;
+  /**
+   * Same cap for the non-SAB path (private partials + result transfer +
+   * placement/combine). Kept separate because parts=4 wins/ties with SAB
+   * but regressed without it on tasogare; both caps default to 2.
+   * Set from Player.mixParallelMaxPartsNoSharedDest via getBakeWorkerPool().
+   */
+  maxParallelPartsNoSharedDest = 2;
+  /**
+   * Worker-resident source PCM (item 2). When true, mix entries reference
+   * sources by numeric id after a one-time structured clone into each
+   * worker, instead of cloning the PCM on every tile. Per tile only the
+   * id + offset/len + gain cross postMessage. Default true.
+   * Set from Player.useSharedSourceMix via getBakeWorkerPool().
+   */
+  useSharedSourceMix = true;
+  /**
+   * Max resident source bytes per worker. New sources beyond the cap fall
+   * back to inline PCM (current behavior) so memory cannot grow without
+   * bound. 512MB is generous for a song's distinct note buffers; the
+   * main-thread note cache (simpleNoteCacheMaxSize=2048) bounds the
+   * distinct-source set, and workers only hold sources they actually mixed.
+   */
+  static MAX_SOURCE_BYTES_PER_WORKER = 512 * 1024 * 1024;
+  /** Source ArrayBuffer -> numeric id (stable across tiles). WeakMap so a
+   * per-tile slice ArrayBuffer can be GC'd once its entry is done; the
+   * mixPcmCache holds the live PCM strongly, so live sources keep their id.
+   */
+  sourceIds = /* @__PURE__ */ new WeakMap();
+  nextSourceId = 1;
+  /** Per worker index: source ids that worker already holds. */
+  workerSourceIds = [];
+  /** Per worker index: total resident source bytes. */
+  workerSourceBytes = [];
+  constructor(size = 0) {
+    const hw = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 2 : 2;
+    this.size = size > 0 ? size : Math.max(1, Math.min(4, hw));
+  }
+  /** Number of worker threads in the pool. */
+  get poolSize() {
+    return this.size;
+  }
+  /** Effective parallel-parts cap (1..poolSize) for the current dest path. */
+  effectiveMaxParts() {
+    const pool = Math.max(1, this.size);
+    const cap = _BakeWorkerPool.canUseSharedDest() ? this.maxParallelParts : this.maxParallelPartsNoSharedDest;
+    if (cap > 0) {
+      return Math.max(1, Math.min(pool, cap | 0));
+    }
+    return pool;
+  }
+  /** How many workers reported successful WASM instantiate. */
+  get wasmWorkersReady() {
+    return this.wasmReadyCount;
+  }
+  /**
+   * Resolve when ≥1 worker has WASM ready, all workers settled, or timeout.
+   * Safe to call before ensureStarted (no-op then).
+   */
+  waitForWasmReady(timeoutMs = _BakeWorkerPool.WASM_READY_WAIT_MS) {
+    if (this.wasmReadyCount > 0 || this.wasmInitSettled) {
+      return Promise.resolve();
+    }
+    if (!this.started) return Promise.resolve();
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        resolve();
+      };
+      this.wasmReadyWaiters.push(finish);
+      setTimeout(finish, timeoutMs);
+    });
+  }
+  notifyWasmSettled(ok) {
+    if (ok) this.wasmReadyCount++;
+    else this.wasmFailedCount++;
+    if (this.wasmReadyCount + this.wasmFailedCount >= this.size) {
+      this.wasmInitSettled = true;
+    }
+    if (ok || this.wasmInitSettled) {
+      const waiters = this.wasmReadyWaiters;
+      this.wasmReadyWaiters = [];
+      for (let i = 0; i < waiters.length; i++) waiters[i]();
+    }
+  }
+  ensureStarted() {
+    if (this.started) return;
+    this.started = true;
+    const workerSource = BAKE_WORKER_SOURCE;
     const isDeno = typeof globalThis.Deno !== "undefined";
     const blobSource = isDeno ? `${workerSource}
 ;export {};
@@ -9951,8 +10301,177 @@ self.onmessage = function(ev) {
   postToWorker(worker, request, transfer, pending) {
     const t0 = performance.now();
     pending.queueMs = t0 - pending.enqueuedAt;
-    worker.postMessage(request, transfer);
+    let msg = request;
+    let xfer = transfer;
+    if (request && request.__mixJob) {
+      const built = this.buildMixWireMessage(request, worker);
+      msg = built.msg;
+      xfer = built.transfer;
+    }
+    worker.postMessage(msg, xfer);
     pending.postMs = performance.now() - t0;
+  }
+  /**
+   * Convert MixSourceEntry[] to wire entries for one worker.
+   * - Worker already holds the source id → reference only (no PCM).
+   * - First sight (and under the byte cap) → include full PCM + id
+   *   (worker registers it, then uses the (srcOffset, srcLen) slice).
+   * - Registry off, non-ArrayBuffer source, or over cap → inline PCM
+   *   without id (current behavior).
+   * Only whole-buffer views are registered: a partial view (byteOffset != 0
+   * or a shorter view of a larger buffer) falls back to inline so the
+   * worker never holds unrelated bytes. mixPcmCache PCM is always a whole
+   * buffer (created by .slice()), so the normal path registers.
+   */
+  resolveEntriesForWorker(entries, workerIdx) {
+    const out = new Array(entries.length);
+    if (!this.useSharedSourceMix) {
+      for (let i = 0; i < entries.length; i++) {
+        const e2 = entries[i];
+        out[i] = {
+          left: e2.left,
+          right: e2.right,
+          srcOffset: e2.srcOffset ?? 0,
+          srcLen: e2.srcLen ?? e2.left.length - (e2.srcOffset ?? 0),
+          startSample: e2.startSample,
+          gain: e2.gain,
+          gainRight: e2.gainRight,
+          gainCurve: e2.gainCurve
+        };
+      }
+      return out;
+    }
+    let has = this.workerSourceIds[workerIdx];
+    if (!has) {
+      has = /* @__PURE__ */ new Set();
+      this.workerSourceIds[workerIdx] = has;
+    }
+    let bytes = this.workerSourceBytes[workerIdx] ?? 0;
+    for (let i = 0; i < entries.length; i++) {
+      const e2 = entries[i];
+      const srcOffset = e2.srcOffset ?? 0;
+      const srcLen = e2.srcLen ?? e2.left.length - srcOffset;
+      const base = {
+        srcOffset,
+        srcLen,
+        startSample: e2.startSample,
+        gain: e2.gain,
+        gainRight: e2.gainRight,
+        gainCurve: e2.gainCurve
+      };
+      const buf = e2.left.buffer;
+      const wholeBuffer = e2.left.byteOffset === 0 && e2.left.byteLength === buf.byteLength;
+      if (!(buf instanceof ArrayBuffer) || !wholeBuffer || e2.left.byteLength === 0) {
+        out[i] = { ...base, left: e2.left, right: e2.right };
+        continue;
+      }
+      let id = this.sourceIds.get(buf);
+      if (id === void 0) {
+        id = this.nextSourceId++;
+        this.sourceIds.set(buf, id);
+      }
+      if (has.has(id)) {
+        out[i] = { ...base, srcId: id };
+        continue;
+      }
+      const need = e2.left.byteLength + (e2.right ? e2.right.byteLength : 0);
+      if (bytes + need > _BakeWorkerPool.MAX_SOURCE_BYTES_PER_WORKER) {
+        out[i] = { ...base, left: e2.left, right: e2.right };
+        continue;
+      }
+      has.add(id);
+      bytes += need;
+      out[i] = { ...base, srcId: id, left: e2.left, right: e2.right };
+    }
+    this.workerSourceBytes[workerIdx] = bytes;
+    return out;
+  }
+  /**
+   * Build the actual postMessage payload for a mix job spec, resolving
+   * source entries for the given worker. Returns the message + transfer
+   * list. When the source registry is on, sources are never transferred
+   * (clone-once for registration, reference thereafter); transfer only
+   * applies in registry-off mode via collectUniqueTransferables.
+   */
+  buildMixWireMessage(spec, worker) {
+    const workerIdx = Math.max(0, this.workers.indexOf(worker));
+    if (spec.type === "mix") {
+      const entries2 = this.resolveEntriesForWorker(
+        spec.entries ?? [],
+        workerIdx
+      );
+      const transfer = this.useSharedSourceMix ? [] : spec.transferable ? _BakeWorkerPool.collectUniqueTransferables(spec.entries ?? []) : [];
+      return {
+        msg: {
+          type: "mix",
+          id: spec.id,
+          destLen: spec.destLen,
+          destChCount: spec.destChCount,
+          entries: entries2
+        },
+        transfer
+      };
+    }
+    if (spec.type === "mixBatch") {
+      const jobs = (spec.jobs ?? []).map((job) => ({
+        destLen: job.destLen,
+        destChCount: job.destChCount,
+        entries: this.resolveEntriesForWorker(job.entries, workerIdx)
+      }));
+      let transfer = [];
+      if (!this.useSharedSourceMix && spec.transferable) {
+        const all = [];
+        for (const job of spec.jobs ?? []) all.push(...job.entries);
+        transfer = _BakeWorkerPool.collectUniqueTransferables(all);
+      }
+      return {
+        msg: { type: "mixBatch", id: spec.id, jobs },
+        transfer
+      };
+    }
+    const entries = this.resolveEntriesForWorker(spec.entries ?? [], workerIdx);
+    return {
+      msg: {
+        type: "mixIntoShared",
+        id: spec.id,
+        destLen: spec.destLen,
+        destChCount: spec.destChCount,
+        destLeft: spec.destLeft,
+        destRight: spec.destRight,
+        entries
+      },
+      transfer: []
+    };
+  }
+  /**
+   * Drop resident sources from workers and forget the registry. The pool
+   * is the authority: ids are removed from the per-worker has-set first,
+   * then a fire-and-forget release is posted to each live worker, so no
+   * in-flight job can reference a released id. Call when the song / cache
+   * is torn down; dispose() calls it too.
+   */
+  clearSources() {
+    const all = /* @__PURE__ */ new Set();
+    for (const set of this.workerSourceIds) {
+      if (set) {
+        for (const id of set) all.add(id);
+      }
+    }
+    if (all.size === 0 && this.nextSourceId === 1) {
+      return;
+    }
+    const allIds = [...all];
+    this.sourceIds = /* @__PURE__ */ new WeakMap();
+    this.nextSourceId = 1;
+    this.workerSourceIds = [];
+    this.workerSourceBytes = [];
+    if (allIds.length === 0 || !this.started) return;
+    for (const w of this.workers) {
+      try {
+        w.postMessage({ type: "releaseSources", ids: allIds });
+      } catch {
+      }
+    }
   }
   /**
    * Dequeue the oldest highest-priority job (mix before bake).
@@ -10044,28 +10563,17 @@ self.onmessage = function(ev) {
       await this.waitForWasmReady();
     }
     const id = this.nextId++;
-    const msgEntries = new Array(entries.length);
-    for (let i = 0; i < entries.length; i++) {
-      const e2 = entries[i];
-      msgEntries[i] = {
-        left: e2.left,
-        right: e2.right,
-        startSample: e2.startSample,
-        gain: e2.gain,
-        gainRight: e2.gainRight,
-        gainCurve: e2.gainCurve
-      };
-    }
-    const transfer = useTransferable ? _BakeWorkerPool.collectUniqueTransferables(entries) : [];
     const result = await this.enqueue(
       {
+        __mixJob: true,
         type: "mix",
         id,
         destLen,
         destChCount,
-        entries: msgEntries
+        entries,
+        transferable: useTransferable
       },
-      transfer
+      []
     );
     return result;
   }
@@ -10139,38 +10647,20 @@ self.onmessage = function(ev) {
       return { results: parts, queueMs, postMs };
     }
     const id = this.nextId++;
-    const msgJobs = new Array(jobs.length);
-    const allEntries = [];
-    for (let j = 0; j < jobs.length; j++) {
-      const job = jobs[j];
-      const entries = job.entries;
-      const msgEntries = new Array(entries.length);
-      for (let i = 0; i < entries.length; i++) {
-        const e2 = entries[i];
-        msgEntries[i] = {
-          left: e2.left,
-          right: e2.right,
-          startSample: e2.startSample,
-          gain: e2.gain,
-          gainRight: e2.gainRight,
-          gainCurve: e2.gainCurve
-        };
-        allEntries.push(e2);
-      }
-      msgJobs[j] = {
-        destLen: job.destLen,
-        destChCount: job.destChCount,
-        entries: msgEntries
-      };
-    }
-    const transfer = useTransferable ? _BakeWorkerPool.collectUniqueTransferables(allEntries) : [];
+    const specJobs = jobs.map((job) => ({
+      entries: job.entries,
+      destLen: job.destLen,
+      destChCount: job.destChCount
+    }));
     const result = await this.enqueue(
       {
+        __mixJob: true,
         type: "mixBatch",
         id,
-        jobs: msgJobs
+        jobs: specJobs,
+        transferable: useTransferable
       },
-      transfer
+      []
     );
     return result;
   }
@@ -10192,10 +10682,11 @@ self.onmessage = function(ev) {
    * Without SAB, same multi-instance model as before (private partials +
    * combine / placement).
    *
-   * Performance: dest SAB removes combine/result transfer, but source entries
-   * are still cloned per slice. On current chunk tiles that cost dominates, so
-   * Player.mixParallelMaxParts defaults to 1. Prefer fixing source sharing
-   * before relying on parts > 1 for throughput.
+   * Performance: item 2 source sharing (useSharedSourceMix) registers
+   * sources once per worker and sends only id + offset/len + gain per
+   * tile. Parts=2 beat parts=1 on tasogare both with and without SAB
+   * dest and is the Player default for both caps. Parts=4 tied with SAB
+   * but regressed without it, hence the separate no-shared-dest cap.
    */
   async mixParallel(entries, destLen, destChCount, useTransferable = false) {
     if (entries.length === 0) {
@@ -10267,7 +10758,7 @@ self.onmessage = function(ev) {
    */
   async mixTimeSplit(entries, destLen, destChCount, slices = 0) {
     const n = slices > 0 ? slices : Math.min(
-      this.size,
+      this.effectiveMaxParts(),
       Math.max(
         1,
         Math.ceil(destLen / _BakeWorkerPool.TIME_SPLIT_SLICE_SAMPLES)
@@ -10328,28 +10819,17 @@ self.onmessage = function(ev) {
       const destLeftView = left.subarray(offset, offset + len);
       const destRightView = right ? right.subarray(offset, offset + len) : void 0;
       const id = this.nextId++;
-      const msgEntries = new Array(local.length);
-      for (let i = 0; i < local.length; i++) {
-        const e2 = local[i];
-        msgEntries[i] = {
-          left: e2.left,
-          right: e2.right,
-          startSample: e2.startSample,
-          gain: e2.gain,
-          gainRight: e2.gainRight,
-          gainCurve: e2.gainCurve
-        };
-      }
       tasks.push(
         this.enqueue(
           {
+            __mixJob: true,
             type: "mixIntoShared",
             id,
             destLen: len,
             destChCount,
             destLeft: destLeftView,
             destRight: destRightView,
-            entries: msgEntries
+            entries: local
           },
           []
           // SAB views are shared via structured clone; never transfer
@@ -10432,29 +10912,38 @@ self.onmessage = function(ev) {
       shared: false
     };
   }
-  /** Build local MixSourceEntry[] overlapping [offset, offset+len). */
+  /**
+   * Build local MixSourceEntry[] overlapping [offset, offset+len).
+   * Entries keep the full source PCM reference and select the slice via
+   * (srcOffset, srcLen) — no subarray copy. The worker resolves the slice
+   * from its resident (registered) PCM, so a source spanning several time
+   * slices is cloned once per worker instead of once per slice.
+   * gainCurve is indexed by position within the entry's source span, so it
+   * is sliced to the same window (small per-entry array, cloned as before).
+   */
   static buildTimeSliceEntries(entries, offset, len) {
     const local = [];
     for (let ei = 0; ei < entries.length; ei++) {
       const e2 = entries[ei];
-      const srcLen = e2.left.length;
+      const srcOff = e2.srcOffset ?? 0;
+      const srcLen = e2.srcLen ?? e2.left.length - srcOff;
       const absStart = e2.startSample | 0;
       const absEnd = absStart + srcLen;
       if (absEnd <= offset || absStart >= offset + len) continue;
       const dst0 = Math.max(absStart, offset);
       const dst1 = Math.min(absEnd, offset + len);
-      const src0 = dst0 - absStart;
+      const clipStart = dst0 - absStart;
       const copyLen = dst1 - dst0;
       if (copyLen <= 0) continue;
-      const left = e2.left.subarray(src0, src0 + copyLen);
-      const right = e2.right ? e2.right.subarray(src0, src0 + copyLen) : void 0;
       let gainCurve;
       if (e2.gainCurve) {
-        gainCurve = e2.gainCurve.subarray(src0, src0 + copyLen);
+        gainCurve = e2.gainCurve.subarray(clipStart, clipStart + copyLen);
       }
       local.push({
-        left,
-        right,
+        left: e2.left,
+        right: e2.right,
+        srcOffset: srcOff + clipStart,
+        srcLen: copyLen,
         startSample: dst0 - offset,
         gain: e2.gain,
         gainRight: e2.gainRight,
@@ -10701,6 +11190,7 @@ self.onmessage = function(ev) {
   }
   /** Terminate all workers and revoke the blob URL. */
   dispose() {
+    this.clearSources();
     for (const w of this.workers) {
       w.terminate();
     }
@@ -10852,7 +11342,7 @@ var TileMixCache = class {
   hits = 0;
   misses = 0;
   peakSize = 0;
-  /** Tiles skipped because of gainCurve / missing noteKey. */
+  /** Tiles skipped because of a missing noteKey / gainCurveKey. */
   skipped = 0;
   constructor(maxSize = 384) {
     this.maxSize = Math.max(0, maxSize | 0);
@@ -10865,8 +11355,10 @@ var TileMixCache = class {
     return this.map.size;
   }
   /**
-   * Build a stable key for a pure-simple tile.
+   * Build a stable, shift-relative key for a pure-simple tile.
    * Returns null when the tile should not be cached.
+   * The stored buffer for this key is the mix relative to the earliest
+   * onset (length relSamples); the caller places it at shiftSamples.
    */
   makeKey(entries, destSamples, sampleRate2) {
     if (entries.length === 0 || destSamples <= 0 || sampleRate2 <= 0) {
@@ -10875,24 +11367,34 @@ var TileMixCache = class {
     let minOff = Infinity;
     for (let i = 0; i < entries.length; i++) {
       const e2 = entries[i];
-      if (!e2.noteKey || e2.gainCurve) {
+      if (!e2.noteKey || e2.gainCurve && !e2.gainCurveKey) {
         this.skipped++;
         return null;
       }
       if (e2.offset < minOff) minOff = e2.offset;
     }
     if (!Number.isFinite(minOff)) minOff = 0;
+    const shiftSamples = Math.round(minOff * sampleRate2);
+    const relSamples = destSamples - shiftSamples;
+    if (relSamples <= 0) return null;
     const parts = new Array(entries.length);
     for (let i = 0; i < entries.length; i++) {
       const e2 = entries[i];
       const relSamp = Math.round((e2.offset - minOff) * sampleRate2);
       const gL = Math.round(e2.gainL * 1e3);
       const gR = Math.round(e2.gainR * 1e3);
-      parts[i] = `${e2.noteKey}@${relSamp}:${gL},${gR}`;
+      const curve = e2.gainCurveKey ? `~${e2.gainCurveKey}` : "";
+      const sRev = Math.round((e2.sendRev ?? 0) * 1e3);
+      const sCho = Math.round((e2.sendCho ?? 0) * 1e3);
+      const sDel = Math.round((e2.sendDel ?? 0) * 1e3);
+      parts[i] = `${e2.noteKey}@${relSamp}:${gL},${gR}${curve}:${sRev},${sCho},${sDel}`;
     }
     parts.sort();
-    const shiftSamp = Math.round(minOff * sampleRate2);
-    return `${destSamples}|${shiftSamp}|${parts.join(";")}`;
+    return {
+      key: `${relSamples}|${parts.join(";")}`,
+      shiftSamples,
+      relSamples
+    };
   }
   get(key) {
     const buf = this.map.get(key);
@@ -10935,6 +11437,13 @@ var WORKLET_PROCESSOR_SOURCE = `
 const MAX_VOICES = ${WORKLET_MAX_VOICES2};
 const NAME = ${JSON.stringify(MIDY_WORKLET_NAME2)};
 const TWO_PI = Math.PI * 2;
+
+// SF2 LFO waveform: triangle (phase in radians, starts at 0 rising).
+function triWavePhase(phaseRad) {
+  const p = phaseRad / TWO_PI;
+  const f = p - Math.floor(p);
+  return f < 0.25 ? 4 * f : f < 0.75 ? 2 - 4 * f : 4 * f - 4;
+}
 const FULLY_OPEN_CENTS = 13500;
 // Update LFO / pitch scale / filter Fc every N samples (block-rate).
 // At 48kHz, N=8 \u2248 0.17ms \u2014 inaudible for LFO while cutting sin/pow cost ~8\xD7.
@@ -10949,13 +11458,16 @@ const PITCH_EPS_CENTS = 2;
 const VOL_LFO_EPS_CB = 1;
 
 class SampleEntry {
-  constructor(pcmL, pcmR, sampleRate, loopStart, loopEnd, loop) {
+  constructor(pcmL, pcmR, sampleRate, loopStart, loopEnd, loop, loopExit) {
     this.pcmL = pcmL;
     this.pcmR = pcmR;
     this.sampleRate = sampleRate;
     this.loopStart = loopStart;
     this.loopEnd = loopEnd;
     this.loop = loop;
+    // SF2 sampleModes=3: loop until note-off, then leave the loop and
+    // play the tail once to the sample end.
+    this.loopExit = !!loopExit;
     this.length = pcmL.length;
   }
 }
@@ -11060,6 +11572,16 @@ class Voice {
     this.gain = 1;
     this.panL = 0.7071;
     this.panR = 0.7071;
+    // Per-voice effect send levels (0..1) for the send buses.
+    this.revSend = 0;
+    this.choSend = 0;
+    this.delSend = 0;
+    // Scheduled setVoiceParams entries ({frame, gain, pan, ...}),
+    // applied in process() when their frame arrives. Offline renders
+    // deliver every message before rendering starts, so immediate
+    // application would either drop updates for not-yet-active
+    // voices or apply them from frame 0.
+    this.pendingParams = null;
 
     // Volume envelope
     this.envStage = ENV_IDLE;
@@ -11114,6 +11636,7 @@ class Voice {
     this.vibLfoAge = 0;
 
     this.startFrame = 0;
+    this.startWhen = 0;
     this.releaseFrame = -1; // absolute frame to enter release; -1 = none
     this._relStart = undefined;
     this._modRelStart = undefined;
@@ -11252,8 +11775,14 @@ class MidySynthProcessor extends AudioWorkletProcessor {
       const cpuPct = processCount > 0 && quantumMs > 0
         ? (avgProcMs / quantumMs) * 100
         : 0;
+      let detail = "";
+      for (let i = 0; i < this.activeSlots.length && i < 24; i++) {
+        const v = this.voices[this.activeSlots[i]];
+        detail += v.voiceId + ":s" + v.envStage + ":e" + v.envLevel.toFixed(2) + ":r" + (v.releasing ? 1 : 0) + ":f" + Math.round((v.releaseFrame - currentFrame) / sampleRate * 1000) + " ";
+      }
       this.port.postMessage({
         type: "stats",
+        detail,
         active: this.activeSlots.length,
         peakActive: this.peakActive,
         samples: this.samples.size,
@@ -11304,6 +11833,7 @@ class MidySynthProcessor extends AudioWorkletProcessor {
           msg.loopStart | 0,
           msg.loopEnd | 0,
           !!msg.loop,
+          !!msg.loopExit,
         ));
         this.statLoad++;
         this.dbg(
@@ -11357,9 +11887,119 @@ class MidySynthProcessor extends AudioWorkletProcessor {
     }
   }
 
+  // Convert a main-side time to a processor frame for voice v.
+  // Times are song-relative; anchor at the voice's startWhen.
+  paramFrame(v, when) {
+    if (when == null) return currentFrame;
+    const base = v.startWhen != null ? v.startWhen : 0;
+    return v.startFrame + Math.round((+when - base) * sampleRate);
+  }
+
   handleSetVoiceParams(msg) {
     const v = this.voiceById.get(msg.voiceId | 0);
-    if (!v || !v.active) return;
+    if (!v) {
+      // Params can arrive before the noteOn message is processed
+      // (main-side CC processed during lookahead). Keep them by
+      // voiceId; handleNoteOn adopts the queue.
+      if (!this.pendingByVoiceId) this.pendingByVoiceId = new Map();
+      const id = msg.voiceId | 0;
+      let q = this.pendingByVoiceId.get(id);
+      if (!q) {
+        q = [];
+        this.pendingByVoiceId.set(id, q);
+      }
+      const frame = currentFrame;
+      let i = q.length;
+      while (i > 0 && (q[i - 1].when ?? 0) > (msg.when ?? 0)) i--;
+      q.splice(i, 0, {
+        frame: frame,
+        when: msg.when,
+        gain: msg.gain,
+        pan: msg.pan,
+        playbackRate: msg.playbackRate,
+        revSend: msg.revSend,
+        choSend: msg.choSend,
+        delSend: msg.delSend,
+        vibLfoToPitch: msg.vibLfoToPitch,
+      });
+      if (q.length > 512) q.splice(0, q.length - 512);
+      this.dbg("setVoiceParams queued-pre id=" + id + " frame=" + frame);
+      return;
+    }
+    if (msg.when != null) {
+      const frame = this.paramFrame(v, msg.when);
+      if (frame > currentFrame) {
+        if (!v.pendingParams) v.pendingParams = [];
+        const q = v.pendingParams;
+        // A CC can reach here twice (handler + applyVoiceParams path);
+        // an identical frame+fields entry is a no-op, keep one.
+        for (let j = 0; j < q.length; j++) {
+          const e = q[j];
+          if (
+            e.frame === frame && e.gain === msg.gain &&
+            e.pan === msg.pan && e.playbackRate === msg.playbackRate &&
+            e.revSend === msg.revSend && e.choSend === msg.choSend &&
+            e.delSend === msg.delSend &&
+            e.vibLfoToPitch === msg.vibLfoToPitch
+          ) return;
+        }
+        // Keep sorted by frame (messages normally arrive in order).
+        let i = q.length;
+        while (i > 0 && q[i - 1].frame > frame) i--;
+        q.splice(i, 0, {
+          frame: frame,
+          gain: msg.gain,
+          pan: msg.pan,
+          playbackRate: msg.playbackRate,
+          revSend: msg.revSend,
+          choSend: msg.choSend,
+          delSend: msg.delSend,
+          vibLfoToPitch: msg.vibLfoToPitch,
+        });
+        if (q.length > 512) q.splice(0, q.length - 512);
+        this.dbg(
+          "setVoiceParams queued id=" + v.voiceId + " frame=" + frame +
+            " now=" + currentFrame,
+        );
+        return;
+      }
+    }
+    this.applyVoiceParams(v, msg);
+  }
+
+  // Recompute the simplePath feature flags after a mid-note depth
+  // change (same formulas as handleNoteOn). A voice that starts
+  // simple (vibrato depth 0) must leave the fast path when CC1
+  // raises the depth; its LFO age/phase catch up to note-on time
+  // so the delay and phase match a voice that ran complex all along.
+  refreshPathFlags(v) {
+    const wasSimple = v.simplePath;
+    const modLfoLive = v.modLfoFreq > 0;
+    const vibLfoLive = v.vibLfoFreq > 0;
+    v.needsPitchMod =
+      Math.abs(v.modEnvToPitch) >= PITCH_EPS_CENTS ||
+      (modLfoLive && Math.abs(v.modLfoToPitch) >= PITCH_EPS_CENTS) ||
+      (vibLfoLive && Math.abs(v.vibLfoToPitch) >= PITCH_EPS_CENTS);
+    v.needsVolLfo =
+      modLfoLive && Math.abs(v.modLfoToVolume) >= VOL_LFO_EPS_CB;
+    v.needsModEnv = v.needsPitchMod || v.filterEnabled;
+    v.simplePath =
+      !v.filterEnabled && !v.needsPitchMod && !v.needsVolLfo && !v.needsModEnv;
+    if (wasSimple && !v.simplePath) {
+      const age = (currentFrame - v.startFrame) / sampleRate;
+      if (age > v.vibLfoAge) {
+        v.vibLfoAge = age;
+        v.vibLfoPhase = (TWO_PI * v.vibLfoFreq *
+          Math.max(0, age - v.vibLfoDelay)) % TWO_PI;
+      }
+    }
+  }
+
+  applyVoiceParams(v, msg) {
+    if (msg.vibLfoToPitch != null) {
+      v.vibLfoToPitch = +msg.vibLfoToPitch;
+      this.refreshPathFlags(v);
+    }
     if (msg.gain != null) v.gain = Math.max(0, +msg.gain);
     if (msg.pan != null) {
       const pan = Math.max(-1, Math.min(1, +msg.pan));
@@ -11370,6 +12010,9 @@ class MidySynthProcessor extends AudioWorkletProcessor {
     if (msg.playbackRate != null) {
       v.playbackRate = Math.max(1e-6, +msg.playbackRate);
     }
+    if (msg.revSend != null) v.revSend = Math.max(0, Math.min(1, +msg.revSend));
+    if (msg.choSend != null) v.choSend = Math.max(0, Math.min(1, +msg.choSend));
+    if (msg.delSend != null) v.delSend = Math.max(0, Math.min(1, +msg.delSend));
   }
 
   /**
@@ -11449,6 +12092,11 @@ class MidySynthProcessor extends AudioWorkletProcessor {
     // Resolve start frame before alloc (soft cap + lookAhead-safe steal).
     const when0 = +msg.when || currentTime;
     const startFrame0 = Math.max(currentFrame, Math.floor(when0 * sampleRate));
+    // Main-side times are song-relative (scheduleTime = songT +
+    // startDelay - timeOffset), while currentFrame is context-
+    // absolute. Param updates therefore convert relative to this
+    // voice's startWhen/startFrame pair (see paramFrame()).
+    const startWhen0 = when0;
     const v = this.findFreeVoice(startFrame0);
     if (!v) {
       // Soft cap full and only live victims \u2014 refuse lookAhead overbook.
@@ -11460,6 +12108,9 @@ class MidySynthProcessor extends AudioWorkletProcessor {
     v.phase = 0;
     v.playbackRate = Math.max(1e-6, +msg.playbackRate || 1);
     v.gain = Math.max(0, +msg.gain || 0);
+    v.revSend = Math.max(0, Math.min(1, +msg.revSend || 0));
+    v.choSend = Math.max(0, Math.min(1, +msg.choSend || 0));
+    v.delSend = Math.max(0, Math.min(1, +msg.delSend || 0));
     const pan = Math.max(-1, Math.min(1, +msg.pan || 0));
     const angle = (pan + 1) * 0.25 * Math.PI;
     v.panL = Math.cos(angle);
@@ -11533,6 +12184,7 @@ class MidySynthProcessor extends AudioWorkletProcessor {
     v.vibLfoAge = 0;
 
     v.startFrame = startFrame0;
+    v.startWhen = startWhen0;
     // Feature flags: skip sin/pow/modEnv work when depths are inaudible
     // or LFO freq is zero (cannot modulate). Thresholds allow more voices
     // onto simplePath without audible change.
@@ -11552,11 +12204,24 @@ class MidySynthProcessor extends AudioWorkletProcessor {
     v.rateScale = v.playbackRate * (sample.sampleRate / sampleRate);
     v.volLfo = 1;
     this.voiceById.set(v.voiceId, v);
+    if (this.pendingByVoiceId) {
+      const pre = this.pendingByVoiceId.get(v.voiceId);
+      if (pre && pre.length > 0) {
+        for (const e of pre) e.frame = this.paramFrame(v, e.when);
+        pre.sort((a, b) => a.frame - b.frame);
+        v.pendingParams = pre;
+        this.dbg(
+          "noteOn adopted pre-params id=" + v.voiceId + " n=" + pre.length,
+        );
+      }
+      this.pendingByVoiceId.delete(v.voiceId);
+    }
     this.activateVoice(v);
   }
 
   handleNoteOff(msg) {
     const v = this.voiceById.get(msg.voiceId | 0);
+    this.port.postMessage({ type: "debug", message: "noteOff id=" + msg.voiceId + " found=" + (v ? 1 : 0) + " active=" + (v && v.active ? 1 : 0) + " releasing=" + (v && v.releasing ? 1 : 0) + " durMs=" + (v ? Math.round((Math.floor((+msg.when) * sampleRate) - v.startFrame) / sampleRate * 1000) : -1) });
     if (!v || !v.active || v.releasing) return;
     if (msg.release != null) v.release = Math.max(1e-4, +msg.release);
     const when = +msg.when;
@@ -11628,7 +12293,10 @@ class MidySynthProcessor extends AudioWorkletProcessor {
       case ENV_DECAY: {
         v.envTime += dt;
         const t = Math.min(1, v.envTime / v.decay);
-        v.envLevel = 1 + (v.sustain - 1) * t;
+        // Exponential decay to sustain (SF2 decay is dB-linear), matching
+        // TA bake. Linear stayed far too loud through long decays, so
+        // notes piled up.
+        v.envLevel = Math.pow(Math.max(v.sustain, 1e-6), t);
         if (v.envTime >= v.decay) {
           v.envStage = ENV_SUSTAIN;
           v.envLevel = v.sustain;
@@ -11641,8 +12309,12 @@ class MidySynthProcessor extends AudioWorkletProcessor {
       case ENV_RELEASE: {
         v.envTime += dt;
         const startLevel = v._relStart != null ? v._relStart : (v._relStart = v.envLevel || 1e-6);
-        const t = Math.min(1, v.envTime / v.release);
-        v.envLevel = startLevel * (1 - t);
+        // SF2 releaseVolEnv is time for 96dB drop (EMU 960cB): exponential, matching
+        // TA bake (tau = release * envelopeCurve). Linear stayed far too
+        // loud for most of the release.
+        // 0.09048 = envelopeCurve = 1 / (-ln(10^(-960/200))) = 1 / (4.8 * ln(10)):
+        // exp(-t / (release * 0.09048)) falls 96 dB at t = release.
+        v.envLevel = startLevel * Math.exp(-v.envTime / (v.release * 0.09048));
         if (v.envTime >= v.release || v.envLevel < 1e-5) {
           v.envStage = ENV_DONE;
           v.envLevel = 0;
@@ -11699,7 +12371,10 @@ class MidySynthProcessor extends AudioWorkletProcessor {
       case ENV_DECAY: {
         v.envTime += dt;
         const t = Math.min(1, v.envTime / v.decay);
-        v.envLevel = 1 + (v.sustain - 1) * t;
+        // Exponential decay to sustain (SF2 decay is dB-linear), matching
+        // TA bake. Linear stayed far too loud through long decays, so
+        // notes piled up.
+        v.envLevel = Math.pow(Math.max(v.sustain, 1e-6), t);
         if (v.envTime >= v.decay) {
           v.envStage = ENV_SUSTAIN;
           v.envLevel = v.sustain;
@@ -11712,8 +12387,12 @@ class MidySynthProcessor extends AudioWorkletProcessor {
       case ENV_RELEASE: {
         v.envTime += dt;
         const startLevel = v._relStart != null ? v._relStart : (v._relStart = v.envLevel || 1e-6);
-        const t = Math.min(1, v.envTime / v.release);
-        v.envLevel = startLevel * (1 - t);
+        // SF2 releaseVolEnv is time for 96dB drop (EMU 960cB): exponential, matching
+        // TA bake (tau = release * envelopeCurve). Linear stayed far too
+        // loud for most of the release.
+        // 0.09048 = envelopeCurve = 1 / (-ln(10^(-960/200))) = 1 / (4.8 * ln(10)):
+        // exp(-t / (release * 0.09048)) falls 96 dB at t = release.
+        v.envLevel = startLevel * Math.exp(-v.envTime / (v.release * 0.09048));
         if (v.envTime >= v.release || v.envLevel < 1e-5) {
           v.envStage = ENV_DONE;
           v.envLevel = 0;
@@ -11793,7 +12472,7 @@ class MidySynthProcessor extends AudioWorkletProcessor {
   // Read interpolated sample into v.outL/v.outR. Returns new phase, or -1 if ended.
   readSampleInto(v, sample, p) {
     const len = sample.length;
-    if (sample.loop) {
+    if (sample.loop && !(v.releasing && sample.loopExit)) {
       const ls = sample.loopStart;
       const le = sample.loopEnd;
       if (p >= le) {
@@ -11851,6 +12530,17 @@ class MidySynthProcessor extends AudioWorkletProcessor {
     if (!output || output.length === 0) return true;
     const outL = output[0];
     const outR = output.length > 1 ? output[1] : output[0];
+    // Per-voice effect send buses (reverb / chorus / delay), present
+    // when the node was created with 4 outputs.
+    const revOut = outputs[1];
+    const choOut = outputs[2];
+    const delOut = outputs[3];
+    const revL = revOut ? revOut[0] : null;
+    const revR = revOut ? (revOut[1] || revOut[0]) : null;
+    const choL = choOut ? choOut[0] : null;
+    const choR = choOut ? (choOut[1] || choOut[0]) : null;
+    const delL = delOut ? delOut[0] : null;
+    const delR = delOut ? (delOut[1] || delOut[0]) : null;
     const n = outL.length;
     const sr = sampleRate;
     const invSr = 1 / sr;
@@ -11881,6 +12571,14 @@ class MidySynthProcessor extends AudioWorkletProcessor {
         continue;
       }
 
+      if (v.pendingParams && v.pendingParams.length > 0) {
+        const q = v.pendingParams;
+        while (q.length > 0 && q[0].frame < frame0 + n) {
+          this.applyVoiceParams(v, q.shift());
+        }
+        if (q.length === 0) v.pendingParams = null;
+      }
+
       const sample = v.sample;
       const baseRate = v.playbackRate * (sample.sampleRate / sr);
       let ended = false;
@@ -11890,12 +12588,14 @@ class MidySynthProcessor extends AudioWorkletProcessor {
         this.statSimpleVQ++;
         v.rateScale = baseRate > 0 ? baseRate : 1;
         const rate = v.rateScale;
-        const gPanL = v.gain * v.panL * mg;
-        const gPanR = v.gain * v.panR * mg;
+        // simplePath implies the filter is bypassed; the SF2 p.59
+        // filter gain (1/sqrt(q)) still applies (see basePan below).
+        const gPanL = v.gain * v.panL * mg * v.filterDcGain;
+        const gPanR = v.gain * v.panR * mg * v.filterDcGain;
         const pcmL = sample.pcmL;
         const pcmR = sample.pcmR;
         const len = sample.length;
-        const loop = sample.loop;
+        const loop = sample.loop && !(v.releasing && sample.loopExit);
         const ls = sample.loopStart;
         const le = sample.loopEnd;
         const loopLen = loop ? (le - ls) : 0;
@@ -11922,7 +12622,7 @@ class MidySynthProcessor extends AudioWorkletProcessor {
           if (amp === amp) {
             for (let i = iStart; i < n; i++) {
               let p = phase;
-              if (loop) {
+              if (loop && !(v.releasing && sample.loopExit)) {
                 if (p >= le) {
                   if (loopLen <= 0) { ended = true; break; }
                   // Prefer subtract over % for typical small overshoots.
@@ -11941,8 +12641,13 @@ class MidySynthProcessor extends AudioWorkletProcessor {
                 ? pcmR[i0] + (pcmR[i1] - pcmR[i0]) * frac
                 : sL;
               phase = p + rate;
-              outL[i] += sL * amp;
-              outR[i] += sR * ampR;
+              const oL = sL * amp;
+              const oR = sR * ampR;
+              outL[i] += oL;
+              outR[i] += oR;
+              if (revL && v.revSend > 0) { revL[i] += oL * v.revSend; revR[i] += oR * v.revSend; }
+              if (choL && v.choSend > 0) { choL[i] += oL * v.choSend; choR[i] += oR * v.choSend; }
+              if (delL && v.delSend > 0) { delL[i] += oL * v.delSend; delR[i] += oR * v.delSend; }
             }
           }
         } else {
@@ -11999,8 +12704,13 @@ class MidySynthProcessor extends AudioWorkletProcessor {
             const amp = env * gPanL;
             const ampR = env * gPanR;
             if (amp === amp) {
-              outL[i] += sL * amp;
-              outR[i] += sR * ampR;
+              const oL = sL * amp;
+              const oR = sR * ampR;
+              outL[i] += oL;
+              outR[i] += oR;
+              if (revL && v.revSend > 0) { revL[i] += oL * v.revSend; revR[i] += oR * v.revSend; }
+              if (choL && v.choSend > 0) { choL[i] += oL * v.choSend; choR[i] += oR * v.choSend; }
+              if (delL && v.delSend > 0) { delL[i] += oL * v.delSend; delR[i] += oR * v.delSend; }
             }
           }
         }
@@ -12028,14 +12738,20 @@ class MidySynthProcessor extends AudioWorkletProcessor {
         const pcmR = sample.pcmR;
         const isStereo = !!pcmR;
         const len = sample.length;
-        const loop = sample.loop;
+        const loop = sample.loop && !(v.releasing && sample.loopExit);
         const ls = sample.loopStart;
         const le = sample.loopEnd;
         const loopLen = loop ? (le - ls) : 0;
         let phase = v.phase;
-        const basePanL = v.gain * v.panL * mg;
-        const basePanR = v.gain * v.panR * mg;
         const filtOn = v.filterEnabled;
+        // SF2 p.59 filter gain (1/sqrt(q)) applies even when the
+        // filter is bypassed as fully open (EMU/FluidSynth keep it in
+        // the filter coefficients at any Fc); processFilterInPlace
+        // applies it on the filtered path, so fold it into the base
+        // gain here for the bypassed path.
+        const dcGain = filtOn ? 1 : v.filterDcGain;
+        const basePanL = v.gain * v.panL * mg * dcGain;
+        const basePanR = v.gain * v.panR * mg * dcGain;
         let rate = v.rateScale > 0 ? v.rateScale : (baseRate > 0 ? baseRate : 1);
         let volLfo = v.volLfo;
 
@@ -12090,14 +12806,14 @@ class MidySynthProcessor extends AudioWorkletProcessor {
               modLfo = 0;
               if (v.modLfoAge >= v.modLfoDelay && v.modLfoFreq > 0 &&
                 (v.needsPitchMod || v.needsVolLfo)) {
-                modLfo = Math.sin(v.modLfoPhase);
+                modLfo = triWavePhase(v.modLfoPhase);
                 v.modLfoPhase += TWO_PI * v.modLfoFreq * blockDt;
                 if (v.modLfoPhase > TWO_PI) v.modLfoPhase -= TWO_PI;
               }
               vibLfo = 0;
               if (v.vibLfoAge >= v.vibLfoDelay && v.vibLfoFreq > 0 &&
                 v.vibLfoToPitch !== 0) {
-                vibLfo = Math.sin(v.vibLfoPhase);
+                vibLfo = triWavePhase(v.vibLfoPhase);
                 v.vibLfoPhase += TWO_PI * v.vibLfoFreq * blockDt;
                 if (v.vibLfoPhase > TWO_PI) v.vibLfoPhase -= TWO_PI;
               }
@@ -12148,12 +12864,22 @@ class MidySynthProcessor extends AudioWorkletProcessor {
             if (isStereo) {
               const sL = pcmL[i0] + (pcmL[i1] - pcmL[i0]) * frac;
               const sR = pcmR[i0] + (pcmR[i1] - pcmR[i0]) * frac;
-              outL[i] += sL * aL;
-              outR[i] += sR * aR;
+              const oL = sL * aL;
+              const oR = sR * aR;
+              outL[i] += oL;
+              outR[i] += oR;
+              if (revL && v.revSend > 0) { revL[i] += oL * v.revSend; revR[i] += oR * v.revSend; }
+              if (choL && v.choSend > 0) { choL[i] += oL * v.choSend; choR[i] += oR * v.choSend; }
+              if (delL && v.delSend > 0) { delL[i] += oL * v.delSend; delR[i] += oR * v.delSend; }
             } else {
               const s = pcmL[i0] + (pcmL[i1] - pcmL[i0]) * frac;
-              outL[i] += s * aL;
-              outR[i] += s * aR;
+              const oL = s * aL;
+              const oR = s * aR;
+              outL[i] += oL;
+              outR[i] += oR;
+              if (revL && v.revSend > 0) { revL[i] += oL * v.revSend; revR[i] += oR * v.revSend; }
+              if (choL && v.choSend > 0) { choL[i] += oL * v.choSend; choR[i] += oR * v.choSend; }
+              if (delL && v.delSend > 0) { delL[i] += oL * v.delSend; delR[i] += oR * v.delSend; }
             }
           }
           v.phase = phase;
@@ -12208,14 +12934,14 @@ class MidySynthProcessor extends AudioWorkletProcessor {
               v.vibLfoAge += blockDt;
               modLfo = 0;
               if (v.modLfoAge >= v.modLfoDelay && v.modLfoFreq > 0) {
-                modLfo = Math.sin(v.modLfoPhase);
+                modLfo = triWavePhase(v.modLfoPhase);
                 v.modLfoPhase += TWO_PI * v.modLfoFreq * blockDt;
                 if (v.modLfoPhase > TWO_PI) v.modLfoPhase -= TWO_PI;
               }
               vibLfo = 0;
               if (v.vibLfoAge >= v.vibLfoDelay && v.vibLfoFreq > 0 &&
                 v.vibLfoToPitch !== 0) {
-                vibLfo = Math.sin(v.vibLfoPhase);
+                vibLfo = triWavePhase(v.vibLfoPhase);
                 v.vibLfoPhase += TWO_PI * v.vibLfoFreq * blockDt;
                 if (v.vibLfoPhase > TWO_PI) v.vibLfoPhase -= TWO_PI;
               }
@@ -12282,16 +13008,26 @@ class MidySynthProcessor extends AudioWorkletProcessor {
               const yR = b0 * sR + z1R;
               z1R = b1 * sR - a1 * yR + z2R;
               z2R = b2 * sR - a2 * yR;
-              outL[i] += (yL * filtGain) * aL;
-              outR[i] += (yR * filtGain) * aR;
+              const oL = (yL * filtGain) * aL;
+              const oR = (yR * filtGain) * aR;
+              outL[i] += oL;
+              outR[i] += oR;
+              if (revL && v.revSend > 0) { revL[i] += oL * v.revSend; revR[i] += oR * v.revSend; }
+              if (choL && v.choSend > 0) { choL[i] += oL * v.choSend; choR[i] += oR * v.choSend; }
+              if (delL && v.delSend > 0) { delL[i] += oL * v.delSend; delR[i] += oR * v.delSend; }
             } else {
               let s = pcmL[i0] + (pcmL[i1] - pcmL[i0]) * frac;
               const y = b0 * s + z1L;
               z1L = b1 * s - a1 * y + z2L;
               z2L = b2 * s - a2 * y;
               s = y * filtGain;
-              outL[i] += s * aL;
-              outR[i] += s * aR;
+              const oL = s * aL;
+              const oR = s * aR;
+              outL[i] += oL;
+              outR[i] += oR;
+              if (revL && v.revSend > 0) { revL[i] += oL * v.revSend; revR[i] += oR * v.revSend; }
+              if (choL && v.choSend > 0) { choL[i] += oL * v.choSend; choR[i] += oR * v.choSend; }
+              if (delL && v.delSend > 0) { delL[i] += oL * v.delSend; delR[i] += oR * v.delSend; }
             }
           }
 
@@ -12423,10 +13159,6 @@ var WorkletEngine = class _WorkletEngine {
   reverbSendGain = null;
   chorusSendGain = null;
   delaySendGain = null;
-  /** Per-voice send levels for bus max aggregation. */
-  voiceReverb = /* @__PURE__ */ new Map();
-  voiceChorus = /* @__PURE__ */ new Map();
-  voiceDelay = /* @__PURE__ */ new Map();
   effectInputs = {};
   constructor(audioContext) {
     this.audioContext = audioContext;
@@ -12504,8 +13236,9 @@ var WorkletEngine = class _WorkletEngine {
     this.moduleURL = await ensureWorkletModule(ctx);
     const node = new AudioWorkletNode(ctx, MIDY_WORKLET_NAME, {
       numberOfInputs: 0,
-      numberOfOutputs: 1,
-      outputChannelCount: [2]
+      // Dry + per-voice send buses (reverb / chorus / delay).
+      numberOfOutputs: 4,
+      outputChannelCount: [2, 2, 2, 2]
     });
     postInitToWorklet(node);
     node.port.onmessage = (ev) => {
@@ -12559,12 +13292,12 @@ var WorkletEngine = class _WorkletEngine {
     this.dryGain = new GainNode(ctx, { gain: 1 });
     node.connect(this.dryGain);
     this.dryGain.connect(destination);
-    this.reverbSendGain = new GainNode(ctx, { gain: 0 });
-    this.chorusSendGain = new GainNode(ctx, { gain: 0 });
-    this.delaySendGain = new GainNode(ctx, { gain: 0 });
-    node.connect(this.reverbSendGain);
-    node.connect(this.chorusSendGain);
-    node.connect(this.delaySendGain);
+    this.reverbSendGain = new GainNode(ctx, { gain: 1 });
+    this.chorusSendGain = new GainNode(ctx, { gain: 1 });
+    this.delaySendGain = new GainNode(ctx, { gain: 1 });
+    node.connect(this.reverbSendGain, 1);
+    node.connect(this.chorusSendGain, 2);
+    node.connect(this.delaySendGain, 3);
     this.reconnectEffectSends();
     this.node = node;
   }
@@ -12605,7 +13338,7 @@ var WorkletEngine = class _WorkletEngine {
    * Upload (or re-upload) a sample. Transfers the Float32Array buffers when
    * possible so the main thread can drop the copies.
    */
-  loadSample(sampleId, pcmL, pcmR, sampleRate2, loopStart, loopEnd, loop) {
+  loadSample(sampleId, pcmL, pcmR, sampleRate2, loopStart, loopEnd, loop, loopExit = false) {
     const left = new Float32Array(pcmL);
     const right = pcmR && pcmR.length === pcmL.length ? new Float32Array(pcmR) : void 0;
     this.post({
@@ -12616,7 +13349,8 @@ var WorkletEngine = class _WorkletEngine {
       sampleRate: sampleRate2,
       loopStart,
       loopEnd,
-      loop
+      loop,
+      loopExit
     });
     this.loadedSamples.add(sampleId);
     this.mainStats.loadSample++;
@@ -12667,7 +13401,10 @@ var WorkletEngine = class _WorkletEngine {
       modLfoToVolume: params.modLfoToVolume,
       delayVibLFO: params.delayVibLFO,
       freqVibLFO: params.freqVibLFO,
-      vibLfoToPitch: params.vibLfoToPitch
+      vibLfoToPitch: params.vibLfoToPitch,
+      revSend: params.revSend ?? 0,
+      choSend: params.choSend ?? 0,
+      delSend: params.delSend ?? 0
     });
   }
   noteOff(voiceId, when, release) {
@@ -12687,10 +13424,6 @@ var WorkletEngine = class _WorkletEngine {
   }
   allSoundOff() {
     this.activeVoices.clear();
-    this.voiceReverb.clear();
-    this.voiceChorus.clear();
-    this.voiceDelay.clear();
-    this.applySendBusLevels();
     this.log("allSoundOff");
     this.post({ type: "allSoundOff" });
   }
@@ -12705,74 +13438,41 @@ var WorkletEngine = class _WorkletEngine {
     const n = value | 0;
     this.post({ type: "setVoiceLimit", value: n > 0 ? n : 0 });
   }
-  /** Dynamic gain / pan / playbackRate update (channel CC). */
-  setVoiceParams(voiceId, params) {
+  /**
+   * Dynamic gain / pan / playbackRate update (channel CC).
+   * `when` is an AudioContext time; the processor applies the update
+   * at that frame (required for offline renders, where every message
+   * is delivered before rendering starts). Omit for immediate.
+   */
+  setVoiceParams(voiceId, params, when) {
     this.post({
       type: "setVoiceParams",
       voiceId,
       gain: params.gain,
       pan: params.pan,
-      playbackRate: params.playbackRate
+      playbackRate: params.playbackRate,
+      revSend: params.revSend,
+      choSend: params.choSend,
+      delSend: params.delSend,
+      vibLfoToPitch: params.vibLfoToPitch,
+      when
     });
   }
   /**
    * Set per-voice effect send levels (0–1). Bus gains use the max across
    * active voices — a practical approximation for a post-mix worklet output.
    */
-  setVoiceEffectSends(voiceId, sends) {
-    if (sends.reverb != null) {
-      const v = Math.max(0, Math.min(1, sends.reverb));
-      if (v > 0) this.voiceReverb.set(voiceId, v);
-      else this.voiceReverb.delete(voiceId);
-    }
-    if (sends.chorus != null) {
-      const v = Math.max(0, Math.min(1, sends.chorus));
-      if (v > 0) this.voiceChorus.set(voiceId, v);
-      else this.voiceChorus.delete(voiceId);
-    }
-    if (sends.delay != null) {
-      const v = Math.max(0, Math.min(1, sends.delay));
-      if (v > 0) this.voiceDelay.set(voiceId, v);
-      else this.voiceDelay.delete(voiceId);
-    }
-    this.applySendBusLevels();
+  setVoiceEffectSends(voiceId, sends, when) {
+    this.post({
+      type: "setVoiceParams",
+      voiceId,
+      revSend: sends.reverb,
+      choSend: sends.chorus,
+      delSend: sends.delay,
+      when
+    });
   }
-  clearVoiceSends(voiceId) {
-    let changed = false;
-    if (this.voiceReverb.delete(voiceId)) changed = true;
-    if (this.voiceChorus.delete(voiceId)) changed = true;
-    if (this.voiceDelay.delete(voiceId)) changed = true;
-    if (changed) this.applySendBusLevels();
-  }
-  maxMap(m) {
-    let max = 0;
-    for (const v of m.values()) if (v > max) max = v;
-    return max;
-  }
-  applySendBusLevels() {
-    const t2 = this.audioContext.currentTime;
-    const tc = 0.015;
-    if (this.reverbSendGain) {
-      this.reverbSendGain.gain.setTargetAtTime(
-        this.maxMap(this.voiceReverb),
-        t2,
-        tc
-      );
-    }
-    if (this.chorusSendGain) {
-      this.chorusSendGain.gain.setTargetAtTime(
-        this.maxMap(this.voiceChorus),
-        t2,
-        tc
-      );
-    }
-    if (this.delaySendGain) {
-      this.delaySendGain.gain.setTargetAtTime(
-        this.maxMap(this.voiceDelay),
-        t2,
-        tc
-      );
-    }
+  clearVoiceSends(_voiceId) {
   }
   get activeVoiceCount() {
     return this.activeVoices.size;
@@ -12812,14 +13512,25 @@ var WorkletEngine = class _WorkletEngine {
     this.moduleURL = null;
     this.loadedSamples.clear();
     this.activeVoices.clear();
-    this.voiceReverb.clear();
-    this.voiceChorus.clear();
-    this.voiceDelay.clear();
     this.ready = null;
   }
 };
 
 // src/player.ts
+function triWave(phase) {
+  const p = phase - Math.floor(phase);
+  return p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4;
+}
+function acquireCurveScratch(scratch, kind, slot, length2) {
+  const slots = scratch[kind];
+  let buf = slots[slot];
+  if (!buf || buf.byteLength === 0 || buf.length < length2) {
+    const cap = Math.max(length2, (buf?.length ?? 0) * 2);
+    buf = new Float32Array(cap);
+    slots[slot] = buf;
+  }
+  return buf.subarray(0, length2);
+}
 var Player = class _Player extends BasePlayer {
   cacheMode = DEFAULT_CACHE_MODE;
   /**
@@ -12902,6 +13613,92 @@ var Player = class _Player extends BasePlayer {
    */
   simpleNoteRemaining = /* @__PURE__ */ new Map();
   /**
+   * Per duration-less simple-note key, the maximum durationTicks observed in
+   * the song (capped by maxNoteBakeDuration). Notes that differ only in
+   * duration share one cache entry baked to this max; shorter notes are
+   * derived by prefix + release re-application.
+   * Key = makeSimpleNoteKeyBase (no durTicks).
+   */
+  simpleNoteMaxDurTicks = /* @__PURE__ */ new Map();
+  /**
+   * Secondary cache: derived shorter buffers from a max-duration primary bake.
+   * Key = primaryKey + "|" + durationMs + "|" + soundOff flag.
+   * Avoids re-running deriveShorterSimpleNote for the same (key, duration).
+   */
+  simpleNoteDerivedCache = /* @__PURE__ */ new Map();
+  /** Cap on simpleNoteDerivedCache entries (prefix buffers are smaller than primary). */
+  simpleNoteDerivedCacheMax = 1024;
+  /**
+   * When true, simple-note cache keys use the song-measured max durationTicks
+   * for the family instead of the individual note's duration. Default true.
+   */
+  simpleNoteShareByMaxDuration = true;
+  /**
+   * Velocity quantization step for simple-note cache keys (item 5).
+   * Velocities are rounded to the nearest multiple of this step in the key,
+   * and the bake renders at the quantized velocity (see
+   * quantizedBakeVoiceParams), so key and bake always agree. The bake
+   * re-resolves the voice at the quantized velocity through the soundfont
+   * library, so a bank's own velocity modulators are honoured with their
+   * real amounts — no need to set the step to 0/1 for such banks. (The
+   * formula fallback velocityAdjustedVoiceParams hardcodes the SF2
+   * defaults only and is wrong for them; see its comment.)
+   * Set to 0 or 1 to disable (exact velocity).
+   *
+   * The step is defined in 7-bit units and scaled by velocityMax / 127,
+   * so the same setting keeps ~32 bins (and the same relative error) for
+   * MIDI 2.0 16-bit velocities too — quantization is defined on normalized
+   * velocity, never on the raw 0–127 range. For MIDI 2.0, quantization is
+   * not just an optimization but a precondition for caching: with 16-bit
+   * velocities the exact-velocity key space (65536) almost never hits.
+   *
+   * Audibility (why step 4). Velocity drives two modulators, and the
+   * quantization error shows up in both. The figures below are for the
+   * SF2 *default* amounts (attenuation 960, filterFc -2400); a bank that
+   * adds its own velocity modulators scales them — GeneralUser GS
+   * "Stereo Grand" has effective amounts 1800 / -6200 (defaults plus
+   * preset 840 / -3800), so its gain error is ~1.9x and its filter error
+   * ~2.6x the default figures, and the measured true v=18→20 level
+   * change there is +2.87 dB (not the +0.92 dB gain-only default figure).
+   * - Gain (initialAttenuation): error = 20*log10(v/vq) dB, so it grows
+   *   at low velocity — ≤ ~0.3 dB at v≥60, ~0.5 dB at v≈32, ~1 dB at
+   *   v≈16 (larger only on near-silent notes).
+   * - Filter (initialFilterFc): error = 2400/127 ≈ 18.9 cents per
+   *   velocity unit — ≤ ~38 cents (2.2% in frequency) at step 4. The
+   *   SF2 default modulator is switch-gated (inactive below velocity
+   *   64), so the default error is 0 there; quantization never rounds
+   *   across the switch threshold (see quantizedVelocity), which would
+   *   otherwise jump the contribution by ~1190 cents. It shifts the
+   *   whole filter envelope, not just a static cutoff.
+   * Loudness JND is ~0.5–1 dB for isolated tones and ~1–3 dB for one
+   * voice in a mix (simultaneous masking within critical bands plus
+   * temporal masking); cutoff JND is ~1–3% isolated and ~2–4x higher
+   * in polyphony. So step 4 is inaudible in a mix and borderline only
+   * on very quiet notes in isolated A/B. The error is per-note random
+   * (like tiny humanization), never a systematic level/brightness shift.
+   * The filter shift is the real cost of quantization: gain error is in
+   * principle mix-compensable (multiply by v/vq at mix time), filter
+   * shift is not (it would need a re-bake or a per-note post-filter).
+   * Step 2 is inaudible essentially everywhere but halves the key
+   * saving; step 8 is defensible in dense mixes only (gain ≤1 dB for
+   * v≥37, filter ≤76 cents).
+   *
+   * Benefit is file-dependent: files whose velocities are already coarse
+   * (most game BGMs) gain ~0% at step 4, while files with dense velocity
+   * variation gain up to ~64% fewer keys. Enabled at 4 after parts B/C
+   * were verified working (2026-12-11 bench: B −37%/−41% bakeAvg on
+   * gain-automated songs).
+   */
+  simpleNoteVelocityQuantStep = 4;
+  /**
+   * Maximum velocity of the current input: 127 for MIDI 1.0 (default),
+   * 65535 for MIDI 2.0. Velocity quantization scales with this range.
+   * (Full MIDI 2.0 support also needs parser / zone / controller-state
+   * changes elsewhere; this field only keeps the cache quantization
+   * range-agnostic.)
+   */
+  velocityMax = 127;
+  /**
    * Seconds after a key's *last onset* (release-key timeline) that the buffer
    * is still considered in use. Default is sounding tail only:
    * `tileDuration + maxReleaseTailSec` (~1+8s). Future onsets are kept via the
@@ -12968,7 +13765,7 @@ var Player = class _Player extends BasePlayer {
   // Typical single-note cost is often ~1–2 (duration + release tail). Dense
   // 1s windows can sum to 50+. Budget ~12–24 splits outliers without
   // one-note tiles. Tune from [midy] chunk-tile-shape costAvg / notesAvg.
-  chunkCostBudget = 16;
+  chunkCostBudget = 8;
   // Extra weight for complex (automation) notes in the cost estimate.
   chunkComplexCostWeight = 1.75;
   maxTiledNoteDuration = 4;
@@ -13027,15 +13824,47 @@ var Player = class _Player extends BasePlayer {
    * so the offline buffer ends at the choke point.
    */
   noteBakeDurations = [];
+  exclusiveChokeSet = /* @__PURE__ */ new Set();
   /** Short release used when an exclusive note is truncated by a choke. */
   static EXCLUSIVE_CHOKE_FADE_SEC = 8e-3;
   tiledVoiceParams = [];
   tiledVoices = [];
+  // Program number per timeline noteOn, snapshotted in the cache walk.
+  // Live channel program can be overwritten during the lookahead window
+  // (e.g. a UI syncing program selectors), so tiled appends and noteOn
+  // voice resolution must use this snapshot, not channel.programNumber.
+  noteProgramNumbers = [];
   // segment mode
   segmentChannelStates = [];
   segmentGeneration = 0;
   // chunk mode
-  chunkState = { openChunk: null, pending: [] };
+  // Chunk tiles are per channel (like segment): a tile's averaged FX
+  // sends then only mix notes from one channel, so a high-send melody
+  // channel no longer raises the reverb/chorus send of accompaniment
+  // notes sharing the tile window.
+  chunkChannelStates = [];
+  chunkStateFor(channelNumber) {
+    let state = this.chunkChannelStates[channelNumber];
+    if (!state) {
+      state = { openChunk: null, pending: [] };
+      this.chunkChannelStates[channelNumber] = state;
+    }
+    return state;
+  }
+  allChunkPending() {
+    const all = [];
+    for (const state of this.chunkChannelStates) {
+      if (state) all.push(...state.pending);
+    }
+    return all;
+  }
+  chunkPendingCount() {
+    let n = 0;
+    for (const state of this.chunkChannelStates) {
+      if (state) n += state.pending.length;
+    }
+    return n;
+  }
   chunkGeneration = 0;
   // --- Chunk pipeline A/B stats (reset each start(); realtime only) ---
   chunkBakeCount = 0;
@@ -13056,6 +13885,27 @@ var Player = class _Player extends BasePlayer {
   chunkLateSumMs = 0;
   chunkLateMaxMs = 0;
   chunkDroppedLate = 0;
+  /**
+   * Live (post-preroll) tiles that baked with simple cache misses.
+   * late/dropped can stay 0 while these still cause thin or silent audio.
+   */
+  chunkLiveColdTiles = 0;
+  /** Sum of simpleMissesBaked on live cold tiles. */
+  chunkLiveColdMissNotes = 0;
+  /** Sum of simpleMissBakeMs on live cold tiles. */
+  chunkLiveColdMissBakeMs = 0;
+  /** Max simpleMissesBaked on a single live tile. */
+  chunkLiveColdMaxMissNotes = 0;
+  /** Max miss/(hit+miss+direct) ratio on a single live tile (0..1). */
+  chunkLiveColdMaxMissRatio = 0;
+  /**
+   * debug: emit per-tile `live-cold-tile` when missBake >= this, or
+   * miss ratio >= liveColdTileLogMinRatio, or missBakeMs >= liveColdTileLogMinMs.
+   * Aggregate counters always accumulate when missBake > 0 on live tiles.
+   */
+  liveColdTileLogMinMisses = 4;
+  liveColdTileLogMinRatio = 0.25;
+  liveColdTileLogMinMs = 20;
   // Gate wait vs work for realtime chunk bakes (sums over tiles).
   chunkGateWaitSumMs = 0;
   chunkGateWaitMaxMs = 0;
@@ -13093,6 +13943,21 @@ var Player = class _Player extends BasePlayer {
   chunkBakeComplexSumMs = 0;
   chunkBakeMixSumMs = 0;
   chunkBakeOacSumMs = 0;
+  /**
+   * Per-note TypedArray simple-bake cost breakdown (sync + async + batch).
+   * env: ADSR / filter / rate / channel-gain curves
+   * alloc: createEmptyBuffer + src channel slice (memcpy of sample tables)
+   * sample: resample+loop+gains(+filter) loop (main or worker wall)
+   * pan: stereo pan expand after body render
+   * Reset each start with other pipeline stats.
+   */
+  simpleBakeDetailNotes = 0;
+  simpleBakeDetailSamples = 0;
+  simpleBakeEnvSumMs = 0;
+  simpleBakeAllocSumMs = 0;
+  simpleBakeSampleSumMs = 0;
+  simpleBakePanSumMs = 0;
+  simpleBakeFilterNotes = 0;
   /**
    * Chunk simple-miss path breakdown (diagnose bakeMax: main sync vs worker
    * batch vs serial getSimpleNoteBuffer). Reset each start via pipeline stats.
@@ -13353,20 +14218,31 @@ var Player = class _Player extends BasePlayer {
   // which still left most short tiles on the main thread (mainTiles ≫ workerTiles).
   workerMixMinEntries = 1;
   /**
-   * Cap parallel parts for tile mixParallel / mixTimeSplit.
-   * 0 = auto (up to pool size). 1 = single-worker mix (default).
+   * Cap parallel parts for tile mixParallel / mixTimeSplit when the SAB
+   * dest path is usable. 0 = auto (up to pool size). 1 = single-worker
+   * mix. Default 2. Without SAB, mixParallelMaxPartsNoSharedDest applies.
    *
-   * Default stays 1 for release. 2026-11 chunk/op1a benches (SAB copyBack
-   * fixed, fallbackTiles=0):
-   *   - parts=1: best bakeAvg / workerMixMs / preroll
-   *   - parts=2 and parts=4: time-split + SAB dest works (sharedTiles≈tiles,
-   *     combineSum=0) but wall time regresses vs parts=1
-   * Root cause is source fan-out (structured clone of overlapping PCM into
-   * each worker), not dest combine. Shared dest alone does not pay for
-   * parallel. Re-enable 2+ only after source PCM is shared (SAB / single
-   * clone) or a workload shows clear wins. Applied on getBakeWorkerPool().
+   * 2026-11 chunk/op1a benches: parts=2/4 regressed vs parts=1 because
+   * each slice structured-cloned overlapping source PCM into every worker.
+   * Item 2 (source PCM sharing, 2026-12) registers sources once per worker
+   * and sends only id + offset/len + gain per tile. Tasogare bench
+   * (2026-12-11): sharing off/parts=1 bakeAvg 49.0, liveCold 211;
+   * sharing on/parts=1 39.2 / 205, liveColdMiss 375; parts=2 32.3 / 179,
+   * liveColdMiss 315; parts=4 31.9 / 181, liveColdMiss 318. Parts=2 and 4
+   * were effectively tied, so the default is the more conservative 2
+   * (less per-worker source registration and CPU contention).
+   * Applied on getBakeWorkerPool().
    */
-  mixParallelMaxParts = 1;
+  mixParallelMaxParts = 2;
+  /**
+   * Cap parallel parts when the SAB dest path is not usable (no
+   * cross-origin isolation, or useSharedDestMix=false). Kept separate
+   * because the non-SAB path pays partial result transfer +
+   * placement/combine. Tasogare bench (2026-12-11): parts=1 bakeAvg 44.2,
+   * liveColdMiss 383; parts=2 34.2 / 315; parts=4 44.9 / 387. Default 2;
+   * 0 = auto (up to pool size). Applied on getBakeWorkerPool().
+   */
+  mixParallelMaxPartsNoSharedDest = 1;
   /**
    * When true (default), tile time-split mix may write a SharedArrayBuffer
    * dest in-place (no large result transfer / combine) when the page is
@@ -13378,6 +14254,15 @@ var Player = class _Player extends BasePlayer {
    * Applied to BakeWorkerPool.preferSharedDest on getBakeWorkerPool().
    */
   useSharedDestMix = true;
+  /**
+   * When true (default), tile mix sources are registered once per worker
+   * (by id) and later tiles send only id + offset/len + gain (item 2:
+   * source PCM sharing). This removes the per-tile structured clone of
+   * overlapping source PCM that made mixParallelMaxParts=2/4 slower than 1.
+   * Set false to force the old per-tile clone/transfer path for A/B benches.
+   * Applied to BakeWorkerPool.useSharedSourceMix on getBakeWorkerPool().
+   */
+  useSharedSourceMix = true;
   /**
    * During live playback, only offload tile mix to the worker when the tile
    * has at least this many entries. Smaller tiles mix on main (sync).
@@ -13430,6 +14315,15 @@ var Player = class _Player extends BasePlayer {
   // without flooding the pool queue.
   useWorkerSimpleNoteBake = true;
   bakeWorkerPool = null;
+  // Main-thread WASM single-note render (sc_render_sample). Lazily
+  // instantiated once (fire-and-forget from preloadSamples); until it is
+  // ready, renderSampleTypedArray stays on the JS loop. Old embedded
+  // binaries without sc_render_sample are detected and never retried.
+  // The worker pool has its own per-worker instance with the same rule.
+  renderWasmExports = null;
+  renderWasmReady = false;
+  renderWasmInitStarted = false;
+  renderWasmUnavailable = false;
   /**
    * Pending tile-level mix jobs waiting for mixBatch (up to
    * BakeWorkerPool.MAX_TILES_PER_MIX_BATCH). Single-job path flushes
@@ -13451,6 +14345,9 @@ var Player = class _Player extends BasePlayer {
   // (prewarmSimpleHeadSec; 0 = auto, see below).
   // Head keys use prewarmSimpleHeadMinCount (default 1 = include one-shots).
   // Phase 2: remaining multi-use keys (prewarmSimpleMinCount) if budget left.
+  // Phase 3: remaining one-shot keys, earliest onset first, while budget
+  // and cache capacity remain. Songs made mostly of one-shot keys would
+  // otherwise leave most of the budget unused and miss live all through.
   // Within each phase: earliest onset first, then frequency desc.
   // Stops when wall time exceeds prewarmSimpleMaxSec (0 = no limit).
   // Wall-clock budget for prewarm (seconds). 0 = bake all candidates.
@@ -13461,6 +14358,10 @@ var Player = class _Player extends BasePlayer {
   prewarmSimpleMaxSec = 8;
   // Min appearances for post-head (phase 2) keys. Default: multi-use only.
   prewarmSimpleMinCount = 2;
+  // Phase 3: after head + multi-use keys, spend leftover budget on
+  // one-shot keys (earliest onset first), bounded by cache capacity so
+  // they cannot evict head/multi-use entries.
+  prewarmSimpleFillSingles = true;
   // Song-time window (seconds) for phase-1 priority. 0 = auto:
   //   prerollSec > 0  → prerollSec + tileDuration  (align with tiled head)
   //   prerollSec <= 0 → lookAhead + maxTiledNoteDuration (legacy fallback)
@@ -13485,7 +14386,7 @@ var Player = class _Player extends BasePlayer {
   // Soft cap on notes per chunk tile. When adding a *new onset group* would
   // exceed this, close and start a new tile (same-timestamp chords stay).
   // 0 = disabled. Guards against one huge dense chord/arpeggio tile.
-  maxChunkNotes = 24;
+  maxChunkNotes = 18;
   // Log a detailed breakdown when a single tile bake exceeds this (ms).
   // Fired under `debug` alone (does not require debugDetail).
   // 0 = disable. Default 40 catches current bakeMax outliers (~45ms); raise
@@ -13749,7 +14650,7 @@ var Player = class _Player extends BasePlayer {
           }
           if (this.debug && this.debugDetail) {
             console.warn(
-              `[midy] event-loop-lag | excess=${excess.toFixed(0)}ms timer=${lag.toFixed(0)}ms interval=${interval}ms songT=${songT.toFixed(2)}s chunkBake=${this.chunkBakeActive} offline=${this.offlineRenderActive} deferred=${this.deferredChunkBakes.length} pending=${this.chunkState.pending.length}`
+              `[midy] event-loop-lag | excess=${excess.toFixed(0)}ms timer=${lag.toFixed(0)}ms interval=${interval}ms songT=${songT.toFixed(2)}s chunkBake=${this.chunkBakeActive} offline=${this.offlineRenderActive} deferred=${this.deferredChunkBakes.length} pending=${this.chunkPendingCount()}`
             );
           }
         }
@@ -13895,7 +14796,7 @@ var Player = class _Player extends BasePlayer {
           break;
         }
       }
-      const pending = this.chunkState.pending;
+      const pending = this.allChunkPending();
       const inflight = [];
       for (let i = 0; i < pending.length; i++) {
         const p = pending[i];
@@ -13945,7 +14846,7 @@ var Player = class _Player extends BasePlayer {
     this.runWithChunkBakeGate(() => {
       const gateWaitMs = performance.now() - tEnqueue;
       return this.renderChunkBuffer(chunk, false, gateWaitMs);
-    }, chunk.chunkStart).then((buffer2) => {
+    }, chunk.chunkStart).then((result) => {
       if (this.chunkGeneration !== generation) {
         const idx = state.pending.indexOf(pending);
         if (idx !== -1) state.pending.splice(idx, 1);
@@ -13954,9 +14855,12 @@ var Player = class _Player extends BasePlayer {
         resolve(null);
         return;
       }
-      pending.buffer = buffer2;
+      pending.buffer = result?.buffer ?? null;
+      pending.revBuffer = result?.revBuffer ?? null;
+      pending.choBuffer = result?.choBuffer ?? null;
+      pending.delBuffer = result?.delBuffer ?? null;
       pending.bufferReady = true;
-      resolve(buffer2);
+      resolve(pending.buffer);
     }).catch((err) => {
       if (this.debug) console.warn("chunk render failed", err);
       pending.buffer = null;
@@ -13989,6 +14893,7 @@ var Player = class _Player extends BasePlayer {
     offlinePlayer.cacheMode = "none";
     offlinePlayer.offlineRenderOnly = lightweight;
     offlinePlayer.useAlmostSimplePitchBend = this.useAlmostSimplePitchBend;
+    offlinePlayer.simpleNoteVelocityQuantStep = this.simpleNoteVelocityQuantStep;
     offlineContext.suspend = () => Promise.resolve();
     offlineContext.resume = () => Promise.resolve();
     offlinePlayer.soundFonts = this.soundFonts;
@@ -14008,8 +14913,10 @@ var Player = class _Player extends BasePlayer {
     this.tiledBakedSet.clear();
     this.longNoteBakedSet.clear();
     this.noteBakeDurations = [];
+    this.exclusiveChokeSet.clear();
     this.simpleNoteSet.clear();
     this.simpleNoteBufferCache.clear();
+    this.simpleNoteDerivedCache.clear();
     this.mixPcmCache.clear();
     this.tileMixCache.clear();
     this.simpleNoteCounts.clear();
@@ -14017,6 +14924,8 @@ var Player = class _Player extends BasePlayer {
     this.simpleNoteReleaseOnsets.clear();
     this.simpleNoteCacheReleaseKey.clear();
     this.simpleNoteRemaining.clear();
+    this.simpleNoteMaxDurTicks.clear();
+    this.simpleNoteDerivedCache.clear();
     this.complexNoteBufferCache.clear();
     this.complexNoteCounts.clear();
     this.complexNoteRemaining.clear();
@@ -14225,6 +15134,7 @@ var Player = class _Player extends BasePlayer {
     if (channels2[9]) channels2[9].isDrum = true;
     const needsTiledData = isTiledCacheMode(cacheMode);
     const tiledVoiceParams = needsTiledData ? new Array(timeline.length).fill(null) : [];
+    const noteProgramNumbers = [];
     const tiledVoices = needsTiledData ? new Array(timeline.length).fill(null) : [];
     const noteAudioBufferIds = new Array(
       timeline.length
@@ -14249,6 +15159,7 @@ var Player = class _Player extends BasePlayer {
             channel2,
             event.noteNumber
           );
+          noteProgramNumbers[i] = channel2.programNumber;
           if (audioBufferId !== void 0) {
             noteAudioBufferIds[i] = audioBufferId;
             const voice = this.resolveVoice(
@@ -14308,6 +15219,7 @@ var Player = class _Player extends BasePlayer {
       }
     }
     this.noteAudioBufferIds = noteAudioBufferIds;
+    this.noteProgramNumbers = noteProgramNumbers;
     this.preloadEntries = preloadEntries;
     {
       const pairs = Array.from(voiceCounter);
@@ -14388,7 +15300,7 @@ var Player = class _Player extends BasePlayer {
   // can call this again after buildNoteOnDurations() without a full re-walk.
   /**
    * Raw classification releaseTail (seconds): releaseVolEnv * envelopeCurve * 5.
-   * SF2 releaseVolEnv is the time for a 100dB drop; the product is a
+   * SF2 releaseVolEnv is the time for a 96dB drop (EMU 960cB); the product is a
    * conservative "practically done" estimate used by tile cost / classify.
    */
   rawReleaseTailSec(releaseVolEnv, soundOff = false) {
@@ -14408,7 +15320,7 @@ var Player = class _Player extends BasePlayer {
   }
   /**
    * Wall-clock release duration (seconds) for offline ADSR buffer length
-   * and gain curves. SF2 uses releaseVolEnv as the 100dB-time buffer extent.
+   * and gain curves. SF2 uses releaseVolEnv as the 96dB-time buffer extent.
    * When playReleaseCap is on, caps to maxReleaseTailSec and adds the kill
    * fade so the buffer ends after a short ramp to zero.
    */
@@ -14435,10 +15347,16 @@ var Player = class _Player extends BasePlayer {
     const longSet = /* @__PURE__ */ new Set();
     let adsFallback = 0;
     let releaseCapped = 0;
+    let complexWorklet = 0;
     for (let i = 0; i < tiledVoiceParams.length; i++) {
       const voiceParams = tiledVoiceParams[i];
       if (!voiceParams) continue;
       if ((voiceParams.exclusiveClass ?? 0) !== 0) continue;
+      const noteEvent = noteOnEvents[i];
+      if (noteEvent && this.hasWaveformAutomation(noteEvent)) {
+        complexWorklet++;
+        continue;
+      }
       const duration2 = noteOnDurations[i] ?? 0;
       const soundOff = !!noteOnEvents[i]?.soundOff;
       const rawTail = this.rawReleaseTailSec(
@@ -14464,7 +15382,7 @@ var Player = class _Player extends BasePlayer {
     this.finalizeExclusiveNoteBakeClassification();
     if (this.debug) {
       console.warn(
-        `[midy] segment-classify | tiled=${this.tiledBakedSet.size} noteBake=${this.longNoteBakedSet.size} workletOffline=${adsFallback} releaseCapped=${releaseCapped} exclBake=${this.noteBakeDurations.filter((d) => d !== void 0).length} maxTiled=${maxTiledNoteDuration} maxNoteBake=${maxNoteBakeDuration > 0 ? maxNoteBakeDuration : "inf"} maxReleaseTail=${this.maxReleaseTailSec} classifyReleaseCap=${this.classifyReleaseCap}`
+        `[midy] segment-classify | tiled=${this.tiledBakedSet.size} noteBake=${this.longNoteBakedSet.size} complexWorklet=${complexWorklet} workletOffline=${adsFallback} releaseCapped=${releaseCapped} exclBake=${this.noteBakeDurations.filter((d) => d !== void 0).length} maxTiled=${maxTiledNoteDuration} maxNoteBake=${maxNoteBakeDuration > 0 ? maxNoteBakeDuration : "inf"} maxReleaseTail=${this.maxReleaseTailSec} classifyReleaseCap=${this.classifyReleaseCap}`
       );
     }
   }
@@ -14524,16 +15442,19 @@ var Player = class _Player extends BasePlayer {
       }
       list.push(i);
     }
+    this.exclusiveChokeSet = /* @__PURE__ */ new Set();
     const fade = _Player.EXCLUSIVE_CHOKE_FADE_SEC;
     for (const list of groups.values()) {
       for (let j = 0; j < list.length; j++) {
         const i = list[j];
+        if (noteOnEvents[i] && this.hasWaveformAutomation(noteOnEvents[i])) continue;
         const start = noteOnEvents[i].startTime;
         const natural = noteOnDurations[i] ?? 0;
         let held = natural;
         if (j + 1 < list.length) {
           const nextStart = noteOnEvents[list[j + 1]].startTime;
-          held = Math.max(0, Math.min(natural, nextStart - start - fade));
+          held = Math.max(0, nextStart - start - fade);
+          this.exclusiveChokeSet.add(i);
         }
         const bakeDur = j + 1 < list.length ? held : natural;
         if (bakeDur <= 1e-4) continue;
@@ -14960,6 +15881,8 @@ var Player = class _Player extends BasePlayer {
     this.simpleNoteReleaseOnsets.clear();
     this.simpleNoteCacheReleaseKey.clear();
     this.simpleNoteRemaining.clear();
+    this.simpleNoteMaxDurTicks.clear();
+    this.simpleNoteDerivedCache.clear();
     if (!this.simpleNoteCache) return;
     const cacheMode = this.cacheMode;
     if (cacheMode !== "note" && cacheMode !== "segment" && cacheMode !== "chunk" && cacheMode !== "audio") {
@@ -14981,62 +15904,90 @@ var Player = class _Player extends BasePlayer {
     const noteOnEvents = this.noteOnEvents;
     const simpleNoteCounts = this.simpleNoteCounts;
     const simpleNoteOnsets = this.simpleNoteOnsets;
-    for (let i = 0; i < timeline.length; i++) {
-      const event = timeline[i];
-      const offset = event.startTime * inverseTempo;
-      this.processTimelineEvent(event, offset, {
-        channels: channels2,
-        onNoteOn: (renderChannel, noteEvent) => {
-          if (!simpleNoteSet.has(i)) return;
-          const noteOnEvent = noteOnEvents[i];
-          if (!noteOnEvent || noteOnEvent.duration <= 0) return;
-          const layers = this.resolveVoices(
-            renderChannel,
-            noteEvent.noteNumber,
-            noteEvent.velocity
-          );
-          if (layers.length === 0) return;
-          const ctrl = this.getControllerState(
-            renderChannel,
-            noteEvent.noteNumber,
-            noteEvent.velocity,
-            0
-          );
-          const bakeMix = this.longNoteBakedSet.has(i) ? true : this.simpleBakeChannelMixForNote({
-            noteEvent: noteOnEvent
-          });
-          for (const layer2 of layers) {
-            const voice = layer2.voice;
-            const voiceParams = getVoiceParams(voice, ctrl);
-            if (!voiceParams) continue;
-            const instrument = voice.generators.get("instrument") ?? 0;
-            const sampleID = voice.generators.get("sampleID") ?? 0;
-            const audioBufferId = layer2.soundFontIndex * 2 ** 31 + instrument * 2 ** 24 + (sampleID << 8);
-            const noteKeyBody = {
-              audioBufferId,
-              noteNumber: noteEvent.noteNumber,
-              velocity: noteEvent.velocity,
-              noteDuration: this.noteBakeDurations[i] ?? noteOnEvent.duration,
-              noteEvent: noteOnEvent,
-              channelDetune: renderChannel.detune,
-              channelStateArray: renderChannel.state.array,
-              programNumber: renderChannel.programNumber,
-              isDrum: renderChannel.isDrum,
-              voiceParams
-            };
-            const key = this.makeSimpleNoteKey(noteKeyBody, bakeMix);
-            simpleNoteCounts.set(key, (simpleNoteCounts.get(key) ?? 0) + 1);
-            const onsetList = simpleNoteOnsets.get(key);
-            if (onsetList) onsetList.push(offset);
-            else simpleNoteOnsets.set(key, [offset]);
-            const rKey = this.makeSimpleNoteReleaseKey(noteKeyBody, bakeMix);
-            const rList = this.simpleNoteReleaseOnsets.get(rKey);
-            if (rList) rList.push(offset);
-            else this.simpleNoteReleaseOnsets.set(rKey, [offset]);
+    const walkSimpleLayers = (onLayer) => {
+      for (let i = 0; i < timeline.length; i++) {
+        const event = timeline[i];
+        const offset = event.startTime * inverseTempo;
+        this.processTimelineEvent(event, offset, {
+          channels: channels2,
+          onNoteOn: (renderChannel, noteEvent) => {
+            if (!simpleNoteSet.has(i)) return;
+            const noteOnEvent = noteOnEvents[i];
+            if (!noteOnEvent || noteOnEvent.duration <= 0) return;
+            const layers = this.resolveVoices(
+              renderChannel,
+              noteEvent.noteNumber,
+              noteEvent.velocity
+            );
+            if (layers.length === 0) return;
+            const ctrl = this.getControllerState(
+              renderChannel,
+              noteEvent.noteNumber,
+              noteEvent.velocity,
+              0
+            );
+            const bakeMix = this.longNoteBakedSet.has(i) ? true : this.simpleBakeChannelMixForNote({ noteEvent: noteOnEvent });
+            for (const layer2 of layers) {
+              const voice = layer2.voice;
+              const voiceParams = getVoiceParams(voice, ctrl);
+              if (!voiceParams) continue;
+              const instrument = voice.generators.get("instrument") ?? 0;
+              const sampleID = voice.generators.get("sampleID") ?? 0;
+              const audioBufferId = layer2.soundFontIndex * 2 ** 31 + instrument * 2 ** 24 + (sampleID << 8);
+              const noteKeyBody = {
+                audioBufferId,
+                noteNumber: noteEvent.noteNumber,
+                velocity: noteEvent.velocity,
+                noteDuration: this.noteBakeDurations[i] ?? noteOnEvent.duration,
+                noteEvent: noteOnEvent,
+                channelDetune: renderChannel.detune,
+                channelStateArray: renderChannel.state.array,
+                programNumber: renderChannel.programNumber,
+                isDrum: renderChannel.isDrum,
+                voiceParams
+              };
+              onLayer(
+                i,
+                offset,
+                renderChannel,
+                noteEvent,
+                noteOnEvent,
+                bakeMix,
+                noteKeyBody
+              );
+            }
           }
+        });
+      }
+    };
+    if (this.simpleNoteShareByMaxDuration) {
+      walkSimpleLayers((_i, _off, _ch, _ne, noteOnEvent, bakeMix, body) => {
+        const baseKey = this.makeSimpleNoteKeyBase(body, bakeMix);
+        const durTicks = noteOnEvent.durationTicks ?? Math.round(body.noteDuration * 1e3);
+        if (durTicks > 0 && durTicks !== Infinity) {
+          const capped = this.maxNoteBakeDuration > 0 ? Math.min(durTicks, Math.round(this.maxNoteBakeDuration * 1e3)) : durTicks;
+          const prev = this.simpleNoteMaxDurTicks.get(baseKey) ?? 0;
+          if (capped > prev) this.simpleNoteMaxDurTicks.set(baseKey, capped);
         }
       });
+      for (let ch = 0; ch < numChannels; ch++) {
+        const channel2 = this.createChannelInstance(ch, settings);
+        channel2.player = this;
+        channels2[ch] = channel2;
+      }
+      if (channels2[9]) channels2[9].isDrum = true;
     }
+    walkSimpleLayers((_i, offset, _ch, _ne, _noe, bakeMix, noteKeyBody) => {
+      const key = this.makeSimpleNoteKey(noteKeyBody, bakeMix);
+      simpleNoteCounts.set(key, (simpleNoteCounts.get(key) ?? 0) + 1);
+      const onsetList = simpleNoteOnsets.get(key);
+      if (onsetList) onsetList.push(offset);
+      else simpleNoteOnsets.set(key, [offset]);
+      const rKey = this.makeSimpleNoteReleaseKey(noteKeyBody, bakeMix);
+      const rList = this.simpleNoteReleaseOnsets.get(rKey);
+      if (rList) rList.push(offset);
+      else this.simpleNoteReleaseOnsets.set(rKey, [offset]);
+    });
     for (const list of simpleNoteOnsets.values()) {
       if (list.length > 1) list.sort((a, b) => a - b);
     }
@@ -15083,11 +16034,22 @@ var Player = class _Player extends BasePlayer {
     if (ne && this.hasPanOnlyAutomation(ne)) return true;
     return false;
   }
+  /** Channel pan (0..1) combined with SF2 zone pan (-0.5..0.5). */
+  combinedPanNorm(state, zonePan) {
+    const cc10 = state[128 + 10] ?? 64 / 127;
+    return Math.max(0, Math.min(1, zonePan + 0.5 + (cc10 - 64 / 127)));
+  }
   /** Onset channel vol²·expr² and pan → left/right gains for dry mix. */
   channelMixGainsFromState(state) {
     const pan0 = state[128 + 10] ?? 64 / 127;
+    const vol0 = state[128 + 7] ?? DEFAULT_VOLUME_MSB;
+    const expr0 = state[128 + 11] ?? DEFAULT_EXPRESSION_MSB;
+    const channelGain = sf2VolumeExprGain(vol0, expr0) / DEFAULT_SF2_VOLUME_EXPR_GAIN;
     const { gainLeft, gainRight } = this.panToGain(pan0);
-    return { gainL: gainLeft, gainR: gainRight };
+    return {
+      gainL: channelGain * gainLeft,
+      gainR: channelGain * gainRight
+    };
   }
   /** Mix scales for a chunk note: unity if mix-baked, else from state. */
   chunkNoteMixGains(n) {
@@ -15108,7 +16070,7 @@ var Player = class _Player extends BasePlayer {
     }
     const state = n.channelStateArray;
     const vol0 = state[128 + 7] ?? DEFAULT_VOLUME_MSB;
-    const pan0 = state[128 + 10] ?? 64 / 127;
+    const pan0 = this.combinedPanNorm(state, n.voiceParams?.pan ?? 0);
     const expr0 = state[128 + 11] ?? DEFAULT_EXPRESSION_MSB;
     const { gainLeft, gainRight } = this.panToGain(pan0);
     const ne = n.noteEvent;
@@ -15129,6 +16091,21 @@ var Player = class _Player extends BasePlayer {
       gainL: channelGain * gainLeft,
       gainR: channelGain * gainRight
     };
+  }
+  /**
+   * Fingerprint of a dry note's mix-time gain curve (item 5), for the tile
+   * mix cache. computeGainOnlyChannelCurve is a deterministic function of
+   * the CC7/CC11 trajectory (relative ticks + values), the onset vol/expr,
+   * and the curve length, so these inputs fully identify the curve.
+   * Returns null when the note has no gain automation (no curve to key).
+   */
+  makeGainCurveKey(n, curveLength) {
+    const ne = n.noteEvent;
+    if (!ne || !this.hasGainOnlyAutomation(ne)) return null;
+    const state = n.channelStateArray;
+    const vol0 = state[128 + 7] ?? DEFAULT_VOLUME_MSB;
+    const expr0 = state[128 + 11] ?? DEFAULT_EXPRESSION_MSB;
+    return `${this.serializeGainOnlyAutomationEvents(ne)}|${Math.round(vol0 * 1e4)}|${Math.round(expr0 * 1e4)}|${curveLength}`;
   }
   // Debug-only: estimate how much simple-key cardinality is due to fine
   // velocity / durationTicks differences (candidates for key coarsening).
@@ -15231,7 +16208,9 @@ var Player = class _Player extends BasePlayer {
     let velSplitGroups = 0;
     let velSplitNotes = 0;
     let velUniqueSum = 0;
-    const velSteps = [2, 4, 8, 16];
+    const velSteps = [2, 4, 8, 16].map(
+      (s) => Math.max(1, Math.round(s * this.velocityMax / 127))
+    );
     const velKeysAtStep = /* @__PURE__ */ new Map();
     for (const s of velSteps) velKeysAtStep.set(s, 0);
     for (const velMap of byNoVel.values()) {
@@ -15296,8 +16275,236 @@ var Player = class _Player extends BasePlayer {
       `[midy] simple-key coarsen | durationTicks: groups=${byNoDur.size} splitGroups=${durSplitGroups} splitNotes=${durSplitNotes} avgDurs/split=${avgDurPerSplit} | neighborGaps: 1-5=${gap1_5} 6-20=${gap6_20} 21-100=${gap21_100} 100+=${gap100p} | keysIf ${durQuantParts}`
     );
   }
+  /**
+   * Duration-less key used to group notes that differ only in duration.
+   * Uses a sentinel durationTicks=0 so families collapse together.
+   */
+  makeSimpleNoteKeyBase(n, bakeChannelMix) {
+    const nBase = {
+      ...n,
+      noteDuration: 0,
+      noteEvent: n.noteEvent ? { ...n.noteEvent, durationTicks: 0, duration: 0 } : void 0
+    };
+    return this.buildNoteCacheKeyParts(nBase, bakeChannelMix, false).join("|");
+  }
+  /**
+   * Max-duration sharing is unsafe when the filter envelope is audible:
+   * note-off starts filter release, which cannot be recovered by volume-only
+   * derive from a longer bake. Those notes keep per-duration keys.
+   */
+  canShareSimpleByMaxDuration(n) {
+    if (!this.simpleNoteShareByMaxDuration) return false;
+    const vp = n.voiceParams;
+    if (!vp) return true;
+    if (isFilterAudible(
+      vp.initialFilterFc,
+      vp.initialFilterQ,
+      vp.modEnvToFilterFc
+    )) {
+      return false;
+    }
+    return true;
+  }
   makeSimpleNoteKey(n, bakeChannelMix) {
+    if (this.canShareSimpleByMaxDuration(n)) {
+      const baseKey = this.makeSimpleNoteKeyBase(n, bakeChannelMix);
+      const maxTicks = this.simpleNoteMaxDurTicks.get(baseKey);
+      if (maxTicks != null && maxTicks > 0 && maxTicks !== Infinity) {
+        const nMax = {
+          ...n,
+          noteDuration: maxTicks / 1e3,
+          noteEvent: n.noteEvent ? { ...n.noteEvent, durationTicks: maxTicks } : {
+            duration: maxTicks / 1e3,
+            durationTicks: maxTicks,
+            startTime: 0,
+            startTicks: 0,
+            events: []
+          }
+        };
+        return this.buildNoteCacheKeyParts(nMax, bakeChannelMix, false).join(
+          "|"
+        );
+      }
+    }
     return this.buildNoteCacheKeyParts(n, bakeChannelMix, false).join("|");
+  }
+  /**
+   * When simpleNoteShareByMaxDuration is on, return the song-measured max
+   * duration (seconds) for this note's family so the bake matches the
+   * canonical cache key. Otherwise return the note's own duration.
+   */
+  resolveSimpleBakeDurationSec(n, bakeChannelMix) {
+    if (!this.canShareSimpleByMaxDuration(n)) return n.noteDuration;
+    const baseKey = this.makeSimpleNoteKeyBase(n, bakeChannelMix);
+    const maxTicks = this.simpleNoteMaxDurTicks.get(baseKey);
+    if (maxTicks != null && maxTicks > 0 && maxTicks !== Infinity) {
+      const ownTicks = n.noteEvent?.durationTicks;
+      if (ownTicks != null && ownTicks > 0 && ownTicks !== Infinity && n.noteDuration > 0) {
+        return maxTicks * (n.noteDuration / ownTicks);
+      }
+      return maxTicks / 1e3;
+    }
+    return n.noteDuration;
+  }
+  /**
+   * Derive a shorter note buffer from a longer cached bake.
+   *
+   * Body [0, noteOff) is identical for any longer bake of the same key, so
+   * it is copied as-is. The release region is rebuilt to match
+   * {@link computeAdsrVolumeGains}: SF2 exponential release from the true
+   * envelope level at note-off, with optional playReleaseCap kill.
+   *
+   * longBuf still carries the long-note ADS envelope past short note-off, so
+   * each release sample is scaled by desiredEnv(t) / longEnv(t).
+   */
+  deriveShorterSimpleNote(longBuf, requestedDurationSec, voiceParams, sampleRate2, soundOff = false) {
+    const noteOffTime = Math.max(0, requestedDurationSec);
+    const reqSamples = Math.max(1, Math.ceil(noteOffTime * sampleRate2));
+    if (reqSamples >= longBuf.length) return longBuf;
+    const releaseVolEnv = voiceParams?.releaseVolEnv ?? 0;
+    const releaseTailSec = soundOff ? 0 : this.classifyReleaseTailSec(releaseVolEnv, false);
+    const releaseSamples = Math.max(
+      0,
+      Math.ceil(releaseTailSec * sampleRate2)
+    );
+    const outLen = Math.min(longBuf.length, reqSamples + releaseSamples);
+    if (outLen <= reqSamples) {
+      const chCount2 = longBuf.numberOfChannels;
+      const out2 = this.createEmptyBuffer(chCount2, reqSamples, sampleRate2);
+      for (let c = 0; c < chCount2; c++) {
+        out2.getChannelData(c).set(
+          longBuf.getChannelData(c).subarray(0, reqSamples)
+        );
+      }
+      return out2;
+    }
+    const chCount = longBuf.numberOfChannels;
+    const out = this.createEmptyBuffer(chCount, outLen, sampleRate2);
+    for (let c = 0; c < chCount; c++) {
+      const src = longBuf.getChannelData(c);
+      const dst = out.getChannelData(c);
+      const copyLen = Math.min(reqSamples, src.length, outLen);
+      dst.set(src.subarray(0, copyLen));
+    }
+    if (!voiceParams) {
+      const tau = Math.max(1e-4, releaseTailSec * envelopeCurve);
+      for (let c = 0; c < chCount; c++) {
+        const src = longBuf.getChannelData(c);
+        const dst = out.getChannelData(c);
+        for (let i = reqSamples; i < outLen; i++) {
+          const tRel = (i - reqSamples) / sampleRate2;
+          const scale = Math.exp(-tRel / tau);
+          dst[i] = (i < src.length ? src[i] : 0) * scale;
+        }
+      }
+      return out;
+    }
+    const desired = this.computeAdsrVolumeGains(
+      voiceParams,
+      noteOffTime,
+      outLen,
+      sampleRate2,
+      1
+    );
+    const longNoteOff = Math.max(
+      noteOffTime + releaseTailSec + 1,
+      longBuf.duration + 1
+    );
+    const longEnv = this.computeAdsrVolumeGains(
+      voiceParams,
+      longNoteOff,
+      outLen,
+      sampleRate2,
+      1
+    );
+    for (let c = 0; c < chCount; c++) {
+      const src = longBuf.getChannelData(c);
+      const dst = out.getChannelData(c);
+      for (let i = reqSamples; i < outLen; i++) {
+        const longG = longEnv[i];
+        const scale = longG > 1e-12 ? desired[i] / longG : 0;
+        dst[i] = (i < src.length ? src[i] : 0) * scale;
+      }
+    }
+    return out;
+  }
+  /**
+   * Rewrite a BakeNoteEntry so noteDuration / durationTicks match the
+   * song-measured max for this duration-less family (canonical cache key).
+   * No-op when simpleNoteShareByMaxDuration is off or no max is known.
+   */
+  withSimpleBakeMaxDuration(n, bakeChannelMix) {
+    if (!this.canShareSimpleByMaxDuration(n)) return n;
+    const bakeDur = this.resolveSimpleBakeDurationSec(n, bakeChannelMix);
+    if (!(bakeDur > 0) || Math.abs(bakeDur - n.noteDuration) < 1e-9) return n;
+    const baseKey = this.makeSimpleNoteKeyBase(n, bakeChannelMix);
+    const maxTicks = this.simpleNoteMaxDurTicks.get(baseKey);
+    return {
+      ...n,
+      noteDuration: bakeDur,
+      noteEvent: n.noteEvent ? {
+        ...n.noteEvent,
+        duration: bakeDur,
+        durationTicks: maxTicks ?? n.noteEvent.durationTicks
+      } : n.noteEvent
+    };
+  }
+  /**
+   * If the cached/baked buffer is longer than the note's own duration,
+   * take a prefix and rebuild the SF2 release so the long tail is not mixed.
+   */
+  makeSimpleDerivedCacheKey(primaryKey, requestedDurationSec, soundOff) {
+    return primaryKey + "|" + (requestedDurationSec * 1e3 | 0) + "|" + (soundOff ? "1" : "0");
+  }
+  simpleNoteDerivedCacheSet(key, buf) {
+    if (this.simpleNoteDerivedCache.size >= this.simpleNoteDerivedCacheMax) {
+      const first = this.simpleNoteDerivedCache.keys().next().value;
+      if (first != null) this.simpleNoteDerivedCache.delete(first);
+    }
+    this.simpleNoteDerivedCache.set(key, buf);
+  }
+  /** Drop derived shorter buffers that belong to a primary cache key. */
+  purgeSimpleNoteDerivedForPrimary(primaryKey) {
+    if (this.simpleNoteDerivedCache.size === 0) return;
+    const prefix = primaryKey + "|";
+    for (const k of [...this.simpleNoteDerivedCache.keys()]) {
+      if (k.startsWith(prefix)) this.simpleNoteDerivedCache.delete(k);
+    }
+  }
+  /**
+   * If the cached/baked buffer is longer than the note's own duration,
+   * take a prefix and rebuild the SF2 release so the long tail is not mixed.
+   * When primaryKey is provided, the derived buffer is memoized.
+   */
+  maybeDeriveShorterSimple(buf, requestedDurationSec, voiceParams, sampleRate2, soundOff = false, primaryKey) {
+    if (!this.canShareSimpleByMaxDuration({ voiceParams }) || !(requestedDurationSec > 0) || buf.duration <= requestedDurationSec + 0.02) {
+      return buf;
+    }
+    if (primaryKey) {
+      const dKey = this.makeSimpleDerivedCacheKey(
+        primaryKey,
+        requestedDurationSec,
+        soundOff
+      );
+      const hit = this.simpleNoteDerivedCache.get(dKey);
+      if (hit) return hit;
+      const out = this.deriveShorterSimpleNote(
+        buf,
+        requestedDurationSec,
+        voiceParams,
+        sampleRate2,
+        soundOff
+      );
+      this.simpleNoteDerivedCacheSet(dKey, out);
+      return out;
+    }
+    return this.deriveShorterSimpleNote(
+      buf,
+      requestedDurationSec,
+      voiceParams,
+      sampleRate2,
+      soundOff
+    );
   }
   /**
    * Stable identity for playhead release (not for buffer sharing).
@@ -15311,7 +16518,7 @@ var Player = class _Player extends BasePlayer {
       bakeChannelMix ? "mix" : "dry",
       n.audioBufferId ?? -1,
       n.noteNumber,
-      n.velocity,
+      this.quantizedVelocity(n.velocity),
       durTicks,
       n.programNumber,
       n.isDrum ? 1 : 0,
@@ -15372,19 +16579,127 @@ var Player = class _Player extends BasePlayer {
       Math.round(sens * 1e6)
     );
   }
+  /**
+   * Quantize a MIDI velocity to the simple-note cache step
+   * (simpleNoteVelocityQuantStep). 0/1 disables quantization.
+   * The step is defined in 7-bit units and scaled by velocityMax / 127,
+   * so MIDI 2.0 16-bit velocities get the same bin count (~32 for step 4)
+   * and the same relative error as MIDI 1.0 — quantization is defined on
+   * normalized velocity, never on the raw 0–127 range.
+   */
+  quantizedVelocity(velocity) {
+    const step = this.simpleNoteVelocityQuantStep | 0;
+    if (step <= 1) return velocity;
+    const stepEff = step * this.velocityMax / 127;
+    const q = Math.round(velocity / stepEff) * stepEff;
+    let qv = Math.min(this.velocityMax, Math.max(1, Math.round(q)));
+    const half = this.velocityMax / 2;
+    if (velocity < half && qv >= half) qv = Math.ceil(half) - 1;
+    else if (velocity >= half && qv < half) qv = Math.ceil(half);
+    return qv;
+  }
+  /**
+   * SF2 default velocity modulators (see @marmooo/soundfont
+   * DefaultModulators, ModulatorSource.map), on normalized velocity
+   * vn = velocity / velocityMax (0 < vn ≤ 1):
+   * - velocity → initialAttenuation, amount 960, concave, direction=1:
+   *   contribution = 960 * (-(400/960)*log10(vn)) = -400*log10(vn) cB.
+   * - velocity → initialFilterFc, amount -2400, linear, direction=1,
+   *   with a switch amount source (SF2 8.4.2): the contribution is
+   *   -2400*(1 - vn) cents at velocity >= 64 (vn >= 0.5) and 0 below.
+   * Both are additive on the generator value, so the delta between two
+   * velocities is exact regardless of other modulators. Normalized form
+   * keeps the formulas valid for MIDI 2.0 16-bit velocities too.
+   */
+  static velocityAttenCbNorm(vn) {
+    return -400 * Math.log10(Math.min(1, Math.max(1e-9, vn)));
+  }
+  static velocityFilterCentsNorm(vn) {
+    if (vn < 0.5) return 0;
+    return -2400 * (1 - Math.min(1, Math.max(0, vn)));
+  }
+  /**
+   * Return voiceParams adjusted so the bake renders at the quantized
+   * velocity instead of the exact one (item 5). Returns the input object
+   * unchanged when quantization is off or the velocity already lands on a
+   * step boundary; otherwise returns a shallow copy with only the two
+   * velocity-modulated fields shifted (initialAttenuation,
+   * initialFilterFc). The shared voiceParams object is never mutated.
+   *
+   * NOTE: this uses the SF2 *default* modulator amounts only
+   * (attenuation 960, filterFc -2400). It is only a fallback for entries
+   * without a Voice (see quantizedBakeVoiceParams). A bank may add its
+   * own preset/instrument velocity modulators on top of the defaults —
+   * GeneralUser GS "Stereo Grand" does exactly that, so its effective
+   * amounts are 1800 / -6200 and this fallback under-corrects by
+   * ~0.8 dB gain and ~60 cents filter (v=18→20 measured 2026-12-11).
+   * Prefer quantizedBakeVoiceParams, which re-resolves through the
+   * soundfont library and is exact for any bank.
+   */
+  velocityAdjustedVoiceParams(voiceParams, velocity) {
+    const vQ = this.quantizedVelocity(velocity);
+    if (vQ === velocity) return voiceParams;
+    const vClamped = Math.min(this.velocityMax, Math.max(1, velocity));
+    const vn = vClamped / this.velocityMax;
+    const vnQ = vQ / this.velocityMax;
+    return {
+      ...voiceParams,
+      initialAttenuation: voiceParams.initialAttenuation + (_Player.velocityAttenCbNorm(vnQ) - _Player.velocityAttenCbNorm(vn)),
+      initialFilterFc: voiceParams.initialFilterFc + (_Player.velocityFilterCentsNorm(vnQ) - _Player.velocityFilterCentsNorm(vn))
+    };
+  }
+  /**
+   * VoiceParams a simple-note bake should use when velocity quantization
+   * is on: the voice resolved at the QUANTIZED velocity (item 5).
+   *
+   * Re-resolving through getVoiceParams (which runs the soundfont
+   * library's transformAllParams) is exact for any bank: it applies the
+   * bank's own velocity modulators with their real amounts, including
+   * preset/instrument modulators that ADD to the SF2 defaults. The
+   * formula fallback (velocityAdjustedVoiceParams) hardcodes the defaults
+   * only and is wrong for such banks — GeneralUser GS "Stereo Grand"
+   * has effective amounts 1800 / -6200 (defaults 960 / -2400 plus preset
+   * 840 / -3800), so the fallback bakes v=18 at +0.92 dB / +38 cents
+   * instead of the true +1.72 dB / +98 cents, and a shared v=20 note
+   * comes out -1.51 dB (measured 2026-12-11). Re-resolving also covers
+   * any other velocity modulator a bank might define, which the two-field
+   * formula cannot.
+   *
+   * The controller state is the entry's channel snapshot with only the
+   * velocity (and key) replaced, so CC7/CC11/pan/etc. stay exactly as
+   * the bake already uses them. Returns the entry's voiceParams unchanged
+   * when quantization is off, the velocity is already on a step boundary,
+   * or the entry carries no Voice (fallback to the formula then).
+   */
+  quantizedBakeVoiceParams(entry) {
+    const vQ = this.quantizedVelocity(entry.velocity);
+    if (vQ === entry.velocity) return entry.voiceParams;
+    const voice = entry.voice;
+    if (!voice) {
+      return this.velocityAdjustedVoiceParams(
+        entry.voiceParams,
+        entry.velocity
+      );
+    }
+    const state = entry.channelStateArray.slice();
+    state[2] = vQ / 127;
+    state[3] = entry.noteNumber / 127;
+    return getVoiceParams(voice, state);
+  }
   // Shared key body for simple + complex note caches.
   // complex=false → fine detune quantize, no automation suffix.
   // complex=true  → coarse detune + "cx" prefix + automation fingerprint.
   buildNoteCacheKeyParts(n, bakeChannelMix, complex) {
     const durTicks = n.noteEvent?.durationTicks ?? Math.round(n.noteDuration * 1e3);
     const detuneQ = complex ? Math.round(n.channelDetune) : Math.round(n.channelDetune * 100) / 100;
+    const velKey = complex ? n.velocity : this.quantizedVelocity(n.velocity);
     const parts = [];
     if (complex) parts.push("cx");
     parts.push(
       bakeChannelMix ? "mix" : "dry",
       n.audioBufferId ?? -1,
       n.noteNumber,
-      n.velocity,
+      velKey,
       durTicks,
       detuneQ
     );
@@ -15399,6 +16714,42 @@ var Player = class _Player extends BasePlayer {
       // that still has a release tail.
       n.noteEvent?.soundOff ? 1 : 0
     );
+    if (!complex) {
+      const vibDepth = this.vibratoDepthCents(
+        n.voiceParams,
+        n.channelStateArray
+      );
+      if (vibDepth !== 0) {
+        parts.push(
+          "vib",
+          Math.round(vibDepth * 100) / 100,
+          Math.round((n.voiceParams.delayVibLFO ?? 0) * 1e3),
+          Math.round(n.voiceParams.freqVibLFO ?? 0)
+        );
+      }
+      if ((n.voiceParams.modEnvToPitch ?? 0) !== 0) {
+        parts.push(
+          "modenv",
+          Math.round((n.voiceParams.modEnvToPitch ?? 0) * 100) / 100,
+          Math.round((n.voiceParams.delayModEnv ?? 0) * 1e3),
+          Math.round((n.voiceParams.attackModEnv ?? 0) * 1e3),
+          Math.round((n.voiceParams.holdModEnv ?? 0) * 1e3),
+          Math.round((n.voiceParams.decayModEnv ?? 0) * 1e3),
+          Math.round((n.voiceParams.sustainModEnv ?? 0) * 1e3),
+          Math.round((n.voiceParams.releaseModEnv ?? 0) * 1e3)
+        );
+      }
+      if ((n.voiceParams.modLfoToPitch ?? 0) !== 0 || (n.voiceParams.modLfoToVolume ?? 0) !== 0 || (n.voiceParams.modLfoToFilterFc ?? 0) !== 0) {
+        parts.push(
+          "modlfo",
+          Math.round((n.voiceParams.modLfoToPitch ?? 0) * 100) / 100,
+          Math.round((n.voiceParams.modLfoToVolume ?? 0) * 100) / 100,
+          Math.round((n.voiceParams.modLfoToFilterFc ?? 0) * 100) / 100,
+          Math.round((n.voiceParams.delayModLFO ?? 0) * 1e3),
+          Math.round(n.voiceParams.freqModLFO ?? 0)
+        );
+      }
+    }
     if (complex) {
       parts.push(this.serializeNoteAutomationEvents(n.noteEvent));
     } else if (n.noteEvent) {
@@ -15648,6 +16999,10 @@ var Player = class _Player extends BasePlayer {
       const startTime = t2 + schedulingOffset;
       this.processTimelineEvent(event, startTime, {
         onNoteOn: (channel2, event2, startTime2) => {
+          const snapProg = this.noteProgramNumbers[queueIndex];
+          if (snapProg !== void 0 && snapProg !== channel2.programNumber) {
+            channel2.programNumber = snapProg;
+          }
           noteOnCount++;
           const note = this.createNoteInstance(
             event2.noteNumber,
@@ -15787,7 +17142,7 @@ var Player = class _Player extends BasePlayer {
     if (schedMs >= 20 || budgetHit || inWindow && queueIndex > qi0) {
       if (this.debug && this.debugDetail) {
         console.warn(
-          `[midy] schedule | wall=${schedMs.toFixed(0)}ms events=${queueIndex - qi0} noteOn=${noteOnCount} chunkAppend=${chunkAppendCount} skipPreroll=${skippedPreroll} budgetHit=${budgetHit ? 1 : 0} songRange=[${firstSongT < 0 ? "-" : firstSongT.toFixed(2)}, ${lastSongT < 0 ? "-" : lastSongT.toFixed(2)}] lookAheadCheck=${lookAheadCheckTime.toFixed(2)} prerollUntil=${this.prerollUntilSongTime.toFixed(2)} openChunk=${this.chunkState.openChunk ? this.chunkState.openChunk.chunkStart.toFixed(2) : "none"} deferred=${this.deferredChunkBakes.length} pending=${this.chunkState.pending.length}`
+          `[midy] schedule | wall=${schedMs.toFixed(0)}ms events=${queueIndex - qi0} noteOn=${noteOnCount} chunkAppend=${chunkAppendCount} skipPreroll=${skippedPreroll} budgetHit=${budgetHit ? 1 : 0} songRange=[${firstSongT < 0 ? "-" : firstSongT.toFixed(2)}, ${lastSongT < 0 ? "-" : lastSongT.toFixed(2)}] lookAheadCheck=${lookAheadCheckTime.toFixed(2)} prerollUntil=${this.prerollUntilSongTime.toFixed(2)} openChunk=${this.chunkPendingCount() > 0 ? "open" : "none"} deferred=${this.deferredChunkBakes.length} pending=${this.chunkPendingCount()}`
         );
       }
     }
@@ -15801,11 +17156,14 @@ var Player = class _Player extends BasePlayer {
     this.mixPcmCache.clear();
     this.tileMixCache.clear();
     this.simpleNoteBufferCache = /* @__PURE__ */ new Map();
+    this.simpleNoteDerivedCache = /* @__PURE__ */ new Map();
     this.simpleNoteCounts = /* @__PURE__ */ new Map();
     this.simpleNoteOnsets = /* @__PURE__ */ new Map();
     this.simpleNoteReleaseOnsets = /* @__PURE__ */ new Map();
     this.simpleNoteCacheReleaseKey = /* @__PURE__ */ new Map();
     this.simpleNoteRemaining = /* @__PURE__ */ new Map();
+    this.simpleNoteMaxDurTicks = /* @__PURE__ */ new Map();
+    this.simpleNoteDerivedCache = /* @__PURE__ */ new Map();
     this.complexNoteBufferCache = /* @__PURE__ */ new Map();
     this.complexNoteCounts = /* @__PURE__ */ new Map();
     this.complexNoteRemaining = /* @__PURE__ */ new Map();
@@ -15820,12 +17178,18 @@ var Player = class _Player extends BasePlayer {
     this.rawAudioBufferCache.clear();
     this.mixPcmCache.clear();
     this.tileMixCache.clear();
+    if (this.bakeWorkerPool) {
+      this.bakeWorkerPool.clearSources();
+    }
     this.simpleNoteBufferCache = /* @__PURE__ */ new Map();
+    this.simpleNoteDerivedCache = /* @__PURE__ */ new Map();
     this.simpleNoteCounts = /* @__PURE__ */ new Map();
     this.simpleNoteOnsets = /* @__PURE__ */ new Map();
     this.simpleNoteReleaseOnsets = /* @__PURE__ */ new Map();
     this.simpleNoteCacheReleaseKey = /* @__PURE__ */ new Map();
     this.simpleNoteRemaining = /* @__PURE__ */ new Map();
+    this.simpleNoteMaxDurTicks = /* @__PURE__ */ new Map();
+    this.simpleNoteDerivedCache = /* @__PURE__ */ new Map();
     this.complexNoteBufferCache = /* @__PURE__ */ new Map();
     this.complexNoteCounts = /* @__PURE__ */ new Map();
     this.complexNoteRemaining = /* @__PURE__ */ new Map();
@@ -15859,7 +17223,7 @@ var Player = class _Player extends BasePlayer {
       state.pending = [];
       state.openSegment = null;
     }
-    const chunkPending = this.chunkState.pending;
+    const chunkPending = this.allChunkPending();
     for (let i = 0; i < chunkPending.length; i++) {
       const p = chunkPending[i];
       this.neuterBufferSource(p.source);
@@ -15868,8 +17232,7 @@ var Player = class _Player extends BasePlayer {
       p.bufferReady = true;
       p.done = true;
     }
-    this.chunkState.pending = [];
-    this.chunkState.openChunk = null;
+    this.chunkChannelStates = [];
   }
   async playAudioBuffer() {
     const audioContext = this.audioContext;
@@ -16096,7 +17459,7 @@ var Player = class _Player extends BasePlayer {
       if (inWindow || loopMs >= 50) {
         if (this.debug && this.debugDetail) {
           console.warn(
-            `[midy] play-loop | n=${diagLoopN} songT=${songT.toFixed(2)}s loopMs=${loopMs.toFixed(0)} schedMs=${(tAfterSched - tLoop0).toFixed(0)} pipeMs=${(tAfterPipe - tAfterSched).toFixed(0)} qi=${qiBefore}\u2192${queueIndex} chunkBake=${this.chunkBakeActive} deferred=${this.deferredChunkBakes.length} pending=${this.chunkState.pending.length} prerollUntil=${this.prerollUntilSongTime.toFixed(2)}s`
+            `[midy] play-loop | n=${diagLoopN} songT=${songT.toFixed(2)}s loopMs=${loopMs.toFixed(0)} schedMs=${(tAfterSched - tLoop0).toFixed(0)} pipeMs=${(tAfterPipe - tAfterSched).toFixed(0)} qi=${qiBefore}\u2192${queueIndex} chunkBake=${this.chunkBakeActive} deferred=${this.deferredChunkBakes.length} pending=${this.chunkPendingCount()} prerollUntil=${this.prerollUntilSongTime.toFixed(2)}s`
           );
         }
       }
@@ -16277,6 +17640,7 @@ var Player = class _Player extends BasePlayer {
         const lagN = this.eventLoopLagSamples;
         const lagAvg = lagN > 0 ? this.eventLoopLagExcessSumMs / lagN : 0;
         const glitch = lateN + this.chunkDroppedLate;
+        const liveCold = this.chunkLiveColdTiles;
         const mixMainMs = this.chunkMixMainSumMs;
         const mixWorkerMs = this.chunkMixWorkerSumMs;
         const mixTotal = mixMainMs + mixWorkerMs;
@@ -16287,7 +17651,7 @@ var Player = class _Player extends BasePlayer {
         const mainBusyPct = wallMs > 0 ? 100 * mainBusyMs / wallMs : 0;
         if (this.debug) {
           console.log(
-            `[midy] play-load | mode=${this.cacheMode} glitch=${glitch} (late+dropped) glitchMaxMs=${this.chunkLateMaxMs.toFixed(1)} mainBusyMs=${mainBusyMs.toFixed(0)} mainBusyPct=${mainBusyPct.toFixed(2)}% mixMainPct=${mainMixPct.toFixed(1)}% lagWarns=${this.eventLoopLagWarnCount}/${lagN} lagAvgExcess=${lagAvg.toFixed(1)}ms lagMaxExcess=${this.eventLoopLagExcessMaxMs.toFixed(0)}ms mainSchedSum=${this.playMainSchedSumMs.toFixed(0)}ms mainSchedAvg=${schedAvg.toFixed(2)}ms mainSchedMax=${this.playMainSchedMaxMs.toFixed(0)}ms workerMixMs=${mixWorkerMs.toFixed(0)} combineMs=${this.chunkMixCombineSumMs.toFixed(0)} parallelTiles=${this.chunkMixParallelTiles} timeSplitTiles=${this.chunkMixTimeSplitTiles} sharedTiles=${this.chunkMixSharedTiles} fallbackTiles=${this.chunkMixWorkerFallbackTiles} workerTiles=${this.chunkMixWorkerTiles}`
+            `[midy] play-load | mode=${this.cacheMode} glitch=${glitch} (late+dropped) liveCold=${liveCold} liveColdMiss=${this.chunkLiveColdMissNotes} glitchMaxMs=${this.chunkLateMaxMs.toFixed(1)} mainBusyMs=${mainBusyMs.toFixed(0)} mainBusyPct=${mainBusyPct.toFixed(2)}% mixMainPct=${mainMixPct.toFixed(1)}% lagWarns=${this.eventLoopLagWarnCount}/${lagN} lagAvgExcess=${lagAvg.toFixed(1)}ms lagMaxExcess=${this.eventLoopLagExcessMaxMs.toFixed(0)}ms mainSchedSum=${this.playMainSchedSumMs.toFixed(0)}ms mainSchedAvg=${schedAvg.toFixed(2)}ms mainSchedMax=${this.playMainSchedMaxMs.toFixed(0)}ms workerMixMs=${mixWorkerMs.toFixed(0)} combineMs=${this.chunkMixCombineSumMs.toFixed(0)} parallelTiles=${this.chunkMixParallelTiles} timeSplitTiles=${this.chunkMixTimeSplitTiles} sharedTiles=${this.chunkMixSharedTiles} fallbackTiles=${this.chunkMixWorkerFallbackTiles} workerTiles=${this.chunkMixWorkerTiles}`
           );
         }
       }
@@ -16313,6 +17677,9 @@ var Player = class _Player extends BasePlayer {
       if (this.debug) {
         console.log(
           `[midy] chunk-pipeline | tiles=${cb} bakeAvg=${bakeAvg.toFixed(1)}ms bakeP50=${bakeP50.toFixed(1)}ms bakeP95=${bakeP95.toFixed(1)}ms bakeMax=${this.chunkBakeMaxMs.toFixed(1)}ms | pureTA=${this.chunkPureTaTiles}(${purePct}%) oac=${this.chunkOacTiles} (miss=${this.chunkOacFromMiss} cxLegacy=${this.chunkOacFromComplexLegacy} noTA=${this.chunkOacFromNoTa}) | gateWaitAvg=${cb > 0 ? (this.chunkGateWaitSumMs / cb).toFixed(1) : "0"}ms gateWaitMax=${this.chunkGateWaitMaxMs.toFixed(1)}ms workAvg=${cb > 0 ? (this.chunkWorkSumMs / cb).toFixed(1) : "0"}ms starts=${this.chunkStarts} late=${lateN} lateAvg=${lateAvg.toFixed(1)}ms lateMax=${this.chunkLateMaxMs.toFixed(1)}ms dropped=${this.chunkDroppedLate} | prerollUntil=${this.prerollUntilSongTime.toFixed(2)}s prerollPeak=${this.prerollUntilPeak.toFixed(2)}s prerollSec=${this.prerollSec}`
+        );
+        console.log(
+          `[midy] live-cold | tiles=${this.chunkLiveColdTiles} missNotes=${this.chunkLiveColdMissNotes} missBakeMs=${this.chunkLiveColdMissBakeMs.toFixed(0)} maxMissNotes=${this.chunkLiveColdMaxMissNotes} maxMissRatio=${(this.chunkLiveColdMaxMissRatio * 100).toFixed(0)}%`
         );
         {
           const gwSamples = this.chunkGateWaitSamplesMs.slice().sort(
@@ -16370,6 +17737,19 @@ var Player = class _Player extends BasePlayer {
         console.log(
           `[midy] chunk-bake-parts | simpleAvg=${simpleAvg.toFixed(1)}ms complexAvg=${complexAvg.toFixed(1)}ms mixAvg=${mixAvg.toFixed(1)}ms oacAvg=${oacAvg.toFixed(1)}ms | simpleSum=${this.chunkBakeSimpleSumMs.toFixed(0)}ms complexSum=${this.chunkBakeComplexSumMs.toFixed(0)}ms mixSum=${this.chunkBakeMixSumMs.toFixed(0)}ms oacSum=${this.chunkBakeOacSumMs.toFixed(0)}ms`
         );
+        const n = this.simpleBakeDetailNotes;
+        if (n > 0) {
+          const env = this.simpleBakeEnvSumMs;
+          const alloc = this.simpleBakeAllocSumMs;
+          const sample2 = this.simpleBakeSampleSumMs;
+          const pan = this.simpleBakePanSumMs;
+          const total2 = env + alloc + sample2 + pan;
+          const samples2 = this.simpleBakeDetailSamples;
+          const pct = (x) => total2 > 0 ? (100 * x / total2).toFixed(0) : "0";
+          console.log(
+            `[midy] simple-bake-detail | notes=${n} filterNotes=${this.simpleBakeFilterNotes} samples=${(samples2 / 1e6).toFixed(2)}M total=${total2.toFixed(0)}ms | env=${env.toFixed(0)}ms (${pct(env)}%) alloc=${alloc.toFixed(0)}ms (${pct(alloc)}%) sample=${sample2.toFixed(0)}ms (${pct(sample2)}%) pan=${pan.toFixed(0)}ms (${pct(pan)}%) | ms/Msample=${samples2 > 0 ? (sample2 / samples2 * 1e6).toFixed(2) : "0"}`
+          );
+        }
       }
       {
         const mw = this.chunkMixWorkerTiles;
@@ -16533,8 +17913,10 @@ var Player = class _Player extends BasePlayer {
   // Bake simple-note cache keys before playNotes, prioritizing the song head.
   // Phase 1 fills keys whose earliest onset is inside the head window
   // (prewarmSimpleHeadSec, or auto prerollSec+tileDuration / lookAhead
-  // fallback; including one-shots when headMinCount=1). Phase 2 spends any
-  // remaining wall budget on later multi-use keys. Intended to run before
+  // fallback; including one-shots when headMinCount=1). Phase 2 spends
+  // remaining wall budget on later multi-use keys, then phase 3 fills
+  // leftover budget/capacity with one-shot keys by earliest onset.
+  // Intended to run before
   // prerollTiledPipeline so head tiles mostly hit simpleNoteBufferCache.
   // Logging is intentional for bake diagnosis (tune against preroll logs).
   async prewarmSimpleNoteCache() {
@@ -16619,9 +18001,17 @@ var Player = class _Player extends BasePlayer {
                 prev.earliest = offset;
                 prev.entry = entry;
               }
+              const d = entry.noteDuration;
+              if (d > prev.duration) prev.duration = d;
               continue;
             }
-            allKeys.set(key, { key, entry, count, earliest: offset });
+            allKeys.set(key, {
+              key,
+              entry,
+              count,
+              earliest: offset,
+              duration: entry.noteDuration
+            });
           }
         }
       });
@@ -16629,6 +18019,7 @@ var Player = class _Player extends BasePlayer {
     if (allKeys.size === 0) return;
     const head = [];
     const rest = [];
+    const singles = [];
     {
       const values = Array.from(allKeys.values());
       for (let i = 0; i < values.length; i++) {
@@ -16637,6 +18028,8 @@ var Player = class _Player extends BasePlayer {
           head.push(c);
         } else if (c.count >= restMinCount) {
           if (c.earliest >= headSec) rest.push(c);
+        } else if (this.prewarmSimpleFillSingles) {
+          singles.push(c);
         }
       }
     }
@@ -16645,7 +18038,15 @@ var Player = class _Player extends BasePlayer {
       return b.count - a.count;
     };
     head.sort(byEarliestThenCount);
-    rest.sort(byEarliestThenCount);
+    const byDurationDescThenEarliest = (a, b) => {
+      if (a.duration !== b.duration) return b.duration - a.duration;
+      if (a.earliest !== b.earliest) return a.earliest - b.earliest;
+      return b.count - a.count;
+    };
+    rest.sort(byDurationDescThenEarliest);
+    singles.sort(
+      (a, b) => a.earliest !== b.earliest ? a.earliest - b.earliest : b.duration - a.duration
+    );
     const t0 = performance.now();
     let stoppedEarly = false;
     let bakedOk = 0;
@@ -16701,11 +18102,22 @@ var Player = class _Player extends BasePlayer {
     if (!stoppedEarly && rest.length > 0) {
       await bakeList(rest);
     }
+    let singlesBaked = 0;
+    if (!stoppedEarly && singles.length > 0) {
+      const room = Math.max(
+        0,
+        this.simpleNoteCacheMaxSize - this.simpleNoteBufferCache.size
+      );
+      const fill = singles.slice(0, room);
+      const before = bakedOk;
+      if (fill.length > 0) await bakeList(fill);
+      singlesBaked = bakedOk - before;
+    }
     const wallMs = performance.now() - t0;
     if (this.debug || bakedOk > 0) {
       const headComplete = head.length === 0 || headIncomplete === 0;
       console.warn(
-        `[midy] simple-prewarm | headSec=${headSec.toFixed(2)}s prerollSec=${this.prerollSec} tileDuration=${this.tileDuration} head=${head.length} headBaked=${headBaked} headFail=${headFail} headIncomplete=${headIncomplete} headComplete=${headComplete} rest=${rest.length} allKeys=${allKeys.size} baked=${bakedOk} fail=${bakedFail} wall=${wallMs.toFixed(0)}ms budget=${maxMs}ms stoppedEarly=${stoppedEarly} concurrency=${concurrency} cacheSize=${this.simpleNoteBufferCache.size} maxSize=${this.simpleNoteCacheMaxSize}`
+        `[midy] simple-prewarm | headSec=${headSec.toFixed(2)}s prerollSec=${this.prerollSec} tileDuration=${this.tileDuration} head=${head.length} headBaked=${headBaked} headFail=${headFail} headIncomplete=${headIncomplete} headComplete=${headComplete} rest=${rest.length} singles=${singles.length} singlesBaked=${singlesBaked} allKeys=${allKeys.size} baked=${bakedOk} fail=${bakedFail} wall=${wallMs.toFixed(0)}ms budget=${maxMs}ms stoppedEarly=${stoppedEarly} concurrency=${concurrency} cacheSize=${this.simpleNoteBufferCache.size} maxSize=${this.simpleNoteCacheMaxSize}`
       );
       if (this.debug && !headComplete) {
         console.warn(
@@ -16750,6 +18162,7 @@ var Player = class _Player extends BasePlayer {
     if (usesSimpleComplexNoteCache(cacheMode)) {
       this.finalizeSimpleNoteClassification();
       this.simpleNoteBufferCache.clear();
+      this.simpleNoteDerivedCache.clear();
       this.mixPcmCache.clear();
       this.tileMixCache.clear();
       this.complexNoteBufferCache.clear();
@@ -16778,7 +18191,7 @@ var Player = class _Player extends BasePlayer {
   // playback clock is armed. Runs after simple prewarm (same head window when
   // prewarmSimpleHeadSec is auto). Uses a channel walk so this.channels state
   // matches the later live scheduleTimelineEvents pass.
-  // Pending buffers stay in chunkState / segmentChannelStates; sources are
+  // Pending buffers stay in chunkChannelStates / segmentChannelStates; sources are
   // started later via startReadyTiledSources() once startTime is set.
   async prerollTiledPipeline() {
     this.chunkPrerollActive = true;
@@ -16871,8 +18284,10 @@ var Player = class _Player extends BasePlayer {
       });
       queueIndex++;
     }
-    if (isChunkMode && this.chunkState.openChunk) {
-      this.closeChunk(this.chunkState);
+    if (isChunkMode) {
+      for (const state of this.chunkChannelStates) {
+        if (state?.openChunk) this.closeChunk(state);
+      }
     }
     if (isSegmentMode) {
       const states = this.segmentChannelStates;
@@ -16890,7 +18305,7 @@ var Player = class _Player extends BasePlayer {
     }
     const bufferPromises = [];
     if (isChunkMode) {
-      const pending = this.chunkState.pending;
+      const pending = this.allChunkPending();
       for (let i = 0; i < pending.length; i++) {
         bufferPromises.push(pending[i].bufferPromise);
       }
@@ -16950,7 +18365,7 @@ var Player = class _Player extends BasePlayer {
   measurePrerollHeadReady(songStart, targetEnd) {
     const tiles = [];
     if (isChunkCacheMode(this.cacheMode)) {
-      const pending = this.chunkState.pending;
+      const pending = this.allChunkPending();
       for (let i = 0; i < pending.length; i++) {
         const p = pending[i];
         tiles.push({
@@ -17047,7 +18462,7 @@ var Player = class _Player extends BasePlayer {
   // avoid stampede while the playhead advances.
   startReadyTiledSources() {
     if (this.cacheMode === "chunk") {
-      const pending = this.chunkState.pending;
+      const pending = this.allChunkPending();
       let started = 0;
       let deferred = 0;
       let notReadyInWindow = 0;
@@ -17360,7 +18775,7 @@ var Player = class _Player extends BasePlayer {
     this.releasePastSimpleNoteCaches(this.internalTime());
   }
   initChunkPipeline() {
-    this.chunkState = { openChunk: null, pending: [] };
+    this.chunkChannelStates = [];
   }
   /**
    * Abandon deferred / not-yet-baked chunk tiles. Live closeChunk() parks
@@ -17389,12 +18804,11 @@ var Player = class _Player extends BasePlayer {
     }
   }
   async drainChunkPipeline() {
-    const state = this.chunkState;
-    if (state.openChunk) {
-      this.closeChunk(state);
+    for (const state of this.chunkChannelStates) {
+      if (state?.openChunk) this.closeChunk(state);
     }
     this.abandonDeferredChunkBakes("drainChunkPipeline");
-    const pending = state.pending;
+    const pending = this.allChunkPending();
     const allBufferPromises = new Array(
       pending.length
     );
@@ -17418,13 +18832,15 @@ var Player = class _Player extends BasePlayer {
         this.startPendingChunk(p);
       }
     }
-    await this.waitForPendingSources("drainChunkPipeline", () => state.pending);
+    await this.waitForPendingSources(
+      "drainChunkPipeline",
+      () => this.allChunkPending()
+    );
   }
   stopChunkSources() {
     this.chunkGeneration++;
     this.abandonDeferredChunkBakes("stopChunkSources");
-    const state = this.chunkState;
-    const pending = state.pending;
+    const pending = this.allChunkPending();
     for (let i = 0; i < pending.length; i++) {
       const p = pending[i];
       this.neuterBufferSource(p.source);
@@ -17433,8 +18849,7 @@ var Player = class _Player extends BasePlayer {
       p.bufferReady = true;
       p.done = true;
     }
-    state.pending = [];
-    state.openChunk = null;
+    this.chunkChannelStates = [];
   }
   /** Estimate bake cost for one note (seconds of note body + release tail). */
   estimateChunkNoteCost(noteDuration, voiceParams, noteEvent, isComplex) {
@@ -17446,7 +18861,7 @@ var Player = class _Player extends BasePlayer {
     return isComplex ? base * this.chunkComplexCostWeight : base;
   }
   appendToChunkQueue(channel2, t2, timelineIndex, noteNumber, velocity) {
-    const state = this.chunkState;
+    const state = this.chunkStateFor(channel2.channelNumber);
     const layers = this.resolveVoices(channel2, noteNumber, velocity);
     if (layers.length === 0) return;
     const noteDuration = this.noteOnDurations[timelineIndex] ?? 0;
@@ -17520,6 +18935,14 @@ var Player = class _Player extends BasePlayer {
     state.openChunk = null;
     if (!chunk || chunk.notes.length === 0) return;
     const generation = this.chunkGeneration;
+    let fxW = 0, fxRev = 0, fxCho = 0, fxDel = 0;
+    for (const n of chunk.notes) {
+      const w = Math.max(n.noteDuration, 0.05) * (n.velocity / 127);
+      fxW += w;
+      fxRev += w * (n.voiceParams.reverbEffectsSend ?? 0) * (n.channelStateArray[128 + 91] ?? 0);
+      fxCho += w * (n.voiceParams.chorusEffectsSend ?? 0) * (n.channelStateArray[128 + 93] ?? 0);
+      fxDel += w * (n.channelStateArray[128 + 94] ?? 0);
+    }
     const pending = {
       chunkStart: chunk.chunkStart,
       buffer: null,
@@ -17527,7 +18950,10 @@ var Player = class _Player extends BasePlayer {
       source: null,
       done: false,
       bufferPromise: Promise.resolve(null),
-      generation
+      generation,
+      fxReverb: fxW > 0 ? fxRev / fxW : 0,
+      fxChorus: fxW > 0 ? fxCho / fxW : 0,
+      fxDelay: fxW > 0 ? fxDel / fxW : 0
     };
     state.pending.push(pending);
     const inDiagWindow = chunk.chunkStart >= this.diagSongTimeLo && chunk.chunkStart <= this.diagSongTimeHi;
@@ -17569,7 +18995,7 @@ var Player = class _Player extends BasePlayer {
     pending.bufferPromise = this.runWithChunkBakeGate(() => {
       const gateWaitMs = performance.now() - tEnqueue;
       return this.renderChunkBuffer(chunk, false, gateWaitMs);
-    }, chunk.chunkStart).then((buffer2) => {
+    }, chunk.chunkStart).then((result) => {
       if (this.chunkGeneration !== generation) {
         const idx = state.pending.indexOf(pending);
         if (idx !== -1) state.pending.splice(idx, 1);
@@ -17577,9 +19003,12 @@ var Player = class _Player extends BasePlayer {
         pending.done = true;
         return null;
       }
-      pending.buffer = buffer2;
+      pending.buffer = result?.buffer ?? null;
+      pending.revBuffer = result?.revBuffer ?? null;
+      pending.choBuffer = result?.choBuffer ?? null;
+      pending.delBuffer = result?.delBuffer ?? null;
       pending.bufferReady = true;
-      return buffer2;
+      return pending.buffer;
     }).catch((err) => {
       if (this.debug) console.warn("chunk render failed", err);
       pending.buffer = null;
@@ -17608,10 +19037,43 @@ var Player = class _Player extends BasePlayer {
       buffer: pending.buffer
     });
     source.connect(this.masterVolume);
+    const wetSources = [];
+    {
+      const fx = this.getWorkletEffectInputs();
+      const startWet = (buf, input) => {
+        if (!buf || !input) return;
+        const ws = new AudioBufferSourceNode(this.audioContext, {
+          buffer: buf
+        });
+        ws.connect(input);
+        wetSources.push(ws);
+      };
+      const hasWet = !!(pending.revBuffer || pending.choBuffer || pending.delBuffer);
+      if (hasWet) {
+        startWet(pending.revBuffer, fx.reverbInput);
+        startWet(pending.choBuffer, fx.chorusInput);
+        startWet(pending.delBuffer, fx.delayInput);
+      } else {
+        const connectSend = (level, input) => {
+          if (level <= 1e-3 || !input) return;
+          const g = this.audioContext.createGain();
+          g.gain.value = Math.min(1, level);
+          source.connect(g);
+          g.connect(input);
+        };
+        connectSend(pending.fxReverb ?? 0, fx.reverbInput);
+        connectSend(pending.fxChorus ?? 0, fx.chorusInput);
+        connectSend(pending.fxDelay ?? 0, fx.delayInput);
+      }
+    }
     source.onended = () => {
       pending.done = true;
       this.neuterBufferSource(source);
+      for (const ws of wetSources) this.neuterBufferSource(ws);
       pending.buffer = null;
+      pending.revBuffer = null;
+      pending.choBuffer = null;
+      pending.delBuffer = null;
       pending.source = null;
     };
     if (nominalStart <= now) {
@@ -17620,27 +19082,35 @@ var Player = class _Player extends BasePlayer {
         this.chunkDroppedLate++;
         pending.done = true;
         this.neuterBufferSource(source);
+        for (const ws of wetSources) this.neuterBufferSource(ws);
         pending.buffer = null;
+        pending.revBuffer = null;
+        pending.choBuffer = null;
+        pending.delBuffer = null;
         pending.source = null;
         return;
       }
       source.start(now, offsetSec);
+      for (const ws of wetSources) ws.start(now, offsetSec);
     } else {
       source.start(nominalStart);
+      for (const ws of wetSources) ws.start(nominalStart);
     }
     pending.source = source;
   }
   updateChunkPipeline(lookAheadCheckTime) {
     this.beginChunkBakePass();
-    const state = this.chunkState;
-    if (state.openChunk && state.openChunk.chunkStart + this.tileDuration <= lookAheadCheckTime) {
-      this.closeChunk(state);
+    for (const state of this.chunkChannelStates) {
+      if (state?.openChunk && state.openChunk.chunkStart + this.tileDuration <= lookAheadCheckTime) {
+        this.closeChunk(state);
+      }
     }
+    const pendingAll = this.allChunkPending();
     if (this.debug && this.debugDetail) {
       const deferred = this.deferredChunkBakes;
       let notReadyN = 0;
-      for (let i = 0; i < state.pending.length; i++) {
-        if (!state.pending[i].bufferReady) notReadyN++;
+      for (let i = 0; i < pendingAll.length; i++) {
+        if (!pendingAll[i].bufferReady) notReadyN++;
       }
       if (deferred.length === 0 && notReadyN === 0) {
       } else {
@@ -17657,28 +19127,32 @@ var Player = class _Player extends BasePlayer {
             deferred[0].chunkStart
           ) : -1;
           let readyN = 0;
-          for (let i = 0; i < state.pending.length; i++) {
-            if (state.pending[i].bufferReady) readyN++;
+          for (let i = 0; i < pendingAll.length; i++) {
+            if (pendingAll[i].bufferReady) readyN++;
           }
           console.warn(
-            `[midy] backlog | songT=${songT.toFixed(2)}s deferred=${deferred.length} pending=${state.pending.length} ready=${readyN} notReady=${notReadyN} chunkBake=${this.chunkBakeActive} offline=${this.offlineRenderActive} oldestDeferred=${oldest >= 0 ? oldest.toFixed(2) : "-"}s lookAhead=${lookAheadCheckTime.toFixed(2)}s`
+            `[midy] backlog | songT=${songT.toFixed(2)}s deferred=${deferred.length} pending=${pendingAll.length} ready=${readyN} notReady=${notReadyN} chunkBake=${this.chunkBakeActive} offline=${this.offlineRenderActive} oldestDeferred=${oldest >= 0 ? oldest.toFixed(2) : "-"}s lookAhead=${lookAheadCheckTime.toFixed(2)}s`
           );
         }
       }
     }
-    const pending = state.pending;
-    let write = 0;
-    for (let i = 0; i < pending.length; i++) {
-      const p = pending[i];
-      if (p.done) {
-        this.neuterBufferSource(p.source);
-        p.source = null;
-        p.buffer = null;
-        continue;
+    for (const state of this.chunkChannelStates) {
+      if (!state) continue;
+      const pending2 = state.pending;
+      let write = 0;
+      for (let i = 0; i < pending2.length; i++) {
+        const p = pending2[i];
+        if (p.done) {
+          this.neuterBufferSource(p.source);
+          p.source = null;
+          p.buffer = null;
+          continue;
+        }
+        pending2[write++] = p;
       }
-      pending[write++] = p;
+      pending2.length = write;
     }
-    pending.length = write;
+    const pending = this.allChunkPending();
     for (let i = 0; i < pending.length; i++) {
       const p = pending[i];
       if (!p.source && p.bufferReady && this.shouldStartChunkSourceNow(p.chunkStart)) {
@@ -17699,6 +19173,24 @@ var Player = class _Player extends BasePlayer {
   // misses are scheduled directly into this offline context (no per-note
   // OfflineAudioContext / startRendering). Complex notes share one mix OAC
   // and are grouped by MIDI channel (see scheduleComplexNotesDirect).
+  // Per-note effect send levels for tile wet mixes: instrument send x
+  // channel CC91/93/94 state, with the GM2 key-based factor for drums
+  // (mirrors calcReverbSendLevel / calcChorusSendLevel / delay send).
+  chunkNoteSendLevels(n) {
+    const state = n.channelStateArray;
+    const rel = (cc) => {
+      const ccState = state[128 + cc] ?? 0;
+      if (!n.isDrum) return ccState;
+      const channel2 = this.channels[n.channelNumber];
+      const kb = channel2?.keyBasedTable?.[n.noteNumber * 128 + cc] ?? -1;
+      return kb < 0 ? ccState : ccState * kb / 64;
+    };
+    return {
+      sendRev: (n.voiceParams.reverbEffectsSend ?? 0) * rel(91),
+      sendCho: (n.voiceParams.chorusEffectsSend ?? 0) * rel(93),
+      sendDel: rel(94)
+    };
+  }
   async renderChunkBuffer(chunk, forAudioOffline = false, gateWaitMs = 0) {
     const notes = chunk.notes;
     if (notes.length === 0) return null;
@@ -17788,13 +19280,22 @@ var Player = class _Player extends BasePlayer {
             this.noteCacheRecordSimpleHit();
             this.releaseSimpleNoteIfExhausted(key);
             simpleLookupMs += performance.now() - tLookup0;
-            const gains = this.chunkNoteMixParams(n, entry.length, sampleRate2);
+            const useBuf = this.maybeDeriveShorterSimple(
+              entry,
+              n.noteDuration,
+              n.voiceParams,
+              sampleRate2,
+              !!n.noteEvent?.soundOff,
+              key
+            );
+            const gains = this.chunkNoteMixParams(n, useBuf.length, sampleRate2);
             simpleHits.push({
-              buffer: entry,
+              buffer: useBuf,
               offset: n.offset,
               gainL: gains.gainL,
               gainR: gains.gainR,
-              gainCurve: gains.gainCurve
+              gainCurve: gains.gainCurve,
+              ...this.chunkNoteSendLevels(n)
             });
             simpleCacheHits++;
             handled = true;
@@ -17838,17 +19339,26 @@ var Player = class _Player extends BasePlayer {
                 this.noteCacheRecordSimpleHit();
                 this.releaseSimpleNoteIfExhausted(item.key);
                 {
+                  const useBuf = this.maybeDeriveShorterSimple(
+                    again,
+                    n.noteDuration,
+                    n.voiceParams,
+                    sampleRate2,
+                    !!n.noteEvent?.soundOff,
+                    item.key
+                  );
                   const gains = this.chunkNoteMixParams(
                     n,
-                    again.length,
+                    useBuf.length,
                     sampleRate2
                   );
                   simpleHits.push({
-                    buffer: again,
+                    buffer: useBuf,
                     offset: n.offset,
                     gainL: gains.gainL,
                     gainR: gains.gainR,
-                    gainCurve: gains.gainCurve
+                    gainCurve: gains.gainCurve,
+                    ...this.chunkNoteSendLevels(n)
                   });
                 }
                 simpleCacheHits++;
@@ -17856,13 +19366,21 @@ var Player = class _Player extends BasePlayer {
                 continue;
               }
             }
+            const bakeMixLive = this.simpleBakeChannelMixForNote(n);
+            const bakeDur = this.resolveSimpleBakeDurationSec(n, bakeMixLive);
             const entry = {
               channelNumber: n.channelNumber,
               audioBufferId: n.audioBufferId,
               noteNumber: n.noteNumber,
               velocity: n.velocity,
-              noteDuration: n.noteDuration,
-              noteEvent: n.noteEvent,
+              noteDuration: bakeDur,
+              noteEvent: n.noteEvent && bakeDur !== n.noteDuration ? {
+                ...n.noteEvent,
+                duration: bakeDur,
+                durationTicks: this.simpleNoteMaxDurTicks.get(
+                  this.makeSimpleNoteKeyBase(n, bakeMixLive)
+                ) ?? n.noteEvent.durationTicks
+              } : n.noteEvent,
               channelDetune: n.channelDetune,
               channelStateArray: n.channelStateArray,
               programNumber: n.programNumber,
@@ -17870,15 +19388,22 @@ var Player = class _Player extends BasePlayer {
               voiceParams: n.voiceParams,
               voice: n.voice
             };
-            const bakeMixLive = this.simpleBakeChannelMixForNote(n);
             if (!this.preferWorkerBakeDuringLive) {
               const tSync0 = performance.now();
-              const noteBuf = this.tryBakeSimpleNoteSync(
+              const noteBufRaw = this.tryBakeSimpleNoteSync(
                 entry,
                 bakeMixLive,
                 item.key
               );
-              if (noteBuf) {
+              if (noteBufRaw) {
+                const noteBuf = this.maybeDeriveShorterSimple(
+                  noteBufRaw,
+                  n.noteDuration,
+                  n.voiceParams,
+                  sampleRate2,
+                  !!n.noteEvent?.soundOff,
+                  item.key
+                );
                 const syncMs = performance.now() - tSync0;
                 this.simpleMissPathSyncNotes++;
                 this.simpleMissPathSyncMs += syncMs;
@@ -17892,7 +19417,8 @@ var Player = class _Player extends BasePlayer {
                   offset: n.offset,
                   gainL: gains.gainL,
                   gainR: gains.gainR,
-                  gainCurve: gains.gainCurve
+                  gainCurve: gains.gainCurve,
+                  ...this.chunkNoteSendLevels(n)
                 });
                 simpleMissesBaked++;
                 simpleLookupMs += item.lookupMs;
@@ -17925,8 +19451,16 @@ var Player = class _Player extends BasePlayer {
               for (let gi = 0; gi < group.length; gi++) {
                 const p = group[gi];
                 simpleLookupMs += p.lookupMs;
-                const noteBuf = bufs[gi] ?? null;
+                let noteBuf = bufs[gi] ?? null;
                 if (noteBuf) {
+                  noteBuf = this.maybeDeriveShorterSimple(
+                    noteBuf,
+                    p.note.noteDuration,
+                    p.note.voiceParams,
+                    sampleRate2,
+                    !!p.note.noteEvent?.soundOff,
+                    p.key
+                  );
                   const gains = this.chunkNoteMixParams(
                     p.note,
                     noteBuf.length,
@@ -17937,7 +19471,8 @@ var Player = class _Player extends BasePlayer {
                     offset: p.note.offset,
                     gainL: gains.gainL,
                     gainR: gains.gainR,
-                    gainCurve: gains.gainCurve
+                    gainCurve: gains.gainCurve,
+                    ...this.chunkNoteSendLevels(p.note)
                   });
                   simpleMissesBaked++;
                 } else {
@@ -17997,6 +19532,7 @@ var Player = class _Player extends BasePlayer {
                   gainR: gains.gainR,
                   gainCurve: gains.gainCurve,
                   baked: false,
+                  ...this.chunkNoteSendLevels(n),
                   lookupMs,
                   awaitInflightMs: awaitInflight,
                   missBakeMs: 0
@@ -18040,6 +19576,7 @@ var Player = class _Player extends BasePlayer {
                   gainR: gainsMiss.gainR,
                   gainCurve: gainsMiss.gainCurve,
                   baked: true,
+                  ...this.chunkNoteSendLevels(n),
                   lookupMs,
                   awaitInflightMs: awaitInflight,
                   missBakeMs
@@ -18092,6 +19629,7 @@ var Player = class _Player extends BasePlayer {
                   gainR: gainsBake.gainR,
                   gainCurve: gainsBake.gainCurve,
                   baked: true,
+                  ...this.chunkNoteSendLevels(n),
                   lookupMs,
                   awaitInflightMs: awaitInflight,
                   missBakeMs
@@ -18118,7 +19656,10 @@ var Player = class _Player extends BasePlayer {
                 offset: rr.offset,
                 gainL: rr.gainL,
                 gainR: rr.gainR,
-                gainCurve: rr.gainCurve
+                gainCurve: rr.gainCurve,
+                sendRev: rr.sendRev,
+                sendCho: rr.sendCho,
+                sendDel: rr.sendDel
               });
               if (rr.baked) simpleMissesBaked++;
               else simpleCacheHits++;
@@ -18155,7 +19696,11 @@ var Player = class _Player extends BasePlayer {
           if (!buf) {
             buf = await this.getComplexNoteBuffer(entry, true, false);
           }
-          return { buffer: buf, offset: n.offset };
+          return {
+            buffer: buf,
+            offset: n.offset,
+            ...this.chunkNoteSendLevels(n)
+          };
         })
       );
       for (let i = 0; i < complexResults.length; i++) {
@@ -18188,14 +19733,19 @@ var Player = class _Player extends BasePlayer {
       };
       let tileMixHit = false;
       let tileMixKey = null;
+      let tileMixShiftSamples = 0;
+      let tileMixRelSamples = 0;
       let buffer2;
+      let revBuffer = null;
+      let choBuffer = null;
+      let delBuffer = null;
       if (this.tileMixCacheEnabled && complexCount === 0 && simpleHits.length === simpleCount && simpleCount > 0 && !forAudioOffline) {
         const tileInputs = new Array(simpleCount);
         let canKey = true;
         for (let i = 0; i < simpleCount; i++) {
           const n = simpleNotes[i];
           const h = simpleHits[i];
-          if (!h || h.gainCurve) {
+          if (!h) {
             canKey = false;
             break;
           }
@@ -18205,19 +19755,45 @@ var Player = class _Player extends BasePlayer {
             noteKey,
             offset: h.offset,
             gainL: h.gainL ?? 1,
-            gainR: h.gainR ?? 1
+            gainR: h.gainR ?? 1,
+            sendRev: h.sendRev ?? 0,
+            sendCho: h.sendCho ?? 0,
+            sendDel: h.sendDel ?? 0,
+            gainCurve: !!h.gainCurve,
+            gainCurveKey: h.gainCurve ? this.makeGainCurveKey(n, h.buffer.length) ?? void 0 : void 0
           };
         }
         if (canKey) {
-          tileMixKey = this.tileMixCache.makeKey(
+          const keyResult = this.tileMixCache.makeKey(
             tileInputs,
             bufferLength,
             sampleRate2
           );
-          if (tileMixKey) {
+          if (keyResult) {
+            tileMixKey = keyResult.key;
+            tileMixShiftSamples = keyResult.shiftSamples;
+            tileMixRelSamples = keyResult.relSamples;
             const cached = this.tileMixCache.get(tileMixKey);
-            if (cached && cached.length === bufferLength) {
-              buffer2 = cached;
+            if (cached && cached.dry.length === tileMixRelSamples) {
+              const place = (src) => {
+                const placed = this.createEmptyBuffer(
+                  2,
+                  bufferLength,
+                  sampleRate2
+                );
+                const chCount = Math.min(2, src.numberOfChannels);
+                for (let ch = 0; ch < chCount; ch++) {
+                  placed.getChannelData(ch).set(
+                    src.getChannelData(ch),
+                    tileMixShiftSamples
+                  );
+                }
+                return placed;
+              };
+              buffer2 = place(cached.dry);
+              revBuffer = cached.rev ? place(cached.rev) : null;
+              choBuffer = cached.cho ? place(cached.cho) : null;
+              delBuffer = cached.del ? place(cached.del) : null;
               tileMixHit = true;
               mixMs = performance.now() - tMix0;
               mixDetail.mainMs = mixMs;
@@ -18297,11 +19873,73 @@ var Player = class _Player extends BasePlayer {
             }
           }
         }
+        {
+          const wetEntries = (pick) => allEntries.filter((e2) => pick(e2) > 1e-3).map((e2) => {
+            const send = pick(e2);
+            let gainCurve;
+            if (e2.gainCurve) {
+              gainCurve = new Float32Array(e2.gainCurve.length);
+              for (let i = 0; i < e2.gainCurve.length; i++) {
+                gainCurve[i] = e2.gainCurve[i] * send;
+              }
+            }
+            return {
+              buffer: e2.buffer,
+              offset: e2.offset,
+              gainL: (e2.gainL ?? 1) * send,
+              gainR: (e2.gainR ?? 1) * send,
+              gainCurve
+            };
+          });
+          const mixWet = async (pick) => {
+            const entries = wetEntries(pick);
+            if (entries.length === 0) return null;
+            return liveMixOnMain ? this.mixEntriesToBufferSync(
+              entries,
+              2,
+              bufferLength,
+              sampleRate2,
+              1
+            ) : await this.mixEntriesToBuffer(
+              entries,
+              2,
+              bufferLength,
+              sampleRate2,
+              1
+            );
+          };
+          revBuffer = await mixWet((e2) => e2.sendRev ?? 0);
+          choBuffer = await mixWet((e2) => e2.sendCho ?? 0);
+          delBuffer = await mixWet((e2) => e2.sendDel ?? 0);
+          mixMs = performance.now() - tMix0;
+        }
         if (!forAudioOffline && buffer2) {
           this.softClampBuffer(buffer2);
         }
-        if (tileMixKey && buffer2) {
-          this.tileMixCache.set(tileMixKey, buffer2);
+        if (tileMixKey && buffer2 && tileMixRelSamples > 0) {
+          const relOf = (src) => {
+            const rel = this.createEmptyBuffer(
+              2,
+              tileMixRelSamples,
+              sampleRate2
+            );
+            const chCount = Math.min(2, src.numberOfChannels);
+            for (let ch = 0; ch < chCount; ch++) {
+              rel.getChannelData(ch).set(
+                src.getChannelData(ch).subarray(
+                  tileMixShiftSamples,
+                  tileMixShiftSamples + tileMixRelSamples
+                )
+              );
+            }
+            return rel;
+          };
+          this.tileMixCache.set(tileMixKey, {
+            dry: relOf(buffer2),
+            rev: revBuffer ? relOf(revBuffer) : void 0,
+            cho: choBuffer ? relOf(choBuffer) : void 0,
+            del: delBuffer ? relOf(delBuffer) : void 0
+          });
         }
       }
       if (!buffer2) {
@@ -18392,7 +20030,7 @@ var Player = class _Player extends BasePlayer {
           mixSrcSamplesSum: mixDetail.srcSamplesSum
         });
       }
-      return buffer2;
+      return { buffer: buffer2, revBuffer, choBuffer, delBuffer };
     }
     const tOac0 = performance.now();
     const result = await this.runWithOfflineRenderGate(async () => {
@@ -18546,7 +20184,7 @@ var Player = class _Player extends BasePlayer {
         oacMs
       });
     }
-    return result;
+    return result ? { buffer: result, revBuffer: null, choBuffer: null, delBuffer: null } : null;
   }
   async render() {
     if (this.isRendering) {
@@ -18718,7 +20356,8 @@ var Player = class _Player extends BasePlayer {
         sumNoteDuration: 0,
         lastOnsetTime: winStart
       };
-      const buf = await this.renderChunkBuffer(chunk, true);
+      const rendered = await this.renderChunkBuffer(chunk, true);
+      const buf = rendered?.buffer;
       if (!buf) continue;
       const destOffset = Math.floor(winStart * sampleRate2);
       const copyFrames = Math.min(buf.length, totalFrames - destOffset);
@@ -18800,6 +20439,7 @@ var Player = class _Player extends BasePlayer {
     offlinePlayer.lookAhead = this.lookAhead;
     offlinePlayer.cacheMode = cacheMode;
     offlinePlayer.useAlmostSimplePitchBend = this.useAlmostSimplePitchBend;
+    offlinePlayer.simpleNoteVelocityQuantStep = this.simpleNoteVelocityQuantStep;
     offlinePlayer.startTime = 0;
     offlinePlayer.resumeTime = 0;
     offlinePlayer.startDelay = 0;
@@ -18890,12 +20530,14 @@ var Player = class _Player extends BasePlayer {
       }
     }
     if (isChunkMode) {
-      const state = offlinePlayer.chunkState;
-      if (state.openChunk) offlinePlayer.closeChunk(state);
+      for (const state of offlinePlayer.chunkChannelStates) {
+        if (state?.openChunk) offlinePlayer.closeChunk(state);
+      }
       await offlinePlayer.drainDeferredChunkBakesForPreroll();
-      await Promise.allSettled(state.pending.map((p) => p.bufferPromise));
-      for (let i = 0; i < state.pending.length; i++) {
-        const p = state.pending[i];
+      const pending = offlinePlayer.allChunkPending();
+      await Promise.allSettled(pending.map((p) => p.bufferPromise));
+      for (let i = 0; i < pending.length; i++) {
+        const p = pending[i];
         if (!p.source && p.bufferReady) {
           offlinePlayer.startPendingChunk(p);
         }
@@ -19012,7 +20654,9 @@ var Player = class _Player extends BasePlayer {
       this.bakeWorkerPool = getSharedBakeWorkerPool(this.workerPoolSize);
     }
     this.bakeWorkerPool.maxParallelParts = this.mixParallelMaxParts;
+    this.bakeWorkerPool.maxParallelPartsNoSharedDest = this.mixParallelMaxPartsNoSharedDest;
     BakeWorkerPool.preferSharedDest = this.useSharedDestMix;
+    this.bakeWorkerPool.useSharedSourceMix = this.useSharedSourceMix;
     return this.bakeWorkerPool;
   }
   /**
@@ -19119,8 +20763,18 @@ var Player = class _Player extends BasePlayer {
    * rawAudioBufferCache, or if the note needs the OAC path (mod wheel etc.).
    * No await — avoids the multi-second resolved-Promise residual.
    */
+  /** Accumulate TypedArray simple-bake phase timings (miss path only). */
+  recordSimpleBakeDetail(length2, chCount, envMs, allocMs, sampleMs, panMs, usedFilter) {
+    this.simpleBakeDetailNotes++;
+    this.simpleBakeDetailSamples += length2 * Math.max(1, chCount);
+    this.simpleBakeEnvSumMs += envMs;
+    this.simpleBakeAllocSumMs += allocMs;
+    this.simpleBakeSampleSumMs += sampleMs;
+    this.simpleBakePanSumMs += panMs;
+    if (usedFilter) this.simpleBakeFilterNotes++;
+  }
   tryBakeSimpleNoteSync(entry, bakeChannelMix, cacheKey) {
-    const voiceParams = entry.voiceParams;
+    const voiceParams = this.quantizedBakeVoiceParams(entry);
     if (!voiceParams) return null;
     const modDepth = entry.channelStateArray?.[128 + 1] ?? 0;
     if (modDepth > 0) return null;
@@ -19142,7 +20796,8 @@ var Player = class _Player extends BasePlayer {
     const length2 = Math.ceil(totalDuration2 * sampleRate2);
     const isLoop = entry.isDrum ? this.isLoopDrum(
       { programNumber: entry.programNumber },
-      entry.noteNumber
+      entry.noteNumber,
+      voiceParams
     ) && voiceParams.sampleModes % 2 !== 0 : voiceParams.sampleModes % 2 !== 0;
     const loopStartTime = voiceParams.loopStart / voiceParams.sampleRate;
     const loopDuration = isLoop ? (voiceParams.loopEnd - voiceParams.loopStart) / voiceParams.sampleRate : 0;
@@ -19157,13 +20812,13 @@ var Player = class _Player extends BasePlayer {
       voiceParams.initialFilterQ,
       voiceParams.modEnvToFilterFc
     );
-    let filterDcGain = 1;
+    const qDc = sf2FilterQ(voiceParams.initialFilterQ);
+    const filterDcGain = qDc.dcGain;
     let filterQ = Math.SQRT1_2;
     if (filterAudible) {
-      const qDc = sf2FilterQ(voiceParams.initialFilterQ);
       filterQ = qDc.q;
-      filterDcGain = qDc.dcGain;
     }
+    const tEnv0 = performance.now();
     let channelGain = 1;
     let panLeft = 1;
     let panRight = 1;
@@ -19173,7 +20828,7 @@ var Player = class _Player extends BasePlayer {
     if (bakeChannelMix) {
       const state = entry.channelStateArray;
       const vol0 = state[128 + 7] ?? DEFAULT_VOLUME_MSB;
-      const pan0 = state[128 + 10] ?? 64 / 127;
+      const pan0 = this.combinedPanNorm(state, voiceParams.pan ?? 0);
       const expr0 = state[128 + 11] ?? DEFAULT_EXPRESSION_MSB;
       channelGain = sf2VolumeExprGain(vol0, expr0) / DEFAULT_SF2_VOLUME_EXPR_GAIN;
       const { gainLeft, gainRight } = this.panToGain(pan0);
@@ -19212,15 +20867,28 @@ var Player = class _Player extends BasePlayer {
         sensitivity,
         length2,
         sampleRate2,
-        totalDuration2
+        totalDuration2,
+        // Item 4: pooled scratch (slot 0, single-note path).
+        this.acquireCurveBuffer("rates", 0, length2)
       );
     }
+    rateMultipliers = this.applyVibratoRate(
+      rateMultipliers,
+      voiceParams,
+      entry.channelStateArray,
+      length2,
+      sampleRate2,
+      rateMultipliers ? void 0 : this.acquireCurveBuffer("rates", 0, length2),
+      noteOffTime
+    );
     const gains = this.computeAdsrVolumeGains(
       voiceParams,
       noteOffTime,
       length2,
       sampleRate2,
-      filterDcGain * (channelGainCurve ? 1 : channelGain)
+      filterDcGain * (channelGainCurve ? 1 : channelGain),
+      // Item 4: pooled scratch (slot 0, single-note path).
+      this.acquireCurveBuffer("gains", 0, length2)
     );
     if (channelGainCurve) {
       for (let i = 0; i < length2; i++) gains[i] *= channelGainCurve[i];
@@ -19229,14 +20897,21 @@ var Player = class _Player extends BasePlayer {
       voiceParams,
       length2,
       sampleRate2,
-      noteOffTime
+      noteOffTime,
+      // Item 4: pooled scratch (slot 0); only when audible, otherwise
+      // the curve is null and no scratch is needed.
+      filterAudible ? this.acquireCurveBuffer("freqs", 0, length2) : void 0
     );
     const startOffsetSrc = voiceParams.sample.type === "compressed" ? voiceParams.start / audioBuffer.sampleRate : 0;
+    const envMs = performance.now() - tEnv0;
+    const tAlloc0 = performance.now();
     const body = this.createEmptyBuffer(
       audioBuffer.numberOfChannels,
       length2,
       sampleRate2
     );
+    const allocMs = performance.now() - tAlloc0;
+    const tSample0 = performance.now();
     this.renderSampleTypedArray(
       audioBuffer,
       body,
@@ -19250,10 +20925,13 @@ var Player = class _Player extends BasePlayer {
       filterQ,
       rateMultipliers
     );
+    const sampleMs = performance.now() - tSample0;
     let out;
+    let panMs = 0;
     if (!bakeChannelMix) {
       out = body;
     } else {
+      const tPan0 = performance.now();
       const stereo2 = this.createEmptyBuffer(2, length2, sampleRate2);
       const srcL = body.getChannelData(0);
       const srcR = body.numberOfChannels > 1 ? body.getChannelData(1) : srcL;
@@ -19271,7 +20949,17 @@ var Player = class _Player extends BasePlayer {
         }
       }
       out = stereo2;
+      panMs = performance.now() - tPan0;
     }
+    this.recordSimpleBakeDetail(
+      length2,
+      out.numberOfChannels,
+      envMs,
+      allocMs,
+      sampleMs,
+      panMs,
+      filterFreqs != null
+    );
     if (this.simpleNoteCache && cacheKey) {
       this.simpleNoteBufferCache.set(cacheKey, out);
       this.mixPcmCache.ensure(out);
@@ -19402,13 +21090,35 @@ var Player = class _Player extends BasePlayer {
           src
         });
       }
-      const transferable = this.useWorkerTransferable;
+      const transferable = this.useSharedSourceMix ? false : this.useWorkerTransferable;
       const transferredBufs = [];
       const sharedViews = /* @__PURE__ */ new Map();
       for (let i = 0; i < prepRows.length; i++) {
         const row = prepRows[i];
-        const count = bufSeen.get(row.src) ?? 1;
         const gainCurve = row.gainCurve;
+        if (this.useSharedSourceMix) {
+          const tSlice0 = performance.now();
+          const pcm = this.mixPcmCache.ensure(row.src);
+          const curveS = gainCurve ? gainCurve.slice(0, Math.min(gainCurve.length, row.copyLen)) : void 0;
+          sliceMs += performance.now() - tSlice0;
+          sliceEntries++;
+          if (curveS) sliceBytes += curveS.byteLength;
+          mixEntries.push({
+            left: pcm.left,
+            right: pcm.right,
+            srcOffset: 0,
+            srcLen: row.copyLen,
+            startSample: row.startSample,
+            gain: row.gLAbs,
+            gainRight: row.gRAbs,
+            gainCurve: curveS
+          });
+          if ((i & 15) === 15 && performance.now() - tPrep0 > 4) {
+            await this.yieldToMain();
+          }
+          continue;
+        }
+        const count = bufSeen.get(row.src) ?? 1;
         if (count === 1) {
           const tSlice0 = performance.now();
           let leftS;
@@ -19718,6 +21428,46 @@ var Player = class _Player extends BasePlayer {
       return buffer2;
     }
   }
+  // Item 4 — per-note curve scratch pool.
+  //
+  // computeAdsrVolumeGains / computeFilterFreqCurve / computePitchBendRateCurve
+  // used to allocate a fresh Float32Array(destLen) per baked note (up to
+  // ~200 notes per tile batch, each 100KB+). The builders now accept an
+  // optional `out` buffer and fill it instead of allocating; callers get
+  // that buffer from a grow-only scratch pool.
+  //
+  // Ownership rules (read before reusing a slot):
+  // - A returned view is scratch: valid only until the same (kind, slot)
+  //   is acquired again, or until its consumer has copied / transferred /
+  //   rendered it. Nobody may retain a view across those points.
+  // - Slot 0 of the shared pool is the single-note slot
+  //   (tryBakeSimpleNoteSync, renderSimpleNoteTypedArray). Its consumers
+  //   copy or transfer the curves synchronously before the first await
+  //   (worker pool slices or transfers inside renderSample /
+  //   renderSamplesBatch; Wasm copies into wasm memory; the main-thread
+  //   render is synchronous), so a concurrent single-note bake cannot
+  //   clobber a view that is still in flight.
+  // - Batch slots (0..MAX_NOTES_PER_BATCH-1, one per chunk position) live
+  //   in a scratch record owned by one bakeSimpleNotesBatch call. Chunks
+  //   render (and their postMessage copies/transfers) before the next
+  //   chunk's prepares begin, so reuse across chunks is safe. A separate
+  //   record per call means concurrent tile bakes cannot alias each other.
+  // - Worker transferable mode detaches the gains/filterFreqs buffer it is
+  //   given (rate curves are sliced first, so they survive). acquire
+  //   detects a detached buffer (byteLength 0) and allocates a fresh one,
+  //   so a pooled buffer is never handed out detached — a zero-length rate
+  //   view would otherwise silently drop the bend (wrong pitch).
+  // - Deliberately NOT pooled: the long-note trim path (two ADSR curves
+  //   alive at once) and the gain/pan channel curves (retained in mix
+  //   entries across the tile mix). Those keep fresh allocations.
+  // - Deliberately NOT cached/shared across notes: identical curves for
+  //   same length/velocity would alias, and worker transfer would detach
+  //   the shared entry. Pool reuse across sequential bakes is the safe
+  //   form of "same length reuse".
+  curveScratch = { gains: [], freqs: [], rates: [] };
+  acquireCurveBuffer(kind, slot, length2) {
+    return acquireCurveScratch(this.curveScratch, kind, slot, length2);
+  }
   // Build a per-sample channel gain curve for almost-simple notes with
   // mid-note CC7/CC11. Absolute SF2 concave gains (same as updateChannelVolume);
   // voice params no longer include vol/expr modulators (channel owns them).
@@ -19742,17 +21492,22 @@ var Player = class _Player extends BasePlayer {
       steps.push({ t: t2, vol, expr });
     }
     steps.sort((a, b) => a.t - b.t);
-    const invSr = 1 / sampleRate2;
-    let si = 0;
     const refGain = DEFAULT_SF2_VOLUME_EXPR_GAIN;
-    let curGain = sf2VolumeExprGain(steps[0].vol, steps[0].expr) / refGain;
-    for (let i = 0; i < length2; i++) {
-      const t2 = i * invSr;
-      while (si + 1 < steps.length && steps[si + 1].t <= t2 + 1e-9) {
-        si++;
-        curGain = sf2VolumeExprGain(steps[si].vol, steps[si].expr) / refGain;
-      }
-      curve[i] = curGain;
+    let start = 0;
+    for (let s = 0; s < steps.length; s++) {
+      const gain = sf2VolumeExprGain(steps[s].vol, steps[s].expr) / refGain;
+      const nextT = s + 1 < steps.length ? steps[s + 1].t : tMax;
+      const end = Math.min(length2, Math.ceil(nextT * sampleRate2));
+      if (end > start) curve.fill(gain, start, end);
+      start = Math.max(start, end);
+    }
+    if (start < length2) {
+      const last = steps[steps.length - 1];
+      curve.fill(
+        sf2VolumeExprGain(last.vol, last.expr) / refGain,
+        start,
+        length2
+      );
     }
     return curve;
   }
@@ -19776,19 +21531,21 @@ var Player = class _Player extends BasePlayer {
       steps.push({ t: t2, pan: raw });
     }
     steps.sort((a, b) => a.t - b.t);
-    const invSr = 1 / sampleRate2;
-    let si = 0;
-    let curPan = steps[0].pan;
-    let cur = this.panToGain(curPan);
-    for (let i = 0; i < length2; i++) {
-      const t2 = i * invSr;
-      while (si + 1 < steps.length && steps[si + 1].t <= t2 + 1e-9) {
-        si++;
-        curPan = steps[si].pan;
-        cur = this.panToGain(curPan);
+    let start = 0;
+    for (let s = 0; s < steps.length; s++) {
+      const cur = this.panToGain(steps[s].pan);
+      const nextT = s + 1 < steps.length ? steps[s + 1].t : tMax;
+      const end = Math.min(length2, Math.ceil(nextT * sampleRate2));
+      if (end > start) {
+        left.fill(cur.gainLeft, start, end);
+        right.fill(cur.gainRight, start, end);
       }
-      left[i] = cur.gainLeft;
-      right[i] = cur.gainRight;
+      start = Math.max(start, end);
+    }
+    if (start < length2) {
+      const cur = this.panToGain(steps[steps.length - 1].pan);
+      left.fill(cur.gainLeft, start, length2);
+      right.fill(cur.gainRight, start, length2);
     }
     return { left, right };
   }
@@ -19817,8 +21574,8 @@ var Player = class _Player extends BasePlayer {
   //   signed = (absolute - 8192) / 8192   ∈ [-1, 1]
   //   cents  = signed * pitchWheelSensitivity * 12800
   // where pitchWheelSensitivity is ControllerState form (rangeCents/12800).
-  computePitchBendRateCurve(noteEvent, onsetPitchWheelNorm, pitchWheelSensitivity, length2, sampleRate2, tMax) {
-    const rates = new Float32Array(length2);
+  computePitchBendRateCurve(noteEvent, onsetPitchWheelNorm, pitchWheelSensitivity, length2, sampleRate2, tMax, out) {
+    const rates = out && out.length >= length2 ? out.subarray(0, length2) : new Float32Array(length2);
     const onsetAbs = Math.max(
       0,
       Math.min(16383, Math.round(onsetPitchWheelNorm * 16383))
@@ -19844,7 +21601,6 @@ var Player = class _Player extends BasePlayer {
         compact.push(s);
       }
     }
-    const invSr = 1 / sampleRate2;
     const centsPerUnit = pitchWheelSensitivity * 12800;
     const absRate = (abs) => {
       const signed = (abs - 8192) / 8192;
@@ -19852,15 +21608,16 @@ var Player = class _Player extends BasePlayer {
       const clamped = Math.max(-4800, Math.min(4800, cents));
       return Math.pow(2, clamped / 1200);
     };
-    let si = 0;
-    let curAbs = compact[0].abs;
-    for (let i = 0; i < length2; i++) {
-      const t2 = i * invSr;
-      while (si + 1 < compact.length && compact[si + 1].t <= t2 + 1e-9) {
-        si++;
-        curAbs = compact[si].abs;
-      }
-      rates[i] = absRate(curAbs);
+    let start = 0;
+    for (let s = 0; s < compact.length; s++) {
+      const rate = absRate(compact[s].abs);
+      const nextT = s + 1 < compact.length ? compact[s + 1].t : tMax;
+      const end = Math.min(length2, Math.ceil(nextT * sampleRate2));
+      if (end > start) rates.fill(rate, start, end);
+      start = Math.max(start, end);
+    }
+    if (start < length2) {
+      rates.fill(absRate(compact[compact.length - 1].abs), start, length2);
     }
     return rates;
   }
@@ -19883,6 +21640,96 @@ var Player = class _Player extends BasePlayer {
     return channelDetune - this.pitchWheelCentsFromState(state);
   }
   /**
+   * Effective vibrato (vib LFO) depth in cents for a simple-note bake
+   * (item 6). Matches BasePlayer.setVibLfoToPitch: the resolved
+   * voiceParams.vibLfoToPitch already includes the SF2 modulators at the
+   * onset controller state (default CC1→vibLfoToPitch amount 50), so it is
+   * the depth when non-zero. When it is 0 the bank has no CC1→vibLfoToPitch
+   * modulator, and the realtime depth falls back to CC1 (channel state
+   * index 129, modulationDepthMSB, normalized 0..1) times the modulation
+   * depth range — default 50 cents. That fallback uses the default 50
+   * here; a non-default RPN modulation-depth range is not honoured in the
+   * TA path (rare). Returns 0 when there is no vibrato.
+   */
+  vibratoDepthCents(voiceParams, channelStateArray) {
+    const gen = voiceParams.vibLfoToPitch ?? 0;
+    if (gen !== 0) return gen;
+    const cc1 = channelStateArray?.[128 + 1] ?? 0;
+    if (cc1 <= 0) return 0;
+    return cc1 * 50;
+  }
+  /**
+   * Fold the vibrato LFO into a per-sample rate curve (item 6). The
+   * realtime path runs a triangle OscillatorNode (PeriodicWave, see
+   * getTriangleLfoWave) at centToHz(freqVibLFO), started after
+   * delayVibLFO, into bufferSource.detune (cents); the TA path had no
+   * LFO, so vibrato was silently dropped. This computes the same
+   * triangle — 0 before the delay, depth * triWave(f(t − delay))
+   * after — as a rate multiplier 2^(cents/1200), the same machinery
+   * as the pitch-bend rate curve.
+   *
+   * When `rates` (e.g. the pitch-bend curve) is given, the vibrato is
+   * multiplied into it in place and returned. When it is null, the curve
+   * is built into `out` (a caller-provided scratch buffer, e.g. the
+   * pooled "rates" buffer) or a fresh buffer, and returned. Returns
+   * `rates` unchanged (possibly null) when there is no vibrato.
+   */
+  applyVibratoRate(rates, voiceParams, channelStateArray, length2, sampleRate2, out, noteOffTime = Number.POSITIVE_INFINITY) {
+    const depth = this.vibratoDepthCents(voiceParams, channelStateArray);
+    const modDepth = voiceParams.modLfoToPitch ?? 0;
+    const envDepth = voiceParams.modEnvToPitch ?? 0;
+    if (depth === 0 && modDepth === 0 && envDepth === 0) return rates;
+    const freqHz = this.centToHz(voiceParams.freqVibLFO ?? 0);
+    const modFreqHz = this.centToHz(voiceParams.freqModLFO ?? 0);
+    if (!(freqHz > 0) && !(modFreqHz > 0) && envDepth === 0) return rates;
+    const delay = voiceParams.delayVibLFO ?? 0;
+    const modDelay = voiceParams.delayModLFO ?? 0;
+    const envDelay = voiceParams.delayModEnv ?? 0;
+    const envAttack = Math.max(voiceParams.attackModEnv ?? 0, 1e-4);
+    const envHoldEnd = envDelay + envAttack + (voiceParams.holdModEnv ?? 0);
+    const envDecay = Math.max(
+      (voiceParams.decayModEnv ?? 0) * Math.max(0, Math.min(1, voiceParams.sustainModEnv ?? 0)),
+      1e-4
+    );
+    const envSustain = envDepth * (1 - (voiceParams.sustainModEnv ?? 0));
+    const envReleaseTau = Math.max(
+      (voiceParams.releaseModEnv ?? 0) * envelopeCurve,
+      1e-4
+    );
+    const envLevelAt = (t2) => {
+      if (t2 < envDelay) return 0;
+      if (t2 < envDelay + envAttack) {
+        return envDepth * ((t2 - envDelay) / envAttack);
+      }
+      if (t2 < envHoldEnd) return envDepth;
+      if (t2 < envHoldEnd + envDecay) {
+        const frac = (t2 - envHoldEnd) / envDecay;
+        return envDepth + (envSustain - envDepth) * frac;
+      }
+      return envSustain;
+    };
+    const envCentsAt = (t2) => {
+      if (envDepth === 0) return 0;
+      if (t2 >= noteOffTime) {
+        return envLevelAt(noteOffTime) * Math.exp(-(t2 - noteOffTime) / envReleaseTau);
+      }
+      return envLevelAt(t2);
+    };
+    const centsAt = (t2) => (depth !== 0 && t2 >= delay ? depth * triWave(freqHz * (t2 - delay)) : 0) + (modDepth !== 0 && t2 >= modDelay ? modDepth * triWave(modFreqHz * (t2 - modDelay)) : 0) + envCentsAt(t2);
+    if (rates) {
+      for (let i = 0; i < length2; i++) {
+        const cents = centsAt(i / sampleRate2);
+        if (cents !== 0) rates[i] *= Math.pow(2, cents / 1200);
+      }
+      return rates;
+    }
+    const curve = out && out.length >= length2 ? out.subarray(0, length2) : new Float32Array(length2);
+    for (let i = 0; i < length2; i++) {
+      curve[i] = Math.pow(2, centsAt(i / sampleRate2) / 1200);
+    }
+    return curve;
+  }
+  /**
    * Schedule absolute pitch-wheel playbackRate on all active layers of a key
    * inside an OfflineAudioContext. Preferred over setPitchBend detune-deltas
    * which can leave onset-bent notes stuck at the onset pitch offline.
@@ -19902,16 +21749,16 @@ var Player = class _Player extends BasePlayer {
   }
   // Precompute full ADSR volume envelope gains including release.
   // Matches ADSR volume release ramp (setTargetAtTime).
-  computeAdsrVolumeGains(voiceParams, noteOffTime, length2, sampleRate2, attenuationScale = 1) {
-    const gains = new Float32Array(length2);
+  computeAdsrVolumeGains(voiceParams, noteOffTime, length2, sampleRate2, attenuationScale = 1, out) {
+    const gains = out && out.length >= length2 ? out.subarray(0, length2) : new Float32Array(length2);
     const attackVolume = cbToRatio(-voiceParams.initialAttenuation) * attenuationScale;
-    const sustainVolume = attackVolume * cbToRatio(-1e3 * voiceParams.sustainVolEnv);
+    const sustainVolume = attackVolume * cbToRatio(-960 * voiceParams.sustainVolEnv);
     const delay = voiceParams.delayVolEnv;
     const attackEnd = delay + voiceParams.attackVolEnv;
     const holdEnd = attackEnd + voiceParams.holdVolEnv;
-    const decayEnd = holdEnd + voiceParams.decayVolEnv;
+    const decayDur = voiceParams.decayVolEnv * Math.max(0, voiceParams.sustainVolEnv);
+    const decayEnd = holdEnd + decayDur;
     const attackDur = voiceParams.attackVolEnv;
-    const decayDur = voiceParams.decayVolEnv;
     const releaseDur = voiceParams.releaseVolEnv;
     const invSr = 1 / sampleRate2;
     let gainAtNoteOff;
@@ -19919,7 +21766,7 @@ var Player = class _Player extends BasePlayer {
       gainAtNoteOff = 0;
     } else if (noteOffTime <= attackEnd) {
       const frac = attackDur > 0 ? (noteOffTime - delay) / attackDur : 1;
-      gainAtNoteOff = 1e-6 * Math.pow(attackVolume / 1e-6, frac);
+      gainAtNoteOff = attackVolume * frac;
     } else if (noteOffTime <= holdEnd) {
       gainAtNoteOff = attackVolume;
     } else if (noteOffTime <= decayEnd) {
@@ -19938,50 +21785,85 @@ var Player = class _Player extends BasePlayer {
       const tFloor = noteOffTime + timeConstant * Math.log(Math.max(gainAtNoteOff, 1e-12) / floorGain);
       if (tFloor < capEnd) capEnd = tFloor;
     }
+    let mode3End = Infinity;
+    if (voiceParams.sampleModes === 3) {
+      const hdr = voiceParams.sample?.sampleHeader;
+      if (hdr) {
+        const tailSamples = Math.max(
+          0,
+          hdr.end - hdr.start - voiceParams.loopEnd
+        );
+        mode3End = noteOffTime + tailSamples / voiceParams.sampleRate / Math.max(voiceParams.playbackRate, 1e-6);
+      }
+    }
     const killStart = capPlay ? Math.max(noteOffTime, capEnd) : Infinity;
     const killEnd = killStart + killSec;
-    for (let i = 0; i < length2; i++) {
+    const idx = (t2) => Math.max(0, Math.min(length2, Math.ceil(t2 * sampleRate2)));
+    const relStart = idx(noteOffTime);
+    const d1 = Math.min(relStart, idx(delay));
+    const a1 = Math.min(relStart, idx(attackEnd));
+    const h1 = Math.min(relStart, idx(holdEnd));
+    const dec1 = Math.min(relStart, idx(decayEnd));
+    if (d1 > 0) gains.fill(0, 0, d1);
+    for (let i = d1; i < a1; i++) {
       const t2 = i * invSr;
-      if (t2 < noteOffTime) {
-        if (t2 < delay) {
-          gains[i] = 0;
-        } else if (t2 < attackEnd) {
-          const frac = attackDur > 0 ? (t2 - delay) / attackDur : 1;
-          const startG = 1e-6;
-          gains[i] = startG * Math.pow(attackVolume / startG, frac);
-        } else if (t2 < holdEnd) {
-          gains[i] = attackVolume;
-        } else if (t2 < decayEnd) {
-          const frac = decayDur > 0 ? (t2 - holdEnd) / decayDur : 1;
-          gains[i] = attackVolume * Math.pow(sustainVolume / attackVolume, frac);
-        } else {
-          gains[i] = sustainVolume;
-        }
-      } else if (capPlay && t2 >= killStart) {
-        if (t2 >= killEnd || killSec <= 0) {
-          gains[i] = 0;
-        } else {
-          const g0 = timeConstant <= 0 || gainAtNoteOff === 0 ? 0 : gainAtNoteOff * Math.exp(-(killStart - noteOffTime) / timeConstant);
-          gains[i] = g0 * (1 - (t2 - killStart) / killSec);
-        }
-      } else {
-        if (timeConstant <= 0 || gainAtNoteOff === 0) {
-          gains[i] = 0;
-        } else {
+      const frac = attackDur > 0 ? (t2 - delay) / attackDur : 1;
+      gains[i] = attackVolume * frac;
+    }
+    if (h1 > a1) gains.fill(attackVolume, a1, h1);
+    for (let i = h1; i < dec1; i++) {
+      const t2 = i * invSr;
+      const frac = decayDur > 0 ? (t2 - holdEnd) / decayDur : 1;
+      gains[i] = attackVolume * Math.pow(sustainVolume / attackVolume, frac);
+    }
+    if (relStart > dec1) gains.fill(sustainVolume, dec1, relStart);
+    if (relStart < length2) {
+      if (timeConstant <= 0 || gainAtNoteOff === 0) {
+        gains.fill(0, relStart, length2);
+      } else if (!capPlay) {
+        for (let i = relStart; i < length2; i++) {
+          const t2 = i * invSr;
           gains[i] = gainAtNoteOff * Math.exp(-(t2 - noteOffTime) / timeConstant);
         }
+      } else {
+        const k1 = Math.max(relStart, idx(killStart));
+        const k2 = Math.max(k1, idx(killEnd));
+        for (let i = relStart; i < k1; i++) {
+          const t2 = i * invSr;
+          gains[i] = gainAtNoteOff * Math.exp(-(t2 - noteOffTime) / timeConstant);
+        }
+        const g0 = gainAtNoteOff * Math.exp(-(killStart - noteOffTime) / timeConstant);
+        for (let i = k1; i < k2; i++) {
+          const t2 = i * invSr;
+          gains[i] = g0 * (1 - (t2 - killStart) / killSec);
+        }
+        if (length2 > k2) gains.fill(0, k2, length2);
       }
+    }
+    if ((voiceParams.modLfoToVolume ?? 0) !== 0) {
+      const f = this.centToHz(voiceParams.freqModLFO ?? 0);
+      const d = voiceParams.delayModLFO ?? 0;
+      if (f > 0) {
+        for (let i = Math.ceil(d * sampleRate2); i < length2; i++) {
+          const cb = (voiceParams.modLfoToVolume ?? 0) * triWave(f * (i / sampleRate2 - d));
+          gains[i] *= Math.pow(10, -cb / 200);
+        }
+      }
+    }
+    if (mode3End !== Infinity) {
+      const z = idx(mode3End);
+      if (z < length2) gains.fill(0, z, length2);
     }
     return gains;
   }
   // Filter cutoff Hz curve matching setFilterEnvelope (+ ADSR release ramp).
   // Returns null when filter is not audible (caller skips biquad).
-  computeFilterFreqCurve(voiceParams, length2, sampleRate2, noteOffTime) {
+  computeFilterFreqCurve(voiceParams, length2, sampleRate2, noteOffTime, out) {
     if (!isFilterAudible(
       voiceParams.initialFilterFc,
       voiceParams.initialFilterQ,
       voiceParams.modEnvToFilterFc
-    )) {
+    ) && (voiceParams.modLfoToFilterFc ?? 0) === 0) {
       return null;
     }
     const modEnvToFilterFc = voiceParams.modEnvToFilterFc;
@@ -19994,12 +21876,12 @@ var Player = class _Player extends BasePlayer {
     const delay = voiceParams.delayModEnv;
     const attackEnd = delay + voiceParams.attackModEnv;
     const holdEnd = attackEnd + voiceParams.holdModEnv;
-    const decayEnd = holdEnd + voiceParams.decayModEnv;
+    const decayDur = voiceParams.decayModEnv * Math.max(0, Math.min(1, voiceParams.sustainModEnv));
+    const decayEnd = holdEnd + decayDur;
     const attackDur = voiceParams.attackModEnv;
-    const decayDur = voiceParams.decayModEnv;
     const releaseDur = voiceParams.releaseModEnv;
     const invSr = 1 / sampleRate2;
-    const freqs = new Float32Array(length2);
+    const freqs = out && out.length >= length2 ? out.subarray(0, length2) : new Float32Array(length2);
     const freqAt = (t2) => {
       if (t2 < delay) return baseFreq;
       if (t2 < attackEnd) {
@@ -20019,21 +21901,51 @@ var Player = class _Player extends BasePlayer {
     if (noteOffTime != null) {
       freqAtNoteOff = freqAt(noteOffTime);
     }
-    for (let i = 0; i < length2; i++) {
+    const idx = (t2) => Math.max(0, Math.min(length2, Math.ceil(t2 * sampleRate2)));
+    const relStart = noteOffTime != null ? idx(noteOffTime) : length2;
+    const d1 = Math.min(relStart, idx(delay));
+    const a1 = Math.min(relStart, idx(attackEnd));
+    const h1 = Math.min(relStart, idx(holdEnd));
+    const dec1 = Math.min(relStart, idx(decayEnd));
+    if (d1 > 0) freqs.fill(baseFreq, 0, d1);
+    for (let i = d1; i < a1; i++) {
       const t2 = i * invSr;
-      if (noteOffTime != null && t2 >= noteOffTime) {
-        if (releaseDur <= 0) {
-          freqs[i] = baseFreq;
-        } else {
-          const frac = Math.min(1, (t2 - noteOffTime) / releaseDur);
-          if (freqAtNoteOff <= 0) {
-            freqs[i] = baseFreq;
-          } else {
-            freqs[i] = freqAtNoteOff * Math.pow(baseFreq / freqAtNoteOff, frac);
-          }
-        }
+      const frac = attackDur > 0 ? (t2 - delay) / attackDur : 1;
+      freqs[i] = baseFreq <= 0 ? peekFreq : baseFreq * Math.pow(peekFreq / baseFreq, frac);
+    }
+    if (h1 > a1) freqs.fill(peekFreq, a1, h1);
+    for (let i = h1; i < dec1; i++) {
+      const t2 = i * invSr;
+      const frac = decayDur > 0 ? (t2 - holdEnd) / decayDur : 1;
+      freqs[i] = peekFreq <= 0 ? sustainFreq : peekFreq * Math.pow(sustainFreq / peekFreq, frac);
+    }
+    if (relStart > dec1) freqs.fill(sustainFreq, dec1, relStart);
+    if (relStart < length2 && noteOffTime != null) {
+      if (releaseDur <= 0 || freqAtNoteOff <= 0) {
+        freqs.fill(baseFreq, relStart, length2);
       } else {
-        freqs[i] = freqAt(t2);
+        const r1 = Math.max(
+          relStart,
+          Math.min(length2, idx(noteOffTime + releaseDur))
+        );
+        for (let i = relStart; i < r1; i++) {
+          const t2 = i * invSr;
+          const frac = Math.min(1, (t2 - noteOffTime) / releaseDur);
+          freqs[i] = freqAtNoteOff * Math.pow(baseFreq / freqAtNoteOff, frac);
+        }
+        if (length2 > r1) freqs.fill(baseFreq, r1, length2);
+      }
+    }
+    if ((voiceParams.modLfoToFilterFc ?? 0) !== 0) {
+      const f = this.centToHz(voiceParams.freqModLFO ?? 0);
+      const d = voiceParams.delayModLFO ?? 0;
+      if (f > 0) {
+        for (let i = Math.ceil(d * sampleRate2); i < length2; i++) {
+          const cents = (voiceParams.modLfoToFilterFc ?? 0) * triWave(f * (i / sampleRate2 - d));
+          freqs[i] = this.clampCutoffFrequency(
+            freqs[i] * Math.pow(2, cents / 1200)
+          );
+        }
       }
     }
     return freqs;
@@ -20063,12 +21975,139 @@ var Player = class _Player extends BasePlayer {
       a2: a2n * invA0
     };
   }
+  // Lazily instantiate sc_render_sample on the main thread.
+  // Fire-and-forget: callers check renderWasmReady and stay on the JS
+  // loop until it is ready. Old embedded binaries without
+  // sc_render_sample are detected once and never retried.
+  warmupRenderWasm() {
+    if (this.renderWasmReady || this.renderWasmInitStarted || this.renderWasmUnavailable) return;
+    this.renderWasmInitStarted = true;
+    if (!SYNTH_CORE_WASM_BASE64 || SYNTH_CORE_WASM_BASE64.startsWith("PLACEHOLDER")) {
+      this.renderWasmUnavailable = true;
+      return;
+    }
+    try {
+      const bin = atob(SYNTH_CORE_WASM_BASE64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      WebAssembly.compile(bytes).then((module) => {
+        const instance = new WebAssembly.Instance(module, {});
+        const exp = instance.exports;
+        if (typeof exp.sc_render_sample !== "function") {
+          this.renderWasmUnavailable = true;
+          return;
+        }
+        this.renderWasmExports = exp;
+        this.renderWasmReady = true;
+      }).catch(() => {
+        this.renderWasmUnavailable = true;
+      });
+    } catch {
+      this.renderWasmUnavailable = true;
+    }
+  }
+  // Single-note render via sc_render_sample. Returns true when WASM
+  // rendered the whole note, false to fall back to the JS loop.
+  // Layout mirrors the worker's wasmRenderSample (bake-worker-pool.ts):
+  // dest channels, then source channels, then gains / filterFreqs /
+  // rateMultipliers, starting at byte offset 65536.
+  tryRenderSampleWasm(srcBuffer, dest, playbackRate, isLoop, loopStartSrc, loopEndSrc, startOffsetSrc, gains, filterFreqs, filterQ, rateMultipliers) {
+    const exp = this.renderWasmExports;
+    if (!exp || !this.renderWasmReady) return false;
+    try {
+      const memory = exp.memory;
+      const destLen = dest.length;
+      const srcChCount = srcBuffer.numberOfChannels;
+      const destChCount = dest.numberOfChannels;
+      const f32Bytes = 4;
+      let cursor = 65536;
+      const destPtrs = [];
+      const srcPtrs = [];
+      for (let c = 0; c < destChCount; c++) {
+        destPtrs.push(cursor);
+        cursor += destLen * f32Bytes;
+      }
+      const srcChannels = new Array(srcChCount);
+      for (let c = 0; c < srcChCount; c++) {
+        srcChannels[c] = srcBuffer.getChannelData(c);
+        srcPtrs.push(cursor);
+        cursor += srcBuffer.length * f32Bytes;
+      }
+      const gainsPtr = cursor;
+      cursor += gains.length * f32Bytes;
+      let filterPtr = 0;
+      if (filterFreqs) {
+        filterPtr = cursor;
+        cursor += filterFreqs.length * f32Bytes;
+      }
+      let ratePtr = 0;
+      if (rateMultipliers) {
+        ratePtr = cursor;
+        cursor += rateMultipliers.length * f32Bytes;
+      }
+      const pagesNeeded = Math.ceil((cursor + 65536) / 65536);
+      const curPages = memory.buffer.byteLength / 65536;
+      if (pagesNeeded > curPages) memory.grow(pagesNeeded - curPages);
+      for (let c = 0; c < srcChCount; c++) {
+        new Float32Array(memory.buffer, srcPtrs[c], srcBuffer.length).set(srcChannels[c]);
+      }
+      new Float32Array(memory.buffer, gainsPtr, gains.length).set(gains);
+      if (filterFreqs) {
+        new Float32Array(memory.buffer, filterPtr, filterFreqs.length).set(filterFreqs);
+      }
+      if (rateMultipliers) {
+        new Float32Array(memory.buffer, ratePtr, rateMultipliers.length).set(rateMultipliers);
+      }
+      for (let c = 0; c < destChCount; c++) {
+        const sc = Math.min(c, srcChCount - 1);
+        exp.sc_render_sample(
+          destPtrs[c],
+          destLen,
+          srcPtrs[sc],
+          srcBuffer.length,
+          srcBuffer.sampleRate,
+          dest.sampleRate,
+          playbackRate,
+          isLoop ? 1 : 0,
+          loopStartSrc,
+          loopEndSrc,
+          startOffsetSrc,
+          gainsPtr,
+          filterPtr,
+          filterQ,
+          ratePtr
+        );
+      }
+      for (let c = 0; c < destChCount; c++) {
+        dest.getChannelData(c).set(
+          new Float32Array(memory.buffer, destPtrs[c], destLen)
+        );
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
   // Render pitched + looped sample, optional time-varying lowpass, then volume.
   // Graph order matches WebAudio: source -> biquad -> gain.
   renderSampleTypedArray(srcBuffer, dest, playbackRate, isLoop, loopStartSrc, loopEndSrc, startOffsetSrc, gains, filterFreqs, filterQ, rateMultipliers = null) {
     const srcRate = srcBuffer.sampleRate;
     const destRate = dest.sampleRate;
     const destLen = dest.length;
+    this.warmupRenderWasm();
+    if (this.renderWasmReady && destLen >= BakeWorkerPool.MIN_SAMPLES_FOR_RENDER && this.tryRenderSampleWasm(
+      srcBuffer,
+      dest,
+      playbackRate,
+      isLoop,
+      loopStartSrc,
+      loopEndSrc,
+      startOffsetSrc,
+      gains,
+      filterFreqs,
+      filterQ,
+      rateMultipliers
+    )) return;
     const srcChCount = srcBuffer.numberOfChannels;
     const destChCount = dest.numberOfChannels;
     const srcChannels = new Array(srcChCount);
@@ -20248,6 +22287,7 @@ var Player = class _Player extends BasePlayer {
     }
   }
   async preloadSamples() {
+    this.warmupRenderWasm();
     if (this.voiceCounter.size === 0) this.cacheVoiceIds();
     const entries = this.preloadEntries;
     const cache = this.rawAudioBufferCache;
@@ -20354,7 +22394,8 @@ var Player = class _Player extends BasePlayer {
           audioBuffer.sampleRate,
           loopStart,
           loopEnd,
-          loop
+          loop,
+          voiceParams.sampleModes === 3
         );
       } finally {
         this.workletSampleUploads.delete(sampleId);
@@ -20395,6 +22436,11 @@ var Player = class _Player extends BasePlayer {
     this.chunkLateSumMs = 0;
     this.chunkLateMaxMs = 0;
     this.chunkDroppedLate = 0;
+    this.chunkLiveColdTiles = 0;
+    this.chunkLiveColdMissNotes = 0;
+    this.chunkLiveColdMissBakeMs = 0;
+    this.chunkLiveColdMaxMissNotes = 0;
+    this.chunkLiveColdMaxMissRatio = 0;
     this.chunkGateWaitSumMs = 0;
     this.chunkGateWaitMaxMs = 0;
     this.chunkWorkSumMs = 0;
@@ -20417,6 +22463,13 @@ var Player = class _Player extends BasePlayer {
     this.chunkBakeComplexSumMs = 0;
     this.chunkBakeMixSumMs = 0;
     this.chunkBakeOacSumMs = 0;
+    this.simpleBakeDetailNotes = 0;
+    this.simpleBakeDetailSamples = 0;
+    this.simpleBakeEnvSumMs = 0;
+    this.simpleBakeAllocSumMs = 0;
+    this.simpleBakeSampleSumMs = 0;
+    this.simpleBakePanSumMs = 0;
+    this.simpleBakeFilterNotes = 0;
     this.simpleMissPathSyncNotes = 0;
     this.simpleMissPathWorkerBatchNotes = 0;
     this.simpleMissPathWorkerBatchJobs = 0;
@@ -20561,6 +22614,32 @@ var Player = class _Player extends BasePlayer {
     } else {
       const j = Math.random() * this.chunkBakeCount | 0;
       if (j < samples2.length) samples2[j] = ms;
+    }
+    {
+      const live = this.isPlaying && !this.chunkPrerollActive;
+      const missBake = parts?.simpleMissesBaked ?? 0;
+      if (live && missBake > 0) {
+        const hits = parts?.simpleHits ?? 0;
+        const missDirect = parts?.simpleMissesDirect ?? 0;
+        const simpleTotal = hits + missBake + missDirect;
+        const ratio = simpleTotal > 0 ? missBake / simpleTotal : 0;
+        const sMissBake = parts?.simpleMissBakeMs ?? 0;
+        this.chunkLiveColdTiles++;
+        this.chunkLiveColdMissNotes += missBake;
+        this.chunkLiveColdMissBakeMs += sMissBake;
+        if (missBake > this.chunkLiveColdMaxMissNotes) {
+          this.chunkLiveColdMaxMissNotes = missBake;
+        }
+        if (ratio > this.chunkLiveColdMaxMissRatio) {
+          this.chunkLiveColdMaxMissRatio = ratio;
+        }
+        const logMiss = missBake >= this.liveColdTileLogMinMisses || ratio >= this.liveColdTileLogMinRatio || sMissBake >= this.liveColdTileLogMinMs;
+        if (this.debug && logMiss) {
+          console.warn(
+            `[midy] live-cold-tile | start=${(parts?.chunkStart ?? 0).toFixed(2)}s notes=${parts?.noteCount ?? "?"} hits=${hits} missBake=${missBake} missDirect=${missDirect} missRatio=${(ratio * 100).toFixed(0)}% missBakeMs=${sMissBake.toFixed(0)} work=${ms.toFixed(1)}ms`
+          );
+        }
+      }
     }
     const thr = this.chunkBakeHeavyThresholdMs;
     if (thr > 0 && ms >= thr) {
@@ -20736,6 +22815,7 @@ var Player = class _Player extends BasePlayer {
       if (buf instanceof Promise) continue;
       if (buf instanceof AudioBuffer) this.mixPcmCache.delete(buf);
       cache.delete(key);
+      this.purgeSimpleNoteDerivedForPrimary(key);
       remaining.delete(key);
       cacheToRelease.delete(key);
     }
@@ -20813,6 +22893,7 @@ var Player = class _Player extends BasePlayer {
       }
       this.mixPcmCache.delete(val);
       cache.delete(key);
+      this.purgeSimpleNoteDerivedForPrimary(key);
       evicted++;
     }
   }
@@ -21239,20 +23320,34 @@ var Player = class _Player extends BasePlayer {
   // Implementation is renderEntryAudioBuffer + cache (simple notes have no
   // in-interval automation, so the event replay loop is a no-op).
   async getSimpleNoteBuffer(n, bakeChannelMix = true, fromOuterSlot = false) {
-    const key = this.makeSimpleNoteKey(n, bakeChannelMix);
-    this.bindSimpleNoteReleaseKey(key, n, bakeChannelMix);
+    const requestedDur = n.noteDuration;
+    const bakeN = {
+      ...this.withSimpleBakeMaxDuration(n, bakeChannelMix),
+      voiceParams: this.quantizedBakeVoiceParams(n)
+    };
+    const key = this.makeSimpleNoteKey(bakeN, bakeChannelMix);
+    this.bindSimpleNoteReleaseKey(key, bakeN, bakeChannelMix);
+    const sampleRate2 = this.audioContext.sampleRate;
+    const finish = (buf) => this.maybeDeriveShorterSimple(
+      buf,
+      requestedDur,
+      n.voiceParams,
+      sampleRate2,
+      !!n.noteEvent?.soundOff,
+      key
+    );
     const cached = this.simpleNoteBufferCache.get(key);
     if (cached instanceof AudioBuffer) {
       this.noteCacheRecordSimpleHit();
-      return cached;
+      return finish(cached);
     }
     if (cached instanceof Promise) {
       this.noteCacheRecordSimpleHit();
-      return await cached;
+      return finish(await cached);
     }
     this.noteCacheRecordSimpleMiss();
     const renderPromise = (async () => {
-      const buffer2 = fromOuterSlot ? await this.renderEntryAudioBufferUngated(n, bakeChannelMix) : await this.renderEntryAudioBuffer(n, bakeChannelMix);
+      const buffer2 = fromOuterSlot ? await this.renderEntryAudioBufferUngated(bakeN, bakeChannelMix) : await this.renderEntryAudioBuffer(bakeN, bakeChannelMix);
       this.simpleNoteBufferCache.set(key, buffer2);
       this.mixPcmCache.ensure(buffer2);
       this.noteCacheTouchPeakSizes();
@@ -21261,9 +23356,10 @@ var Player = class _Player extends BasePlayer {
     this.simpleNoteBufferCache.set(key, renderPromise);
     this.noteCacheTouchPeakSizes();
     try {
-      return await renderPromise;
+      return finish(await renderPromise);
     } catch (err) {
       this.simpleNoteBufferCache.delete(key);
+      this.purgeSimpleNoteDerivedForPrimary(key);
       this.simpleNoteCacheReleaseKey.delete(key);
       throw err;
     }
@@ -21297,19 +23393,27 @@ var Player = class _Player extends BasePlayer {
     const missKeyToSlot = /* @__PURE__ */ new Map();
     const aliasByKey = /* @__PURE__ */ new Map();
     const externalInflight = [];
+    const requestedDurs = entries.map((e2) => e2.noteDuration);
     for (let i = 0; i < entries.length; i++) {
-      const entry = entries[i];
+      const entry = this.withSimpleBakeMaxDuration(entries[i], bakeChannelMix);
       const key = this.makeSimpleNoteKey(entry, bakeChannelMix);
       this.bindSimpleNoteReleaseKey(key, entry, bakeChannelMix);
       const cached = this.simpleNoteBufferCache.get(key);
       if (cached instanceof AudioBuffer) {
         this.noteCacheRecordSimpleHit();
-        out[i] = cached;
+        out[i] = this.maybeDeriveShorterSimple(
+          cached,
+          requestedDurs[i],
+          entries[i].voiceParams,
+          this.audioContext.sampleRate,
+          !!entries[i].noteEvent?.soundOff,
+          key
+        );
         continue;
       }
       if (cached instanceof Promise) {
         this.noteCacheRecordSimpleHit();
-        externalInflight.push({ idx: i, promise: cached });
+        externalInflight.push({ idx: i, key, promise: cached });
         continue;
       }
       this.noteCacheRecordSimpleMiss();
@@ -21328,7 +23432,15 @@ var Player = class _Player extends BasePlayer {
         externalInflight.map((x) => x.promise)
       );
       for (let k = 0; k < externalInflight.length; k++) {
-        out[externalInflight[k].idx] = resolved[k];
+        const idx = externalInflight[k].idx;
+        out[idx] = this.maybeDeriveShorterSimple(
+          resolved[k],
+          requestedDurs[idx],
+          entries[idx].voiceParams,
+          this.audioContext.sampleRate,
+          !!entries[idx].noteEvent?.soundOff,
+          externalInflight[k].key
+        );
       }
     }
     if (misses.length === 0) {
@@ -21364,14 +23476,33 @@ var Player = class _Player extends BasePlayer {
     }
     const sampleRate2 = this.audioContext.sampleRate;
     const maxPer = BakeWorkerPool.MAX_NOTES_PER_BATCH;
+    const batchScratch = { gains: [], freqs: [], rates: [] };
     const liveRealtime = this.isPlaying && !this.chunkPrerollActive;
     const useWorker = (!liveRealtime || this.preferWorkerBakeDuringLive) && this.useWorkerSimpleNoteBake && typeof Worker !== "undefined";
     const resolveMap = /* @__PURE__ */ new Map();
     const assignOut = (key, entryIdx, buffer2) => {
-      out[entryIdx] = buffer2;
+      const sr = this.audioContext.sampleRate;
+      out[entryIdx] = this.maybeDeriveShorterSimple(
+        buffer2,
+        requestedDurs[entryIdx],
+        entries[entryIdx].voiceParams,
+        sr,
+        !!entries[entryIdx].noteEvent?.soundOff,
+        key
+      );
       const aliases = aliasByKey.get(key);
       if (aliases) {
-        for (let a = 0; a < aliases.length; a++) out[aliases[a]] = buffer2;
+        for (let a = 0; a < aliases.length; a++) {
+          const ai = aliases[a];
+          out[ai] = this.maybeDeriveShorterSimple(
+            buffer2,
+            requestedDurs[ai],
+            entries[ai].voiceParams,
+            sr,
+            !!entries[ai].noteEvent?.soundOff,
+            key
+          );
+        }
       }
     };
     const finishJob = (job, buffer2) => {
@@ -21384,33 +23515,47 @@ var Player = class _Player extends BasePlayer {
     };
     const failJob = (job, err) => {
       this.simpleNoteBufferCache.delete(job.miss.key);
+      this.purgeSimpleNoteDerivedForPrimary(job.miss.key);
       const waiters = resolveMap.get(job.miss.key);
       if (waiters) waiters.reject(err);
     };
     const expandToBuffer = (job, mono) => {
+      const tPan0 = performance.now();
+      let buffer2;
       if (!bakeChannelMix) {
-        const buffer3 = this.createEmptyBuffer(1, job.length, job.sampleRate);
-        buffer3.copyToChannel(mono, 0);
-        return buffer3;
-      }
-      const buffer2 = this.createEmptyBuffer(2, job.length, job.sampleRate);
-      const left = buffer2.getChannelData(0);
-      const right = buffer2.getChannelData(1);
-      if (job.panCurveLeft && job.panCurveRight) {
-        for (let i = 0; i < job.length; i++) {
-          const s = mono[i];
-          left[i] = s * job.panCurveLeft[i];
-          right[i] = s * job.panCurveRight[i];
-        }
+        buffer2 = this.createEmptyBuffer(1, job.length, job.sampleRate);
+        buffer2.copyToChannel(mono, 0);
       } else {
-        const pl = job.panLeft;
-        const pr = job.panRight;
-        for (let i = 0; i < job.length; i++) {
-          const s = mono[i];
-          left[i] = s * pl;
-          right[i] = s * pr;
+        buffer2 = this.createEmptyBuffer(2, job.length, job.sampleRate);
+        const left = buffer2.getChannelData(0);
+        const right = buffer2.getChannelData(1);
+        if (job.panCurveLeft && job.panCurveRight) {
+          for (let i = 0; i < job.length; i++) {
+            const s = mono[i];
+            left[i] = s * job.panCurveLeft[i];
+            right[i] = s * job.panCurveRight[i];
+          }
+        } else {
+          const pl = job.panLeft;
+          const pr = job.panRight;
+          for (let i = 0; i < job.length; i++) {
+            const s = mono[i];
+            left[i] = s * pl;
+            right[i] = s * pr;
+          }
         }
       }
+      const panMs = performance.now() - tPan0;
+      const entryAny = job.miss.entry;
+      this.recordSimpleBakeDetail(
+        job.length,
+        buffer2.numberOfChannels,
+        entryAny._bakeEnvMs ?? 0,
+        entryAny._bakeAllocMs ?? 0,
+        entryAny._bakeSampleMs ?? 0,
+        panMs,
+        !!entryAny._bakeFilter
+      );
       return buffer2;
     };
     const renderChunkOnMain = (chunk) => {
@@ -21463,7 +23608,9 @@ var Player = class _Player extends BasePlayer {
         }
         const prepared = await this.prepareSimpleNoteRenderParams(
           m.entry,
-          bakeChannelMix
+          bakeChannelMix,
+          batchScratch,
+          chunk.length
         );
         await Promise.resolve();
         const after = this.simpleNoteBufferCache.get(m.key);
@@ -21535,6 +23682,13 @@ var Player = class _Player extends BasePlayer {
           this.simpleMissPathSerialNotes += owned.length;
           this.simpleMissPathSerialMs += performance.now() - tChunk0;
         }
+        {
+          const sampleChunkMs = performance.now() - tChunk0;
+          const per = owned.length > 0 ? sampleChunkMs / owned.length : 0;
+          for (let k = 0; k < owned.length; k++) {
+            owned[k].miss.entry._bakeSampleMs = per;
+          }
+        }
         for (let k = 0; k < owned.length; k++) {
           finishJob(owned[k], expandToBuffer(owned[k], monos[k]));
         }
@@ -21578,9 +23732,15 @@ var Player = class _Player extends BasePlayer {
   /**
    * Build RenderSampleParams + pan expand metadata for a simple note.
    * Curves stay on main; only the resample/filter loop is worker-eligible.
+   *
+   * Item 4: `scratch` is the caller-owned batch scratch record and
+   * `curveSlot` is this note's position within the current chunk. The
+   * returned params hold scratch views, so the caller must render (or
+   * post, which copies/transfers synchronously) the chunk before the
+   * next chunk reuses those slots.
    */
-  async prepareSimpleNoteRenderParams(entry, bakeChannelMix) {
-    const voiceParams = entry.voiceParams;
+  async prepareSimpleNoteRenderParams(entry, bakeChannelMix, scratch, curveSlot) {
+    const voiceParams = this.quantizedBakeVoiceParams(entry);
     const releaseEndDuration = entry.noteEvent?.soundOff ? 0 : voiceParams.releaseVolEnv * envelopeCurve * 5;
     const noteOffTime = Math.max(0, entry.noteDuration);
     const totalDuration2 = Math.max(1e-3, noteOffTime + releaseEndDuration);
@@ -21597,7 +23757,8 @@ var Player = class _Player extends BasePlayer {
     }
     const isLoop = entry.isDrum ? this.isLoopDrum(
       { programNumber: entry.programNumber },
-      entry.noteNumber
+      entry.noteNumber,
+      voiceParams
     ) && voiceParams.sampleModes % 2 !== 0 : voiceParams.sampleModes % 2 !== 0;
     const loopStartTime = voiceParams.loopStart / voiceParams.sampleRate;
     const loopDuration = isLoop ? (voiceParams.loopEnd - voiceParams.loopStart) / voiceParams.sampleRate : 0;
@@ -21612,12 +23773,11 @@ var Player = class _Player extends BasePlayer {
       voiceParams.initialFilterQ,
       voiceParams.modEnvToFilterFc
     );
-    let filterDcGain = 1;
+    const qDc = sf2FilterQ(voiceParams.initialFilterQ);
+    const filterDcGain = qDc.dcGain;
     let filterQ = Math.SQRT1_2;
     if (filterAudible) {
-      const qDc = sf2FilterQ(voiceParams.initialFilterQ);
       filterQ = qDc.q;
-      filterDcGain = qDc.dcGain;
     }
     let channelGain = 1;
     let panLeft = 1;
@@ -21628,7 +23788,7 @@ var Player = class _Player extends BasePlayer {
     if (bakeChannelMix) {
       const state = entry.channelStateArray;
       const vol0 = state[128 + 7] ?? DEFAULT_VOLUME_MSB;
-      const pan0 = state[128 + 10] ?? 64 / 127;
+      const pan0 = this.combinedPanNorm(state, voiceParams.pan ?? 0);
       const expr0 = state[128 + 11] ?? DEFAULT_EXPRESSION_MSB;
       channelGain = sf2VolumeExprGain(vol0, expr0) / DEFAULT_SF2_VOLUME_EXPR_GAIN;
       const { gainLeft, gainRight } = this.panToGain(pan0);
@@ -21656,12 +23816,15 @@ var Player = class _Player extends BasePlayer {
         panCurveRight = pc.right;
       }
     }
+    const tEnv0 = performance.now();
     const gains = this.computeAdsrVolumeGains(
       voiceParams,
       noteOffTime,
       length2,
       sampleRate2,
-      filterDcGain * (channelGainCurve ? 1 : channelGain)
+      filterDcGain * (channelGainCurve ? 1 : channelGain),
+      // Item 4: batch scratch view (slot = chunk position).
+      acquireCurveScratch(scratch, "gains", curveSlot, length2)
     );
     if (channelGainCurve) {
       for (let i = 0; i < length2; i++) {
@@ -21672,14 +23835,11 @@ var Player = class _Player extends BasePlayer {
       voiceParams,
       length2,
       sampleRate2,
-      noteOffTime
+      noteOffTime,
+      // Item 4: batch scratch view; only when audible.
+      filterAudible ? acquireCurveScratch(scratch, "freqs", curveSlot, length2) : void 0
     );
     const startOffsetSrc = voiceParams.sample.type === "compressed" ? voiceParams.start / audioBuffer.sampleRate : 0;
-    const srcChCount = audioBuffer.numberOfChannels;
-    const srcChannels = new Array(srcChCount);
-    for (let c = 0; c < srcChCount; c++) {
-      srcChannels[c] = audioBuffer.getChannelData(c).slice();
-    }
     let rateMultipliers = null;
     if (onlyBend && entry.noteEvent) {
       const onsetWheel = this.readPitchWheelAbs(entry.channelStateArray) / 16383;
@@ -21692,9 +23852,31 @@ var Player = class _Player extends BasePlayer {
         sensitivity,
         length2,
         sampleRate2,
-        totalDuration2
+        totalDuration2,
+        // Item 4: batch scratch view (slot = chunk position).
+        acquireCurveScratch(scratch, "rates", curveSlot, length2)
       );
     }
+    rateMultipliers = this.applyVibratoRate(
+      rateMultipliers,
+      voiceParams,
+      entry.channelStateArray,
+      length2,
+      sampleRate2,
+      rateMultipliers ? void 0 : acquireCurveScratch(scratch, "rates", curveSlot, length2),
+      noteOffTime
+    );
+    const envMs = performance.now() - tEnv0;
+    const tAlloc0 = performance.now();
+    const srcChCount = audioBuffer.numberOfChannels;
+    const srcChannels = new Array(srcChCount);
+    for (let c = 0; c < srcChCount; c++) {
+      srcChannels[c] = audioBuffer.getChannelData(c).slice();
+    }
+    const allocMs = performance.now() - tAlloc0;
+    entry._bakeEnvMs = envMs;
+    entry._bakeAllocMs = allocMs;
+    entry._bakeFilter = filterFreqs != null;
     const params = {
       srcChannels,
       srcRate: audioBuffer.sampleRate,
@@ -21788,6 +23970,15 @@ var Player = class _Player extends BasePlayer {
           let buf = await this.lookupSimpleNoteBuffer(bakeInput, false);
           if (!buf) {
             buf = await this.getSimpleNoteBuffer(bakeInput, false, true);
+          } else {
+            buf = this.maybeDeriveShorterSimple(
+              buf,
+              n.noteDuration,
+              n.voiceParams,
+              this.audioContext.sampleRate,
+              !!n.noteEvent?.soundOff,
+              this.makeSimpleNoteKey(bakeInput, false)
+            );
           }
           const vp = n.voiceParams?.pan ?? 0;
           const voiceNorm = Math.max(0, Math.min(1, vp + 0.5));
@@ -21970,7 +24161,8 @@ var Player = class _Player extends BasePlayer {
     }
     const isLoop = entry.isDrum ? this.isLoopDrum(
       { programNumber: entry.programNumber },
-      entry.noteNumber
+      entry.noteNumber,
+      voiceParams
     ) && voiceParams.sampleModes % 2 !== 0 : voiceParams.sampleModes % 2 !== 0;
     const loopStartTime = voiceParams.loopStart / voiceParams.sampleRate;
     const loopDuration = isLoop ? (voiceParams.loopEnd - voiceParams.loopStart) / voiceParams.sampleRate : 0;
@@ -21985,12 +24177,11 @@ var Player = class _Player extends BasePlayer {
       voiceParams.initialFilterQ,
       voiceParams.modEnvToFilterFc
     );
-    let filterDcGain = 1;
+    const qDc = sf2FilterQ(voiceParams.initialFilterQ);
+    const filterDcGain = qDc.dcGain;
     let filterQ = Math.SQRT1_2;
     if (filterAudible) {
-      const qDc = sf2FilterQ(voiceParams.initialFilterQ);
       filterQ = qDc.q;
-      filterDcGain = qDc.dcGain;
     }
     let channelGain = 1;
     let panLeft = 1;
@@ -22001,7 +24192,7 @@ var Player = class _Player extends BasePlayer {
     if (bakeChannelMix) {
       const state = entry.channelStateArray;
       const vol0 = state[128 + 7] ?? DEFAULT_VOLUME_MSB;
-      const pan0 = state[128 + 10] ?? 64 / 127;
+      const pan0 = this.combinedPanNorm(state, voiceParams.pan ?? 0);
       const expr0 = state[128 + 11] ?? DEFAULT_EXPRESSION_MSB;
       channelGain = sf2VolumeExprGain(vol0, expr0) / DEFAULT_SF2_VOLUME_EXPR_GAIN;
       const { gainLeft, gainRight } = this.panToGain(pan0);
@@ -22029,6 +24220,7 @@ var Player = class _Player extends BasePlayer {
         panCurveRight = pc.right;
       }
     }
+    const tEnv0 = performance.now();
     let rateMultipliers = null;
     if (onlyBend && entry.noteEvent) {
       const state = entry.channelStateArray;
@@ -22040,15 +24232,28 @@ var Player = class _Player extends BasePlayer {
         sensitivity,
         length2,
         sampleRate2,
-        totalDuration2
+        totalDuration2,
+        // Item 4: pooled scratch (slot 0, single-note path).
+        this.acquireCurveBuffer("rates", 0, length2)
       );
     }
+    rateMultipliers = this.applyVibratoRate(
+      rateMultipliers,
+      voiceParams,
+      entry.channelStateArray,
+      length2,
+      sampleRate2,
+      rateMultipliers ? void 0 : this.acquireCurveBuffer("rates", 0, length2),
+      noteOffTime
+    );
     const gains = this.computeAdsrVolumeGains(
       voiceParams,
       noteOffTime,
       length2,
       sampleRate2,
-      filterDcGain * (channelGainCurve ? 1 : channelGain)
+      filterDcGain * (channelGainCurve ? 1 : channelGain),
+      // Item 4: pooled scratch (slot 0, single-note path).
+      this.acquireCurveBuffer("gains", 0, length2)
     );
     if (channelGainCurve) {
       for (let i = 0; i < length2; i++) {
@@ -22059,14 +24264,20 @@ var Player = class _Player extends BasePlayer {
       voiceParams,
       length2,
       sampleRate2,
-      noteOffTime
+      noteOffTime,
+      // Item 4: pooled scratch (slot 0); only when audible.
+      filterAudible ? this.acquireCurveBuffer("freqs", 0, length2) : void 0
     );
     const startOffsetSrc = voiceParams.sample.type === "compressed" ? voiceParams.start / audioBuffer.sampleRate : 0;
+    const envMs = performance.now() - tEnv0;
+    const tAlloc0 = performance.now();
     const body = this.createEmptyBuffer(
       audioBuffer.numberOfChannels,
       length2,
       sampleRate2
     );
+    const allocMs = performance.now() - tAlloc0;
+    const tSample0 = performance.now();
     await this.renderSampleTypedArrayMaybeWorker(
       audioBuffer,
       body,
@@ -22080,9 +24291,20 @@ var Player = class _Player extends BasePlayer {
       filterQ,
       rateMultipliers
     );
+    const sampleMs = performance.now() - tSample0;
     if (!bakeChannelMix) {
+      this.recordSimpleBakeDetail(
+        length2,
+        body.numberOfChannels,
+        envMs,
+        allocMs,
+        sampleMs,
+        0,
+        filterFreqs != null
+      );
       return body;
     }
+    const tPan0 = performance.now();
     const stereo2 = this.createEmptyBuffer(2, length2, sampleRate2);
     const srcL = body.getChannelData(0);
     const srcR = body.numberOfChannels > 1 ? body.getChannelData(1) : srcL;
@@ -22099,6 +24321,16 @@ var Player = class _Player extends BasePlayer {
         right[i] = srcR[i] * panRight;
       }
     }
+    const panMs = performance.now() - tPan0;
+    this.recordSimpleBakeDetail(
+      length2,
+      stereo2.numberOfChannels,
+      envMs,
+      allocMs,
+      sampleMs,
+      panMs,
+      filterFreqs != null
+    );
     return stereo2;
   }
   // Per-note OAC bake with no gate. Callers that already hold a slot
@@ -22281,7 +24513,7 @@ var Player = class _Player extends BasePlayer {
     const noteEvent = timelineIndex != null ? this.noteOnEvents[timelineIndex] : void 0;
     const naturalDuration = noteEvent?.duration ?? 0;
     const bakeOverride = timelineIndex != null ? this.noteBakeDurations[timelineIndex] : void 0;
-    const choked = bakeOverride != null && bakeOverride < naturalDuration - 1e-4;
+    const choked = bakeOverride != null && (bakeOverride < naturalDuration - 1e-4 || timelineIndex != null && this.exclusiveChokeSet.has(timelineIndex));
     const noteDuration = bakeOverride ?? naturalDuration;
     const releaseEndDuration = noteEvent?.soundOff ? 0 : choked ? _Player.EXCLUSIVE_CHOKE_FADE_SEC : voiceParams.releaseVolEnv * envelopeCurve * 5;
     const bakeNoteEvent = choked && noteEvent ? { ...noteEvent, duration: noteDuration, soundOff: true } : noteEvent;
@@ -22386,7 +24618,7 @@ var Player = class _Player extends BasePlayer {
       return;
     }
     const audioBuffer = await this.getAudioBuffer(channel2, note, realtime);
-    if (note.ending || !audioBuffer) return;
+    if (note.ending && !note.releaseScheduled || !audioBuffer) return;
     const isRendered = audioBuffer instanceof RenderedBuffer;
     note.renderedBuffer = isRendered ? audioBuffer : null;
     note.bufferSource = this.createBufferSource(
@@ -22419,7 +24651,7 @@ var Player = class _Player extends BasePlayer {
           Q: resonanceDb
         });
       } else {
-        note.filterDcGain = 1;
+        note.filterDcGain = sf2FilterQ(voiceParams.initialFilterQ).dcGain;
         note.filterEnvelopeNode = null;
       }
       this.setVolumeEnvelope(channel2, note, now);
@@ -22902,10 +25134,10 @@ var Player = class _Player extends BasePlayer {
     note.workletZonePan = voiceParams.pan;
     const zonePan = voiceParams.pan;
     const chPan = channel2.state.panMSB;
-    const pan = Math.max(-1, Math.min(1, zonePan * 2 + (chPan - 0.5) * 2));
+    const pan = Math.max(-1, Math.min(1, zonePan * 2 + (chPan - 64 / 127) * 2));
     const detuneCents = channel2.detune + (voiceParams.detune || 0);
     const playbackRate = voiceParams.playbackRate * Math.pow(2, detuneCents / 1200);
-    const sustainLin = cbToRatio(-1e3 * voiceParams.sustainVolEnv);
+    const sustainLin = cbToRatio(-960 * voiceParams.sustainVolEnv);
     const { q: filterQ, dcGain: filterDcGain } = sf2FilterQ(
       voiceParams.initialFilterQ
     );
@@ -22915,8 +25147,15 @@ var Player = class _Player extends BasePlayer {
     );
     const voiceId = engine.allocVoiceId();
     note.workletVoiceId = voiceId;
+    if (note.workletPendingParams && note.workletPendingParams.length > 0) {
+      for (const p of note.workletPendingParams) {
+        engine.setVoiceParams(voiceId, p, p.when);
+      }
+      note.workletPendingParams = null;
+    }
     this.soundingNotes.add(note);
     this.sampleWorkletPolyPeaks();
+    const sends = this.calcWorkletEffectSends(channel2, note);
     engine.noteOn(voiceId, {
       sampleId,
       when: note.startTime,
@@ -22926,8 +25165,11 @@ var Player = class _Player extends BasePlayer {
       delay: voiceParams.delayVolEnv,
       attack: Math.max(1e-4, voiceParams.attackVolEnv),
       hold: voiceParams.holdVolEnv,
-      decay: Math.max(1e-4, voiceParams.decayVolEnv),
-      sustain: Math.max(0, Math.min(1, sustainLin / Math.max(atten, 1e-6))),
+      decay: Math.max(
+        1e-4,
+        voiceParams.decayVolEnv * Math.max(0, voiceParams.sustainVolEnv)
+      ),
+      sustain: Math.max(0, Math.min(1, sustainLin)),
       release: Math.max(1e-4, voiceParams.releaseVolEnv),
       // Filter
       filterFcCents: voiceParams.initialFilterFc,
@@ -22937,7 +25179,10 @@ var Player = class _Player extends BasePlayer {
       delayModEnv: voiceParams.delayModEnv,
       attackModEnv: Math.max(1e-4, voiceParams.attackModEnv),
       holdModEnv: voiceParams.holdModEnv,
-      decayModEnv: Math.max(1e-4, voiceParams.decayModEnv),
+      decayModEnv: Math.max(
+        1e-4,
+        voiceParams.decayModEnv * (1 - modSustainLevel)
+      ),
       sustainModEnv: modSustainLevel,
       releaseModEnv: Math.max(1e-4, voiceParams.releaseModEnv),
       modEnvToPitch: voiceParams.modEnvToPitch,
@@ -22951,10 +25196,11 @@ var Player = class _Player extends BasePlayer {
       // Vib LFO
       delayVibLFO: voiceParams.delayVibLFO,
       freqVibLFO: this.centToHz(voiceParams.freqVibLFO),
-      vibLfoToPitch: voiceParams.vibLfoToPitch
+      vibLfoToPitch: voiceParams.vibLfoToPitch,
+      revSend: sends.reverb,
+      choSend: sends.chorus,
+      delSend: sends.delay
     });
-    const sends = this.calcWorkletEffectSends(channel2, note);
-    engine.setVoiceEffectSends(voiceId, sends);
   }
   releaseNoteWorklet(note, endTime) {
     const engine = this.workletEngine;
@@ -22991,7 +25237,9 @@ var Player = class _Player extends BasePlayer {
     const tRel = Math.max(0, endTime - note.startTime);
     const heldFromEnvelope = note.volumeEnvelopeNode ? this.volumeEnvelopeLevelAt(note, tRel) : 1;
     try {
-      if (note.bufferSource) note.bufferSource.loop = false;
+      if (note.bufferSource && note.voiceParams?.sampleModes === 3) {
+        note.bufferSource.loop = false;
+      }
     } catch {
     }
     if (note.renderedBuffer?.isFull) {
@@ -24479,7 +26727,8 @@ var MidyGM2 = class _MidyGM2 extends Player {
   /** Per-kit exclusive class for scheduled exclusive note-bake. */
   exclusiveClassForDrumKit(programNumber, noteNumber) {
     const kitTable = drumExclusiveClassesByKit[programNumber];
-    if (kitTable) return kitTable[noteNumber] ?? 0;
+    const kitClass = kitTable?.[noteNumber] ?? 0;
+    if (kitClass !== 0) return kitClass;
     return super.exclusiveClassForDrumKit(programNumber, noteNumber);
   }
   onCacheTimelineEvent(event) {
@@ -24531,7 +26780,8 @@ var MidyGM2 = class _MidyGM2 extends Player {
     }
     return channels2;
   }
-  isLoopDrum(channel2, noteNumber) {
+  isLoopDrum(channel2, noteNumber, voiceParams) {
+    if (voiceParams) return voiceParams.sampleModes % 2 !== 0;
     const programNumber = channel2.programNumber;
     return programNumber === 48 && noteNumber === 88 || programNumber === 56 && 47 <= noteNumber && noteNumber <= 84;
   }
@@ -24591,6 +26841,10 @@ var MidyGM2 = class _MidyGM2 extends Player {
       const startTime = t2 + schedulingOffset;
       this.processTimelineEvent(event, startTime, {
         onNoteOn: (channel2, event2, startTime2) => {
+          const snapProg = this.noteProgramNumbers[queueIndex];
+          if (snapProg !== void 0 && snapProg !== channel2.programNumber) {
+            channel2.programNumber = snapProg;
+          }
           const note = new Note3(
             event2.noteNumber,
             event2.velocity,
@@ -25175,7 +27429,6 @@ var MidyGM2 = class _MidyGM2 extends Player {
     return tuning + pitch + effect;
   }
   updateChannelDetune(channel2, scheduleTime) {
-    const engine = this.workletEngine;
     for (let i = 0; i < 128; i++) {
       const stack = channel2.activeNotes[i];
       if (!stack) continue;
@@ -25191,12 +27444,10 @@ var MidyGM2 = class _MidyGM2 extends Player {
           }
           continue;
         }
-        const voiceId = note.workletVoiceId;
-        if (voiceId == null || !engine) continue;
         const baseRate = note.voiceParams?.playbackRate ?? 1;
         const detuneCents = this.calcNoteDetune(channel2, note);
         const playbackRate = baseRate * Math.pow(2, detuneCents / 1200);
-        engine.setVoiceParams(voiceId, { playbackRate });
+        this.queueWorkletParams(note, { playbackRate }, scheduleTime);
       }
     }
   }
@@ -25267,7 +27518,7 @@ var MidyGM2 = class _MidyGM2 extends Player {
   setPortamentoVolumeEnvelope(channel2, note, scheduleTime) {
     const { voiceParams, startTime } = note;
     if (!voiceParams) return;
-    const attackVolume = cbToRatio(-voiceParams.initialAttenuation) * (1 + this.getAmplitudeControl(channel2));
+    const attackVolume = cbToRatio(-voiceParams.initialAttenuation) * (note.filterDcGain || 1) * (1 + this.getAmplitudeControl(channel2));
     const sustainVolume = attackVolume * (1 - voiceParams.sustainVolEnv);
     const portamentoTime = startTime + this.getPortamentoTime(channel2, note);
     note.volumeEnvelopeNode?.gain.cancelScheduledValues(scheduleTime).exponentialRampToValueAtTime(sustainVolume, portamentoTime);
@@ -25277,11 +27528,11 @@ var MidyGM2 = class _MidyGM2 extends Player {
     const { voiceParams, startTime } = note;
     if (!voiceParams) return;
     const attackVolume = cbToRatio(-voiceParams.initialAttenuation) * (1 + this.getAmplitudeControl(channel2));
-    const sustainVolume = attackVolume * cbToRatio(-1e3 * voiceParams.sustainVolEnv);
+    const sustainVolume = attackVolume * cbToRatio(-960 * voiceParams.sustainVolEnv);
     const delayVolEnvTime = startTime + voiceParams.delayVolEnv;
     const attackVolEnvTime = delayVolEnvTime + voiceParams.attackVolEnv;
     const holdVolEnvTime = attackVolEnvTime + voiceParams.holdVolEnv;
-    const decayDuration = voiceParams.decayVolEnv;
+    const decayDuration = voiceParams.decayVolEnv * voiceParams.sustainVolEnv;
     note.volumeEnvelopeNode.gain.cancelScheduledValues(scheduleTime).setValueAtTime(0, startTime).setValueAtTime(1e-6, delayVolEnvTime).exponentialRampToValueAtTime(attackVolume, attackVolEnvTime).setValueAtTime(attackVolume, holdVolEnvTime).exponentialRampToValueAtTime(
       sustainVolume,
       holdVolEnvTime + decayDuration
@@ -25350,7 +27601,10 @@ var MidyGM2 = class _MidyGM2 extends Player {
     const delayModEnvTime = startTime + voiceParams.delayModEnv;
     const attackModEnvTime = delayModEnvTime + voiceParams.attackModEnv;
     const holdModEnvTime = attackModEnvTime + voiceParams.holdModEnv;
-    const decayDuration = voiceParams.decayModEnv;
+    const decayDuration = Math.max(
+      voiceParams.decayModEnv * voiceParams.sustainModEnv,
+      1e-4
+    );
     note.adjustedBaseFreq = adjustedBaseFreq;
     note.filterEnvelopeNode.frequency.cancelScheduledValues(scheduleTime).setValueAtTime(adjustedBaseFreq, startTime).setValueAtTime(adjustedBaseFreq, delayModEnvTime).exponentialRampToValueAtTime(adjustedPeekFreq, attackModEnvTime).setValueAtTime(adjustedPeekFreq, holdModEnvTime).exponentialRampToValueAtTime(
       adjustedSustainFreq,
@@ -25360,15 +27614,18 @@ var MidyGM2 = class _MidyGM2 extends Player {
   startVibrato(channel2, note, scheduleTime) {
     const audioContext = this.audioContext;
     const { voiceParams } = note;
-    if (!voiceParams) return;
+    const bufferSource = note.bufferSource;
+    if (!voiceParams || !bufferSource) return;
     note.vibLfo = new OscillatorNode(audioContext, {
-      frequency: this.centToHz(voiceParams.freqVibLFO)
+      frequency: this.centToHz(voiceParams.freqVibLFO),
+      // SF2 LFO waveform is a 0-rising triangle (see BasePlayer).
+      periodicWave: this.getTriangleLfoWave()
     });
     note.vibLfo.start(note.startTime + voiceParams.delayVibLFO);
     note.vibLfoToPitch = new GainNode(audioContext);
     this.setVibLfoToPitch(channel2, note, scheduleTime);
     note.vibLfo.connect(note.vibLfoToPitch);
-    note.vibLfoToPitch.connect(note.bufferSource.detune);
+    note.vibLfoToPitch.connect(bufferSource.detune);
   }
   async setNoteAudioNode(channel2, note, realtime) {
     const audioContext = this.audioContext;
@@ -25409,7 +27666,7 @@ var MidyGM2 = class _MidyGM2 extends Player {
       return;
     }
     const audioBuffer = await this.getAudioBuffer(channel2, note, realtime);
-    if (note.ending || !audioBuffer) return;
+    if (note.ending && !note.releaseScheduled || !audioBuffer) return;
     const isRendered = audioBuffer instanceof RenderedBuffer;
     note.renderedBuffer = isRendered ? audioBuffer : null;
     note.bufferSource = this.createBufferSource(
@@ -25437,7 +27694,7 @@ var MidyGM2 = class _MidyGM2 extends Player {
           Q: resonanceDb
         });
       } else {
-        note.filterDcGain = 1;
+        note.filterDcGain = sf2FilterQ(voiceParams.initialFilterQ).dcGain;
         note.filterEnvelopeNode = null;
       }
       if (isPortamento) {
@@ -25526,7 +27783,7 @@ var MidyGM2 = class _MidyGM2 extends Player {
     if (drumExclusiveClass === 0) return;
     const index = (drumExclusiveClass - 1) * this.channels.length + channel2.channelNumber;
     const prevNote = this.drumExclusiveClassNotes[index];
-    if (prevNote && !prevNote.ending && prevNote !== note) {
+    if (prevNote && prevNote !== note) {
       this.releaseExclusivePrevNote(prevNote, channel2, startTime);
     }
     this.drumExclusiveClassNotes[index] = note;
@@ -25615,6 +27872,7 @@ var MidyGM2 = class _MidyGM2 extends Player {
       this.enforceMaxVoices(t2, need);
     }
     const groupId = this.nextNoteGroupId++;
+    const layerNotes = [];
     for (let i = 0; i < layers.length; i++) {
       const layerNote = i === 0 && primary ? primary : this.createNoteInstance(noteNumber, velocity, t2);
       layerNote.noteGroupId = groupId;
@@ -25633,11 +27891,15 @@ var MidyGM2 = class _MidyGM2 extends Player {
         channel2.activeNotes[noteNumber] = [];
       }
       channel2.activeNotes[noteNumber].push(layerNote);
+      layerNotes.push(layerNote);
+    }
+    for (let i = 0; i < layerNotes.length; i++) {
+      const layerNote = layerNotes[i];
       try {
         if (layerNote.isTiledGhost) {
         } else {
           await this.setNoteAudioNode(channel2, layerNote, realtime);
-          if (layerNote.ending) {
+          if (layerNote.ending && !layerNote.releaseScheduled) {
             if (layerNote.bufferSource || layerNote.volumeNode) {
               await this.soundOffNote(layerNote, this.audioContext.currentTime);
             }
@@ -25705,7 +27967,9 @@ var MidyGM2 = class _MidyGM2 extends Player {
     const tRel = Math.max(0, endTime - note.startTime);
     const heldFromEnvelope = note.volumeEnvelopeNode ? this.volumeEnvelopeLevelAt(note, tRel) : 1;
     try {
-      if (note.bufferSource) note.bufferSource.loop = false;
+      if (note.bufferSource && note.voiceParams?.sampleModes === 3) {
+        note.bufferSource.loop = false;
+      }
     } catch {
     }
     if (note.renderedBuffer?.isFull) {
@@ -25735,7 +27999,20 @@ var MidyGM2 = class _MidyGM2 extends Player {
       }
       return this.waitSourceEnded(note, naturalEndTime);
     }
-    const volDuration = note.voiceParams?.releaseVolEnv ?? 0;
+    let volDuration = note.voiceParams?.releaseVolEnv ?? 0;
+    if (note.voiceParams?.sampleModes === 3) {
+      const hdr = note.voiceParams.sample?.sampleHeader;
+      if (hdr) {
+        const tailSamples = Math.max(
+          0,
+          hdr.end - hdr.start - note.voiceParams.loopEnd
+        );
+        volDuration = Math.min(
+          volDuration,
+          tailSamples / note.voiceParams.sampleRate / Math.max(note.voiceParams.playbackRate, 1e-6)
+        );
+      }
+    }
     const releaseVolEnvTime = endTime + Math.max(volDuration, 1e-4);
     if (note.volumeEnvelopeNode) {
       try {
@@ -25794,8 +28071,13 @@ var MidyGM2 = class _MidyGM2 extends Player {
   }
   noteOffChannel(channel2, noteNumber, _velocity, endTime, force) {
     if (!force) {
-      if (channel2.isDrum && !this.isLoopDrum(channel2, noteNumber)) {
-        const liveNote = this.findNoteForOff(channel2, noteNumber);
+      const liveNoteForLoop = channel2.isDrum ? this.findNoteForOff(channel2, noteNumber) : void 0;
+      if (channel2.isDrum && !this.isLoopDrum(
+        channel2,
+        noteNumber,
+        liveNoteForLoop?.voiceParams ?? void 0
+      )) {
+        const liveNote = liveNoteForLoop;
         if (!liveNote || liveNote.timelineIndex === null) {
           this.removeFromActiveNotes(channel2, noteNumber);
           return;
@@ -25877,6 +28159,7 @@ var MidyGM2 = class _MidyGM2 extends Player {
       const n = stack[i];
       if (n && !n.ending && n.noteGroupId === targetGroupId) {
         n.ending = true;
+        n.releaseScheduled = true;
         n.heldByPedal = false;
         toRelease.push(n);
       }
@@ -26020,13 +28303,15 @@ var MidyGM2 = class _MidyGM2 extends Player {
     }
   }
   setVibLfoToPitch(channel2, note, scheduleTime) {
+    const vibLfoToPitch = note.voiceParams?.vibLfoToPitch ?? 0;
+    const baseDepth = Math.abs(vibLfoToPitch);
+    const depth = baseDepth * Math.sign(vibLfoToPitch);
     if (note.vibLfoToPitch) {
-      const vibLfoToPitch = note.voiceParams?.vibLfoToPitch ?? 0;
-      const baseDepth = Math.abs(vibLfoToPitch);
-      const depth = baseDepth * Math.sign(vibLfoToPitch);
       note.vibLfoToPitch.gain.cancelScheduledValues(scheduleTime).setValueAtTime(depth, scheduleTime);
-    } else {
+    } else if (note.bufferSource) {
       this.startVibrato(channel2, note, scheduleTime);
+    } else {
+      this.queueWorkletParams(note, { vibLfoToPitch: depth }, scheduleTime);
     }
   }
   setModLfoToFilterFc(channel2, note, scheduleTime) {
@@ -26092,10 +28377,8 @@ var MidyGM2 = class _MidyGM2 extends Player {
   }
   setReverbSend(channel2, note, scheduleTime) {
     const level = this.calcReverbSendLevel(channel2, note);
-    if (note.workletVoiceId != null && this.workletEngine) {
-      this.workletEngine.setVoiceEffectSends(note.workletVoiceId, {
-        reverb: level
-      });
+    if (this.cacheMode === "worklet") {
+      this.queueWorkletParams(note, { revSend: level }, scheduleTime);
       return;
     }
     note.reverbSend = this.updateNoteSendGain(
@@ -26108,10 +28391,8 @@ var MidyGM2 = class _MidyGM2 extends Player {
   }
   setChorusSend(channel2, note, scheduleTime) {
     const level = this.calcChorusSendLevel(channel2, note);
-    if (note.workletVoiceId != null && this.workletEngine) {
-      this.workletEngine.setVoiceEffectSends(note.workletVoiceId, {
-        chorus: level
-      });
+    if (this.cacheMode === "worklet") {
+      this.queueWorkletParams(note, { choSend: level }, scheduleTime);
       return;
     }
     note.chorusSend = this.updateNoteSendGain(
@@ -26211,27 +28492,42 @@ var MidyGM2 = class _MidyGM2 extends Player {
     }
   }
   updateChannelVolume(channel2, scheduleTime) {
-    if (!channel2.gainL) return;
     const state = channel2.state;
     const effect = this.getChannelAmplitudeControl(channel2);
-    const gain = sf2VolumeExprGain(state.volumeMSB, state.expressionMSB) / DEFAULT_SF2_VOLUME_EXPR_GAIN * (1 + effect);
+    const baseGain = sf2VolumeExprGain(state.volumeMSB, state.expressionMSB) / DEFAULT_SF2_VOLUME_EXPR_GAIN;
+    const gain = baseGain * (1 + effect);
+    this.pushWorkletChannelVolume(
+      channel2,
+      baseGain,
+      state.panMSB,
+      scheduleTime
+    );
+    if (!channel2.gainL) return;
     const { gainLeft, gainRight } = this.panToGain(state.panMSB);
     const timeConstant = this.perceptualSmoothingTime / 5;
     channel2.gainL.gain.cancelAndHoldAtTime(scheduleTime).setTargetAtTime(gain * gainLeft, scheduleTime, timeConstant);
     channel2.gainR.gain.cancelAndHoldAtTime(scheduleTime).setTargetAtTime(gain * gainRight, scheduleTime, timeConstant);
   }
   updateKeyBasedVolume(channel2, keyNumber, scheduleTime) {
-    const gainL = channel2.keyBasedGainLs[keyNumber];
-    if (!gainL) return;
-    const gainR = channel2.keyBasedGainRs[keyNumber];
     const state = channel2.state;
     const effect = this.getChannelAmplitudeControl(channel2);
-    const defaultGain = sf2VolumeExprGain(state.volumeMSB, state.expressionMSB) / DEFAULT_SF2_VOLUME_EXPR_GAIN * (1 + effect);
+    const baseGain = sf2VolumeExprGain(state.volumeMSB, state.expressionMSB) / DEFAULT_SF2_VOLUME_EXPR_GAIN;
+    const defaultGain = baseGain * (1 + effect);
     const defaultPan = state.panMSB;
     const keyBasedVolume = this.getKeyBasedValue(channel2, keyNumber, 7);
     const gain = 0 <= keyBasedVolume ? defaultGain * keyBasedVolume / 64 : defaultGain;
     const keyBasedPan = this.getKeyBasedValue(channel2, keyNumber, 10);
     const pan = 0 <= keyBasedPan ? keyBasedPan / 127 : defaultPan;
+    this.pushWorkletKeyVolume(
+      channel2,
+      keyNumber,
+      0 <= keyBasedVolume ? baseGain * keyBasedVolume / 64 : baseGain,
+      pan,
+      scheduleTime
+    );
+    const gainL = channel2.keyBasedGainLs[keyNumber];
+    if (!gainL) return;
+    const gainR = channel2.keyBasedGainRs[keyNumber];
     const { gainLeft, gainRight } = this.panToGain(pan);
     gainL.gain.cancelScheduledValues(scheduleTime).setValueAtTime(gain * gainLeft, scheduleTime);
     gainR.gain.cancelScheduledValues(scheduleTime).setValueAtTime(gain * gainRight, scheduleTime);
@@ -27381,14 +29677,14 @@ var Midy = class _Midy extends MidyGM2 {
     if (!n.volumeEnvelopeNode) return;
     const { voiceParams, startTime, noteNumber } = n;
     if (!voiceParams) return;
-    const attackVolume = cbToRatio(-voiceParams.initialAttenuation) * (1 + this.getChannelAmplitudeControl(ch));
-    const sustainVolume = attackVolume * cbToRatio(-1e3 * voiceParams.sustainVolEnv);
+    const attackVolume = cbToRatio(-voiceParams.initialAttenuation) * (n.filterDcGain || 1) * (1 + this.getChannelAmplitudeControl(ch));
+    const sustainVolume = attackVolume * cbToRatio(-960 * voiceParams.sustainVolEnv);
     const delayVolEnvTime = startTime + voiceParams.delayVolEnv;
     const attackTime = this.getRelativeKeyBasedValue(ch, noteNumber, 73) * 2;
     const attackVolEnvTime = delayVolEnvTime + voiceParams.attackVolEnv * attackTime;
     const holdVolEnvTime = attackVolEnvTime + voiceParams.holdVolEnv;
     const decayTime = this.getRelativeKeyBasedValue(ch, noteNumber, 75) * 2;
-    const decayDuration = voiceParams.decayVolEnv * decayTime;
+    const decayDuration = voiceParams.decayVolEnv * voiceParams.sustainVolEnv * decayTime;
     n.volumeEnvelopeNode.gain.cancelScheduledValues(scheduleTime).setValueAtTime(0, startTime).setValueAtTime(1e-6, delayVolEnvTime).exponentialRampToValueAtTime(attackVolume, attackVolEnvTime).setValueAtTime(attackVolume, holdVolEnvTime).exponentialRampToValueAtTime(
       sustainVolume,
       holdVolEnvTime + decayDuration
@@ -27412,10 +29708,8 @@ var Midy = class _Midy extends MidyGM2 {
   }
   setDelaySend(channel2, note, scheduleTime) {
     const level = this.calcDelaySendLevel(channel2, note);
-    if (note.workletVoiceId != null && this.workletEngine) {
-      this.workletEngine.setVoiceEffectSends(note.workletVoiceId, {
-        delay: level
-      });
+    if (this.cacheMode === "worklet") {
+      this.queueWorkletParams(note, { delSend: level }, scheduleTime);
       return;
     }
     note.delaySend = this.updateNoteSendGain(
@@ -27733,7 +30027,7 @@ var Midy = class _Midy extends MidyGM2 {
     const delayModEnvTime = startTime + voiceParams.delayModEnv;
     const attackModEnvTime = delayModEnvTime + voiceParams.attackModEnv * attackTime;
     const holdModEnvTime = attackModEnvTime + voiceParams.holdModEnv;
-    const decayDuration = voiceParams.decayModEnv * decayTime;
+    const decayDuration = voiceParams.decayModEnv * voiceParams.sustainModEnv * decayTime;
     n.adjustedBaseFreq = baseFreq;
     n.filterEnvelopeNode.frequency.cancelScheduledValues(scheduleTime).setValueAtTime(baseFreq, startTime).setValueAtTime(baseFreq, delayModEnvTime).exponentialRampToValueAtTime(Math.max(20, peekFreq), attackModEnvTime).setValueAtTime(Math.max(20, peekFreq), holdModEnvTime).exponentialRampToValueAtTime(
       Math.max(20, sustainFreq),
@@ -27770,10 +30064,12 @@ var Midy = class _Midy extends MidyGM2 {
   // getVoiceParams so mid-note changes track the channel offline.
   updateChannelVolume(channel2, scheduleTime) {
     const ch = channel2;
-    if (!ch.gainL) return;
     const state = ch.state;
     const effect = this.getChannelAmplitudeControl(ch);
-    const gain = sf2VolumeExprGain(state.volume, state.expression) / DEFAULT_SF2_VOLUME_EXPR_GAIN * (1 + effect);
+    const baseGain = sf2VolumeExprGain(state.volume, state.expression) / DEFAULT_SF2_VOLUME_EXPR_GAIN;
+    const gain = baseGain * (1 + effect);
+    this.pushWorkletChannelVolume(ch, baseGain, state.pan, scheduleTime);
+    if (!ch.gainL) return;
     const { gainLeft, gainRight } = this.panToGain(state.pan);
     const timeConstant = this.perceptualSmoothingTime / 5;
     ch.gainL.gain.cancelAndHoldAtTime(scheduleTime).setTargetAtTime(gain * gainLeft, scheduleTime, timeConstant);
@@ -27781,17 +30077,25 @@ var Midy = class _Midy extends MidyGM2 {
   }
   updateKeyBasedVolume(channel2, keyNumber, scheduleTime) {
     const ch = channel2;
-    const gainL = ch.keyBasedGainLs[keyNumber];
-    if (!gainL) return;
-    const gainR = ch.keyBasedGainRs[keyNumber];
     const state = ch.state;
     const effect = this.getChannelAmplitudeControl(ch);
-    const defaultGain = sf2VolumeExprGain(state.volume, state.expression) / DEFAULT_SF2_VOLUME_EXPR_GAIN * (1 + effect);
+    const baseGain = sf2VolumeExprGain(state.volume, state.expression) / DEFAULT_SF2_VOLUME_EXPR_GAIN;
+    const defaultGain = baseGain * (1 + effect);
     const defaultPan = state.pan;
     const keyBasedVolume = this.getKeyBasedValue(ch, keyNumber, 7);
     const gain = 0 <= keyBasedVolume ? defaultGain * keyBasedVolume / 64 : defaultGain;
     const keyBasedPan = this.getKeyBasedValue(ch, keyNumber, 10);
     const pan = 0 <= keyBasedPan ? keyBasedPan / 127 : defaultPan;
+    this.pushWorkletKeyVolume(
+      ch,
+      keyNumber,
+      0 <= keyBasedVolume ? baseGain * keyBasedVolume / 64 : baseGain,
+      pan,
+      scheduleTime
+    );
+    const gainL = ch.keyBasedGainLs[keyNumber];
+    if (!gainL) return;
+    const gainR = ch.keyBasedGainRs[keyNumber];
     const { gainLeft, gainRight } = this.panToGain(pan);
     gainL.gain.cancelScheduledValues(scheduleTime).setValueAtTime(gain * gainLeft, scheduleTime);
     gainR.gain.cancelScheduledValues(scheduleTime).setValueAtTime(gain * gainRight, scheduleTime);
