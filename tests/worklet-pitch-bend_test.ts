@@ -15,6 +15,7 @@ type VoiceParamCall = {
   playbackRate?: number;
   gain?: number;
   pan?: number;
+  vibLfoToPitch?: number;
 };
 
 /** Absolute PB 0..16383 → rate multiplier at default ±2 semitone (200 cent) range. */
@@ -34,7 +35,12 @@ function installMockWorkletEngine(player: Player): VoiceParamCall[] {
   player.workletEngine = {
     setVoiceParams(
       voiceId: number,
-      p: { gain?: number; pan?: number; playbackRate?: number },
+      p: {
+        gain?: number;
+        pan?: number;
+        playbackRate?: number;
+        vibLfoToPitch?: number;
+      },
     ) {
       calls.push({ voiceId, ...p });
     },
@@ -184,4 +190,52 @@ Deno.test("player-level setPitchBend (MPE entry) reaches worklet voice", () => {
     rateAtDefaultRange(16383),
     1e-9,
   );
+});
+
+Deno.test("CC1 pushes vibrato depth to worklet voices", async () => {
+  const player = makePlayer();
+  player.createChannels();
+  const calls = installMockWorkletEngine(player);
+  const ch = player.channels[0];
+  const note = attachWorkletNote(player, 0, 60, 7, 1, 0);
+  // voiceParams as evaluated at CC1=127: default modulator gives 50c.
+  (note.voiceParams as unknown as { vibLfoToPitch: number }).vibLfoToPitch = 50;
+  note.resolveReady();
+
+  ch.setModulationDepth(127);
+  // updateModulation defers through note.ready.
+  await new Promise((r) => setTimeout(r, 0));
+  assertEquals(calls.length, 1);
+  assertEquals(calls[0].voiceId, 7);
+  assertEquals(calls[0].vibLfoToPitch, 50);
+
+  // Wheel back to 0 with modulator-evaluated depth 0 pushes 0.
+  (note.voiceParams as unknown as { vibLfoToPitch: number }).vibLfoToPitch = 0;
+  calls.length = 0;
+  ch.setModulationDepth(0);
+  await new Promise((r) => setTimeout(r, 0));
+  assertEquals(calls.length, 1);
+  assertEquals(calls[0].vibLfoToPitch, 0);
+});
+
+Deno.test("CC1 depth stashes before the worklet voice exists", () => {
+  const player = makePlayer();
+  player.createChannels();
+  player.cacheMode = "worklet";
+  const ch = player.channels[0];
+  const note = player.createNoteInstance(
+    60,
+    100,
+    player.audioContext.currentTime,
+  );
+  note.voiceParams = {
+    playbackRate: 1,
+    detune: 0,
+    vibLfoToPitch: 50,
+  } as unknown as VoiceParams;
+  // No workletVoiceId yet (async setup pending): the update must
+  // stash on the note for the voiceId-assignment flush.
+  player.setVibLfoToPitch(ch, note, player.audioContext.currentTime);
+  assertEquals(note.workletPendingParams?.length, 1);
+  assertEquals(note.workletPendingParams?.[0].vibLfoToPitch, 50);
 });

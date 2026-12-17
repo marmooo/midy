@@ -493,6 +493,7 @@ export class Note {
     revSend?: number;
     choSend?: number;
     delSend?: number;
+    vibLfoToPitch?: number;
   }[] | null = null;
   /**
    * Set by hard steal / force-stop paths. Distinct from lookAhead noteOff
@@ -4204,10 +4205,6 @@ export class BasePlayer<
   }
 
   setVibLfoToPitch(channel: TChannel, note: TNote, scheduleTime: number): void {
-    if (!note.vibLfoToPitch) {
-      if (note.bufferSource) this.startVibrato(channel, note, scheduleTime);
-      return;
-    }
     // voiceParams.vibLfoToPitch already includes SF2 modulators evaluated at
     // the current controller state (default CC1→vibLfoToPitch amount 50).
     // Also add explicit GM2 range scaling so RPN depth range is honored when
@@ -4217,6 +4214,20 @@ export class BasePlayer<
       channel.modulationDepthRange;
     // Prefer generator (modulator-applied) when non-zero; else wheel*range.
     const depth = gen !== 0 ? gen : wheel;
+    if (!note.vibLfoToPitch) {
+      if (note.bufferSource) {
+        this.startVibrato(channel, note, scheduleTime);
+      } else {
+        // Worklet voices have no vibrato GainNode; push the depth
+        // into the processor voice (queued by frame there).
+        this.queueWorkletParams(
+          note,
+          { vibLfoToPitch: depth },
+          scheduleTime,
+        );
+      }
+      return;
+    }
     const timeConstant = this.perceptualSmoothingTime / 5;
     note.vibLfoToPitch.gain
       .cancelAndHoldAtTime(scheduleTime)
@@ -4310,7 +4321,10 @@ export class BasePlayer<
     // instruments like Pan Flute.
     channel.processScheduledNotes((note: TNote) => {
       if (note.renderedBuffer?.isFull || note.isTiledGhost) return;
-      if (!note.bufferSource) return;
+      // Worklet voices have no bufferSource but still take CC1 via
+      // setVoiceParams; processScheduledNotes defers past note.ready,
+      // so workletVoiceId is assigned by the time this runs.
+      if (!note.bufferSource && note.workletVoiceId == null) return;
       this.setVibLfoToPitch(channel, note, scheduleTime);
     });
   }
@@ -4337,6 +4351,7 @@ export class BasePlayer<
       revSend?: number;
       choSend?: number;
       delSend?: number;
+      vibLfoToPitch?: number;
     },
     when: number,
   ): void {

@@ -551,6 +551,7 @@ export class WorkletEngine {
       revSend?: number;
       choSend?: number;
       delSend?: number;
+      vibLfoToPitch?: number;
     },
     when?: number,
   ): void {
@@ -563,6 +564,7 @@ export class WorkletEngine {
       revSend: params.revSend,
       choSend: params.choSend,
       delSend: params.delSend,
+      vibLfoToPitch: params.vibLfoToPitch,
       when,
     });
   }

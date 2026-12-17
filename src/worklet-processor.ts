@@ -505,6 +505,7 @@ class MidySynthProcessor extends AudioWorkletProcessor {
         revSend: msg.revSend,
         choSend: msg.choSend,
         delSend: msg.delSend,
+        vibLfoToPitch: msg.vibLfoToPitch,
       });
       if (q.length > 512) q.splice(0, q.length - 512);
       this.dbg("setVoiceParams queued-pre id=" + id + " frame=" + frame);
@@ -523,7 +524,8 @@ class MidySynthProcessor extends AudioWorkletProcessor {
             e.frame === frame && e.gain === msg.gain &&
             e.pan === msg.pan && e.playbackRate === msg.playbackRate &&
             e.revSend === msg.revSend && e.choSend === msg.choSend &&
-            e.delSend === msg.delSend
+            e.delSend === msg.delSend &&
+            e.vibLfoToPitch === msg.vibLfoToPitch
           ) return;
         }
         // Keep sorted by frame (messages normally arrive in order).
@@ -537,6 +539,7 @@ class MidySynthProcessor extends AudioWorkletProcessor {
           revSend: msg.revSend,
           choSend: msg.choSend,
           delSend: msg.delSend,
+          vibLfoToPitch: msg.vibLfoToPitch,
         });
         if (q.length > 512) q.splice(0, q.length - 512);
         this.dbg(
@@ -549,7 +552,39 @@ class MidySynthProcessor extends AudioWorkletProcessor {
     this.applyVoiceParams(v, msg);
   }
 
+  // Recompute the simplePath feature flags after a mid-note depth
+  // change (same formulas as handleNoteOn). A voice that starts
+  // simple (vibrato depth 0) must leave the fast path when CC1
+  // raises the depth; its LFO age/phase catch up to note-on time
+  // so the delay and phase match a voice that ran complex all along.
+  refreshPathFlags(v) {
+    const wasSimple = v.simplePath;
+    const modLfoLive = v.modLfoFreq > 0;
+    const vibLfoLive = v.vibLfoFreq > 0;
+    v.needsPitchMod =
+      Math.abs(v.modEnvToPitch) >= PITCH_EPS_CENTS ||
+      (modLfoLive && Math.abs(v.modLfoToPitch) >= PITCH_EPS_CENTS) ||
+      (vibLfoLive && Math.abs(v.vibLfoToPitch) >= PITCH_EPS_CENTS);
+    v.needsVolLfo =
+      modLfoLive && Math.abs(v.modLfoToVolume) >= VOL_LFO_EPS_CB;
+    v.needsModEnv = v.needsPitchMod || v.filterEnabled;
+    v.simplePath =
+      !v.filterEnabled && !v.needsPitchMod && !v.needsVolLfo && !v.needsModEnv;
+    if (wasSimple && !v.simplePath) {
+      const age = (currentFrame - v.startFrame) / sampleRate;
+      if (age > v.vibLfoAge) {
+        v.vibLfoAge = age;
+        v.vibLfoPhase = (TWO_PI * v.vibLfoFreq *
+          Math.max(0, age - v.vibLfoDelay)) % TWO_PI;
+      }
+    }
+  }
+
   applyVoiceParams(v, msg) {
+    if (msg.vibLfoToPitch != null) {
+      v.vibLfoToPitch = +msg.vibLfoToPitch;
+      this.refreshPathFlags(v);
+    }
     if (msg.gain != null) v.gain = Math.max(0, +msg.gain);
     if (msg.pan != null) {
       const pan = Math.max(-1, Math.min(1, +msg.pan));

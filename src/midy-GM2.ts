@@ -3366,15 +3366,19 @@ export class MidyGM2 extends Player<Note, Channel> {
     note: Note,
     scheduleTime: number,
   ): void {
+    const vibLfoToPitch = note.voiceParams?.vibLfoToPitch ?? 0;
+    const baseDepth = Math.abs(vibLfoToPitch);
+    const depth = baseDepth * Math.sign(vibLfoToPitch);
     if (note.vibLfoToPitch) {
-      const vibLfoToPitch = note.voiceParams?.vibLfoToPitch ?? 0;
-      const baseDepth = Math.abs(vibLfoToPitch);
-      const depth = baseDepth * Math.sign(vibLfoToPitch);
       note.vibLfoToPitch.gain
         .cancelScheduledValues(scheduleTime)
         .setValueAtTime(depth, scheduleTime);
-    } else {
+    } else if (note.bufferSource) {
       this.startVibrato(channel, note, scheduleTime);
+    } else {
+      // Worklet voices have no vibrato GainNode; push the depth
+      // into the processor voice (queued by frame there).
+      this.queueWorkletParams(note, { vibLfoToPitch: depth }, scheduleTime);
     }
   }
 

@@ -141,6 +141,8 @@ export type WorkletSetVoiceParamsMsg = {
   pan?: number;
   /** Absolute playback rate (includes key + detune + pitch bend). */
   playbackRate?: number;
+  /** Vibrato depth in cents (SF2 vibLfoToPitch, CC1-driven). */
+  vibLfoToPitch?: number;
   /** AudioContext time at which to apply (omit = immediate). */
   when?: number;
 };

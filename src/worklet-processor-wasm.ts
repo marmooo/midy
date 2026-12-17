@@ -351,6 +351,16 @@ class MidySynthProcessor extends AudioWorkletProcessor {
       case "setVoiceLimit":
       case "setVoiceParams": {
         if (!this.ready || !this.exports) break;
+        // Mid-note vibrato depth (CC1); older binaries lack the export.
+        if (
+          msg.vibLfoToPitch != null &&
+          typeof this.exports.sc_voice_set_vib_depth === "function"
+        ) {
+          this.exports.sc_voice_set_vib_depth(
+            msg.voiceId | 0,
+            +msg.vibLfoToPitch,
+          );
+        }
         // Older wasm binaries lack sc_voice_set_params — no-op instead of throw.
         if (typeof this.exports.sc_voice_set_params !== "function") break;
         const vid = msg.voiceId | 0;
