@@ -61,6 +61,8 @@ This library provides several files depending on the implementation level.
     where you dodge notes
   - [Pick Pack Notes](https://marmooo.github.io/pick-pack-notes) - Falling-note
     game where you collect notes
+  - [Spectral Cross](https://marmooo.github.io/spectral-cross/) - Lead the
+    melody by inputting the correct directions
 
 ## Support Status
 
