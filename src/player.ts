@@ -2427,7 +2427,12 @@ export class Player<
 
   // True when a CC must not force the expensive complex offline path.
   protected isNonWaveformController(controller: number): boolean {
-    if (controller === 64 || controller === 120 || controller === 123) {
+    // Sustain / sostenuto / all-sound-off / all-notes-off only determine
+    // the duration, which buildNoteOnDurations has already resolved.
+    if (
+      controller === 64 || controller === 66 ||
+      controller === 120 || controller === 123
+    ) {
       return true;
     }
     if (Player.GAIN_ONLY_CONTROLLER_TYPES.has(controller)) return true;
@@ -2438,6 +2443,15 @@ export class Player<
       return true;
     }
     if (Player.NON_WAVEFORM_CONTROLLER_TYPES.has(controller)) return true;
+    // No handler in this player class: setControlChange only warns and
+    // never applies the CC to sounding notes -- not in the complex OAC
+    // replay, not live, not in the worklet. Baking such a note as simple
+    // therefore sounds identical to the complex path; forcing complex
+    // was pure waste (e.g. CC2 breath, CC4 foot, CC68/69, undefined
+    // CCs, and -- in classes without sound-controller handlers --
+    // CC71-78). The check is per instance, so a subclass that adds a
+    // handler for a CC automatically keeps those notes complex.
+    if (!this.controlChangeHandlers?.[controller]) return true;
     return false;
   }
 
@@ -2504,6 +2518,9 @@ export class Player<
   // handled as a per-sample gain curve on the simple TypedArray bake path
   // ("almost simple"). Pitch bend, pan, modulation, and *waveform* SysEx
   // still force the full complex path; Master Volume SysEx does not.
+  // CCs with no handler in this player class never reach sounding notes
+  // on any path, so they do not force complex either (see
+  // isNonWaveformController).
   protected hasWaveformAutomation(noteEvent: NoteOnEventEntry): boolean {
     const events = noteEvent.events;
     for (let i = 0; i < events.length; i++) {
@@ -2749,13 +2766,6 @@ export class Player<
       }
       if (event.type !== "controller") continue;
       const controller = event.controllerType ?? -1;
-      // Duration-only / effect sends / bank — ignored by hasWaveformAutomation.
-      if (controller === 64 || controller === 120 || controller === 123) {
-        continue;
-      }
-      if (Player.NON_WAVEFORM_CONTROLLER_TYPES.has(controller)) {
-        continue;
-      }
       if (Player.GAIN_ONLY_CONTROLLER_TYPES.has(controller)) {
         gain = true;
         continue;
@@ -2768,6 +2778,9 @@ export class Player<
         mod = true;
         continue;
       }
+      // Duration-only / no-handler CCs — ignored by
+      // hasWaveformAutomation, so they are not why this note is complex.
+      if (this.isNonWaveformController(controller)) continue;
       otherCc = true;
       otherCcTypes.push(controller);
     }

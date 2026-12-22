@@ -240,3 +240,62 @@ Deno.test("almost-simple: computeGainOnlyChannelCurve steps to new gain", () => 
     );
   }
 });
+
+Deno.test("almost-simple: CCs with no handler do not force complex", () => {
+  const player = makePlayer();
+  // deno-lint-ignore no-explicit-any
+  const p = player as any;
+  // Breath / foot / legato / hold-2 / tremolo / NRPN select / local
+  // control: no handler in any player class, so setControlChange only
+  // warns and the CC never reaches sounding notes on any path.
+  for (const ct of [2, 4, 68, 69, 92, 98, 99, 122]) {
+    const entry = noteEntry([cc(100, ct, 64)]);
+    assertEquals(p.hasWaveformAutomation(entry), false, `CC${ct}`);
+    assertEquals(p.hasGainOnlyAutomation(entry), false, `CC${ct}`);
+    assertEquals(player.isSimpleNote({ noteEvent: entry }), true, `CC${ct}`);
+  }
+});
+
+Deno.test("almost-simple: sostenuto CC66 does not force complex", () => {
+  const player = makePlayer();
+  // deno-lint-ignore no-explicit-any
+  const p = player as any;
+  // Duration is resolved by buildNoteOnDurations, same as sustain CC64.
+  const entry = noteEntry([cc(0, 66, 127), cc(240, 66, 0)]);
+  assertEquals(p.hasWaveformAutomation(entry), false);
+  assertEquals(player.isSimpleNote({ noteEvent: entry }), true);
+});
+
+Deno.test("almost-simple: gain + no-handler CC is still gain-only", () => {
+  const player = makePlayer();
+  // deno-lint-ignore no-explicit-any
+  const p = player as any;
+  const entry = noteEntry([cc(100, 7, 50), cc(200, 2, 90)]);
+  assertEquals(p.hasWaveformAutomation(entry), false);
+  assertEquals(p.hasGainOnlyAutomation(entry), true);
+});
+
+Deno.test("almost-simple: handled CCs still force complex", () => {
+  const player = makePlayer();
+  // deno-lint-ignore no-explicit-any
+  const p = player as any;
+  // Data entry / RPN select / reset-all-controllers have handlers in
+  // the base table and can reshape sounding notes (tuning, reset).
+  for (const ct of [6, 38, 100, 101, 121]) {
+    const entry = noteEntry([cc(100, ct, 64)]);
+    assertEquals(p.hasWaveformAutomation(entry), true, `CC${ct}`);
+    assertEquals(player.isSimpleNote({ noteEvent: entry }), false, `CC${ct}`);
+  }
+});
+
+Deno.test("almost-simple: adding a handler makes its CC force complex", () => {
+  const player = makePlayer();
+  // deno-lint-ignore no-explicit-any
+  const p = player as any;
+  const entry = noteEntry([cc(100, 2, 64)]);
+  assertEquals(p.hasWaveformAutomation(entry), false);
+  // A subclass (e.g. Midy sound controllers) that handles a CC must
+  // keep those notes on the complex path automatically.
+  player.controlChangeHandlers[2] = () => {};
+  assertEquals(p.hasWaveformAutomation(entry), true);
+});
