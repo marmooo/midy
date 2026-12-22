@@ -1,0 +1,629 @@
+[0m[38;5;245mrunning 10 tests from ./tests/GM1-mock/cc_test.ts[0m
+[GM1] CC#7 (volume) updates state.volumeMSB ... [0m[32mok[0m [0m[38;5;245m(98ms)[0m
+[GM1] CC#10 (pan) updates state.panMSB ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[GM1] CC#11 (expression) updates state.expressionMSB ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GM1] CC#1 (modulation) updates state.modulationDepthMSB ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] CC#120 (allSoundOff) marks all notes as ending ... [0m[32mok[0m [0m[38;5;245m(16ms)[0m
+[GM1] CC#121 (resetAllControllers) resets pitchWheel and modulation ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM1] CC#123 (allNotesOff) empties activeNotes ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GM1] unknown CC does not throw ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] CC#121 (resetAllControllers) resets sustainPedal ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] CC#123 (allNotesOff) releases sustain-held notes (RP-015) ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[0m[38;5;245mrunning 19 tests from ./tests/GM1-mock/channel_test.ts[0m
+[GM1] ControllerState initialises to GM defaults ... [0m[32mok[0m [0m[38;5;245m(34ms)[0m
+[GM1] setPitchBend(0) shifts detune negatively ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM1] setPitchBend(16383) then setPitchBend(8192) returns detune to near-zero ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM1] setPitchBend(16383) increases detune by pitchWheelSensitivity * 12800 ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] setProgramChange updates programNumber ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] resetAllControllers restores pitchWheel to centre ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM1] resetAllControllers zeroes modulation ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] resetAllControllers restores expression to 1.0 ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] resetAllControllers resets rpnMSB and rpnLSB to 127 ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] processScheduledNotes visits all non-ending notes ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+[GM1] detune is 0 on channel construction ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] resetAllControllers resets sustainPedal to 0 ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM1] channels[n].channelNumber equals n ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] processActiveNotes skips notes with ending=true ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] volume CC on one channel does not affect another ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] program change is per-channel ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] pitch bend on channel 0 does not change channel 1 detune ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] simultaneous notes on two channels stay independent ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+[GM1] allNotesOff on one channel leaves other channels alone ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[0m[38;5;245mrunning 13 tests from ./tests/GM1-mock/message_test.ts[0m
+[GM1] handleMessage noteOn (0x90) registers active note ... [0m[32mok[0m [0m[38;5;245m(60ms)[0m
+[GM1] handleMessage noteOff (0x80) releases the note ... [0m[32mok[0m [0m[38;5;245m(31ms)[0m
+[GM1] handleMessage CC (0xB0) volume updates state ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM1] handleMessage program change (0xC0) ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] handleMessage pitch bend (0xE0) center is 8192/16383 ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] handleMessage pitch bend max is 1.0 ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] handleMessage routes by channel nibble ... [0m[32mok[0m [0m[38;5;245m(25ms)[0m
+[GM1] handleMessage CC#64 sustain via status 0xB0 ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] handleMessage unknown status is a safe no-op ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] handleMessage pitch bend min is 0 ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] handleMessage noteOn then noteOff same pitch clears stack ... [0m[32mok[0m [0m[38;5;245m(50ms)[0m
+[GM1] handleMessage CC#7 on channel 5 only affects that channel ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] handleMessage stacked noteOn/noteOff is FIFO ... [0m[32mok[0m [0m[38;5;245m(66ms)[0m
+[0m[38;5;245mrunning 27 tests from ./tests/GM1-mock/note_test.ts[0m
+[GM1] noteOn registers note in activeNotes ... [0m[32mok[0m [0m[38;5;245m(39ms)[0m
+[GM1] noteOn returns a Note with correct properties ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[GM1] noteOn stacks two notes on the same noteNumber ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GM1] noteOn without soundFont returns void ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] note.ready resolves after noteOn completes ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM1] noteOff removes note from activeNotes ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GM1] noteOff on unknown noteNumber is a safe no-op ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] noteOff with stacked notes only removes the oldest ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM1] drum channel noteOff removes note from activeNotes ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM1] processScheduledNotes skips notes with ending=true ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM1] processActiveNotes skips notes whose startTime is in the future ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] exclusiveClass: second noteOn evicts the first note ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM1] exclusiveClass=0 does not evict other notes ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] noteOn with velocity=0 does NOT act as noteOff at Channel level ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] noteOn with startTime=undefined uses audioContext.currentTime ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] noteOff before note.ready resolves does not throw ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM1] processActiveNotes skips notes with ending=true ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] stacked noteOff is FIFO by ending flags ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[GM1] remaining stacked note keeps its velocity after partial noteOff ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM1] force noteOff still releases only the oldest stacked group ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] noteOff on one pitch does not affect another pitch stack ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM1] two noteOns share distinct noteGroupId ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] allNotesOff clears a multi-pitch active stack ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM1] allSoundOff marks stacked notes ending ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] exclusiveClass eviction leaves other pitches with different class alone ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM1] noteOff force after partial FIFO clears remaining note ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM1] processScheduledNotes visits every non-ending stacked note ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[0m[38;5;245mrunning 9 tests from ./tests/GM1-mock/rpn_test.ts[0m
+[GM1] RPN #0: dataMSB=2 sets pitchWheelSensitivity to 200/12800 ... [0m[32mok[0m [0m[38;5;245m(33ms)[0m
+[GM1] RPN #0: dataLSB refines pitch bend range ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM1] RPN #0: dataMSB=0 dataLSB=0 sets pitchWheelSensitivity to 0 ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM1] RPN null (0x7F/0x7F) leaves pitchWheelSensitivity unchanged ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] CC#101/100/6 round-trip sets pitchWheelSensitivity ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] limitData: dataLSB overflow carries into dataMSB ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] limitData: dataMSB clamped at 127 with dataLSB set to maxLSB ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] RPN #0 on drum channel applies (no isDrum guard in setPitchBendRange) ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] dataEntryMSB without prior RPN selection is a no-op ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[0m[38;5;245mrunning 16 tests from ./tests/GM1-mock/timeline_test.ts[0m
+[GM1] extractMidiData sorts events by ticks ascending ... [0m[32mok[0m [0m[38;5;245m(31ms)[0m
+[GM1] extractMidiData: controller precedes noteOn at same tick ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] extractMidiData: startTime at 120bpm default (ticksPerBeat=480) ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM1] extractMidiData: setTempo changes startTime mid-song ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] buildNoteOnDurations: simple noteOn/noteOff pair ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] buildNoteOnDurations: sustain pedal defers noteOff until pedal release ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM1] calcTotalTime returns last noteOff time (position seconds) ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] calcTotalTime ignores trailing silence after last noteOff ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] trimTrailingSilence drops events after last noteOff ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] playNotes end condition: past totalTime forces queue complete (trailing events do not block end) ... [0m[32mok[0m [0m[38;5;245m(215µs)[0m
+[GM1] getQueueIndex returns first event at or after given second ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] extractMidiData interleaves events from multiple tracks by ticks ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] buildNoteOnDurations: velocity=0 noteOn is not treated as noteOff ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] buildNoteOnDurations: noteOn without noteOff uses totalTime ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM1] buildNoteOnDurations: stacked noteOns pair with correct noteOffs ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM1] getQueueIndex returns 0 when seek time is past end of timeline ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[0m[38;5;245mrunning 10 tests from ./tests/GM2-mock/cc_test.ts[0m
+[GM2] CC#7 (volume) updates state.volumeMSB ... [0m[32mok[0m [0m[38;5;245m(62ms)[0m
+[GM2] CC#10 (pan) updates state.panMSB ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GM2] CC#11 (expression) updates state.expressionMSB ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] CC#1 (modulation) updates state.modulationDepthMSB ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] CC#120 (allSoundOff) marks all notes as ending ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+[GM2] CC#121 (resetAllControllers) resets pitchWheel and modulation ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GM2] CC#123 (allNotesOff) empties activeNotes ... [0m[32mok[0m [0m[38;5;245m(8ms)[0m
+[GM2] unknown CC does not throw ...
+[0m[38;5;245m------- post-test output -------[0m
+Unsupported Control change: controllerType=99 value=42
+[0m[38;5;245m----- post-test output end -----[0m
+[GM2] unknown CC does not throw ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM2] CC#121 (resetAllControllers) resets sustainPedal ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] CC#123 (allNotesOff) releases sustain-held notes (RP-015) ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[0m[38;5;245mrunning 19 tests from ./tests/GM2-mock/channel_test.ts[0m
+[GM2] ControllerState initialises to GM defaults ... [0m[32mok[0m [0m[38;5;245m(36ms)[0m
+[GM2] setPitchBend(0) shifts detune negatively ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GM2] setPitchBend(16383) then setPitchBend(8192) returns detune to near-zero ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM2] setPitchBend(16383) increases detune by pitchWheelSensitivity * 12800 ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] setProgramChange updates programNumber ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] resetAllControllers restores pitchWheel to centre ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM2] resetAllControllers zeroes modulation ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] resetAllControllers restores expression to 1.0 ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GM2] resetAllControllers resets rpnMSB and rpnLSB to 127 ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] processScheduledNotes visits all non-ending notes ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[GM2] detune is 0 on channel construction ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM2] resetAllControllers resets sustainPedal to 0 ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM2] channels[n].channelNumber equals n ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GM2] processActiveNotes skips notes with ending=true ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM2] volume CC on one channel does not affect another ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] program change is per-channel ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] pitch bend on channel 0 does not change channel 1 detune ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] simultaneous notes on two channels stay independent ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+[GM2] allNotesOff on one channel leaves other channels alone ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[0m[38;5;245mrunning 14 tests from ./tests/GM2-mock/gm2_features_test.ts[0m
+[GM2] CC#0 bankMSB / CC#32 bankLSB update channel banks ... [0m[32mok[0m [0m[38;5;245m(36ms)[0m
+[GM2] CC#67 softPedal updates state; ignored on drum channel ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM2] CC#65 portamento switch updates state; ignored on drum ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] CC#5 portamento time updates state.portamentoTimeMSB ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] CC#91 reverb / CC#93 chorus send levels ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM2] setChannelPressure updates state.channelPressure ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] handleMessage channel pressure (0xD0) ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GM2] sostenuto captures active notes; noteOff is deferred ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+[GM2] sostenuto does not capture notes played after pedal down ... [0m[32mok[0m [0m[38;5;245m(8ms)[0m
+[GM2] lifting sostenuto releases captured notes ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM2] drum channel ignores sostenuto pedal ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] resetAllControllers clears sostenuto / soft / portamento ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GM2] bank select is independent per channel ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM2] stacked notes under sostenuto: force noteOff still FIFO ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[0m[38;5;245mrunning 13 tests from ./tests/GM2-mock/message_test.ts[0m
+[GM2] handleMessage noteOn (0x90) registers active note ... [0m[32mok[0m [0m[38;5;245m(68ms)[0m
+[GM2] handleMessage noteOff (0x80) releases the note ... [0m[32mok[0m [0m[38;5;245m(32ms)[0m
+[GM2] handleMessage CC (0xB0) volume updates state ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[GM2] handleMessage program change (0xC0) ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] handleMessage pitch bend (0xE0) center is 8192/16383 ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM2] handleMessage pitch bend max is 1.0 ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[GM2] handleMessage routes by channel nibble ... [0m[32mok[0m [0m[38;5;245m(26ms)[0m
+[GM2] handleMessage CC#64 sustain via status 0xB0 ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[GM2] handleMessage unknown status is a safe no-op ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM2] handleMessage pitch bend min is 0 ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] handleMessage noteOn then noteOff same pitch clears stack ... [0m[32mok[0m [0m[38;5;245m(48ms)[0m
+[GM2] handleMessage CC#7 on channel 5 only affects that channel ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+[GM2] handleMessage stacked noteOn/noteOff is FIFO ... [0m[32mok[0m [0m[38;5;245m(58ms)[0m
+[0m[38;5;245mrunning 27 tests from ./tests/GM2-mock/note_test.ts[0m
+[GM2] noteOn registers note in activeNotes ... [0m[32mok[0m [0m[38;5;245m(49ms)[0m
+[GM2] noteOn returns a Note with correct properties ... [0m[32mok[0m [0m[38;5;245m(7ms)[0m
+[GM2] noteOn stacks two notes on the same noteNumber ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GM2] noteOn without soundFont returns void ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM2] note.ready resolves after noteOn completes ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] noteOff removes note from activeNotes ... [0m[32mok[0m [0m[38;5;245m(7ms)[0m
+[GM2] noteOff on unknown noteNumber is a safe no-op ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] noteOff with stacked notes only removes the oldest ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[GM2] drum channel noteOff removes note from activeNotes ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] processScheduledNotes skips notes with ending=true ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM2] processActiveNotes skips notes whose startTime is in the future ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] exclusiveClass: second noteOn evicts the first note ... [0m[32mok[0m [0m[38;5;245m(7ms)[0m
+[GM2] exclusiveClass=0 does not evict other notes ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM2] noteOn with velocity=0 does NOT act as noteOff at Channel level ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM2] noteOn with startTime=undefined uses audioContext.currentTime ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM2] noteOff before note.ready resolves does not throw ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] processActiveNotes skips notes with ending=true ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[GM2] stacked noteOff is FIFO by ending flags ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] remaining stacked note keeps its velocity after partial noteOff ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM2] force noteOff still releases only the oldest stacked group ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM2] noteOff on one pitch does not affect another pitch stack ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM2] two noteOns share distinct noteGroupId ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] allNotesOff clears a multi-pitch active stack ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM2] allSoundOff marks stacked notes ending ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] exclusiveClass eviction leaves other pitches with different class alone ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM2] noteOff force after partial FIFO clears remaining note ... [0m[32mok[0m [0m[38;5;245m(8ms)[0m
+[GM2] processScheduledNotes visits every non-ending stacked note ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[0m[38;5;245mrunning 9 tests from ./tests/GM2-mock/rpn_test.ts[0m
+[GM2] RPN #0: dataMSB=2 sets pitchWheelSensitivity to 200/12800 ... [0m[32mok[0m [0m[38;5;245m(38ms)[0m
+[GM2] RPN #0: dataLSB refines pitch bend range ... [0m[32mok[0m [0m[38;5;245m(7ms)[0m
+[GM2] RPN #0: dataMSB=0 dataLSB=0 sets pitchWheelSensitivity to 0 ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GM2] RPN null (0x7F/0x7F) leaves pitchWheelSensitivity unchanged ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] CC#101/100/6 round-trip sets pitchWheelSensitivity ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM2] limitData: dataLSB overflow carries into dataMSB ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] limitData: dataMSB clamped at 127 with dataLSB set to maxLSB ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] RPN #0 on drum channel applies (no isDrum guard in setPitchBendRange) ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM2] dataEntryMSB without prior RPN selection is a no-op ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[0m[38;5;245mrunning 16 tests from ./tests/GM2-mock/timeline_test.ts[0m
+[GM2] extractMidiData sorts events by ticks ascending ... [0m[32mok[0m [0m[38;5;245m(42ms)[0m
+[GM2] extractMidiData: controller precedes noteOn at same tick ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GM2] extractMidiData: startTime at 120bpm default (ticksPerBeat=480) ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] extractMidiData: setTempo changes startTime mid-song ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] buildNoteOnDurations: simple noteOn/noteOff pair ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] buildNoteOnDurations: sustain pedal defers noteOff until pedal release ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] calcTotalTime returns last noteOff time (position seconds) ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GM2] calcTotalTime ignores trailing silence after last noteOff ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM2] trimTrailingSilence drops events after last noteOff ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM2] playNotes end condition: past totalTime forces queue complete (trailing events do not block end) ... [0m[32mok[0m [0m[38;5;245m(154µs)[0m
+[GM2] getQueueIndex returns first event at or after given second ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM2] extractMidiData interleaves events from multiple tracks by ticks ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GM2] buildNoteOnDurations: velocity=0 noteOn is not treated as noteOff ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM2] buildNoteOnDurations: noteOn without noteOff uses totalTime ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GM2] buildNoteOnDurations: stacked noteOns pair with correct noteOffs ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GM2] getQueueIndex returns 0 when seek time is past end of timeline ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[0m[38;5;245mrunning 10 tests from ./tests/GMLite-mock/cc_test.ts[0m
+[GMLite] CC#7 (volume) updates state.volumeMSB ... [0m[32mok[0m [0m[38;5;245m(32ms)[0m
+[GMLite] CC#10 (pan) updates state.panMSB ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] CC#11 (expression) updates state.expressionMSB ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GMLite] CC#1 (modulation) updates state.modulationDepthMSB ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GMLite] CC#120 (allSoundOff) marks all notes as ending ... [0m[32mok[0m [0m[38;5;245m(11ms)[0m
+[GMLite] CC#121 (resetAllControllers) resets pitchWheel and modulation ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] CC#123 (allNotesOff) empties activeNotes ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GMLite] unknown CC does not throw ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GMLite] CC#121 (resetAllControllers) resets sustainPedal ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GMLite] CC#123 (allNotesOff) releases sustain-held notes (RP-015) ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[0m[38;5;245mrunning 19 tests from ./tests/GMLite-mock/channel_test.ts[0m
+[GMLite] ControllerState initialises to GM defaults ... [0m[32mok[0m [0m[38;5;245m(40ms)[0m
+[GMLite] setPitchBend(0) shifts detune negatively ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GMLite] setPitchBend(16383) then setPitchBend(8192) returns detune to near-zero ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GMLite] setPitchBend(16383) increases detune by pitchWheelSensitivity * 12800 ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] setProgramChange updates programNumber ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] resetAllControllers restores pitchWheel to centre ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] resetAllControllers zeroes modulation ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] resetAllControllers restores expression to 1.0 ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GMLite] resetAllControllers resets rpnMSB and rpnLSB to 127 ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] processScheduledNotes visits all non-ending notes ... [0m[32mok[0m [0m[38;5;245m(10ms)[0m
+[GMLite] detune is 0 on channel construction ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] resetAllControllers resets sustainPedal to 0 ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GMLite] channels[n].channelNumber equals n ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] processActiveNotes skips notes with ending=true ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] volume CC on one channel does not affect another ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] program change is per-channel ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GMLite] pitch bend on channel 0 does not change channel 1 detune ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GMLite] simultaneous notes on two channels stay independent ... [0m[32mok[0m [0m[38;5;245m(10ms)[0m
+[GMLite] allNotesOff on one channel leaves other channels alone ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[0m[38;5;245mrunning 13 tests from ./tests/GMLite-mock/message_test.ts[0m
+[GMLite] handleMessage noteOn (0x90) registers active note ... [0m[32mok[0m [0m[38;5;245m(98ms)[0m
+[GMLite] handleMessage noteOff (0x80) releases the note ... [0m[32mok[0m [0m[38;5;245m(37ms)[0m
+[GMLite] handleMessage CC (0xB0) volume updates state ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GMLite] handleMessage program change (0xC0) ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] handleMessage pitch bend (0xE0) center is 8192/16383 ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] handleMessage pitch bend max is 1.0 ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GMLite] handleMessage routes by channel nibble ... [0m[32mok[0m [0m[38;5;245m(27ms)[0m
+[GMLite] handleMessage CC#64 sustain via status 0xB0 ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] handleMessage unknown status is a safe no-op ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] handleMessage pitch bend min is 0 ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GMLite] handleMessage noteOn then noteOff same pitch clears stack ... [0m[32mok[0m [0m[38;5;245m(53ms)[0m
+[GMLite] handleMessage CC#7 on channel 5 only affects that channel ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GMLite] handleMessage stacked noteOn/noteOff is FIFO ... [0m[32mok[0m [0m[38;5;245m(69ms)[0m
+[0m[38;5;245mrunning 27 tests from ./tests/GMLite-mock/note_test.ts[0m
+[GMLite] noteOn registers note in activeNotes ... [0m[32mok[0m [0m[38;5;245m(84ms)[0m
+[GMLite] noteOn returns a Note with correct properties ... [0m[32mok[0m [0m[38;5;245m(17ms)[0m
+[GMLite] noteOn stacks two notes on the same noteNumber ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+[GMLite] noteOn without soundFont returns void ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[GMLite] note.ready resolves after noteOn completes ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GMLite] noteOff removes note from activeNotes ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+[GMLite] noteOff on unknown noteNumber is a safe no-op ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GMLite] noteOff with stacked notes only removes the oldest ... [0m[32mok[0m [0m[38;5;245m(26ms)[0m
+[GMLite] drum channel noteOff removes note from activeNotes ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GMLite] processScheduledNotes skips notes with ending=true ... [0m[32mok[0m [0m[38;5;245m(19ms)[0m
+[GMLite] processActiveNotes skips notes whose startTime is in the future ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+[GMLite] exclusiveClass: second noteOn evicts the first note ... [0m[32mok[0m [0m[38;5;245m(13ms)[0m
+[GMLite] exclusiveClass=0 does not evict other notes ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GMLite] noteOn with velocity=0 does NOT act as noteOff at Channel level ... [0m[32mok[0m [0m[38;5;245m(7ms)[0m
+[GMLite] noteOn with startTime=undefined uses audioContext.currentTime ... [0m[32mok[0m [0m[38;5;245m(7ms)[0m
+[GMLite] noteOff before note.ready resolves does not throw ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GMLite] processActiveNotes skips notes with ending=true ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GMLite] stacked noteOff is FIFO by ending flags ... [0m[32mok[0m [0m[38;5;245m(13ms)[0m
+[GMLite] remaining stacked note keeps its velocity after partial noteOff ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GMLite] force noteOff still releases only the oldest stacked group ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] noteOff on one pitch does not affect another pitch stack ... [0m[32mok[0m [0m[38;5;245m(14ms)[0m
+[GMLite] two noteOns share distinct noteGroupId ... [0m[32mok[0m [0m[38;5;245m(7ms)[0m
+[GMLite] allNotesOff clears a multi-pitch active stack ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[GMLite] allSoundOff marks stacked notes ending ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[GMLite] exclusiveClass eviction leaves other pitches with different class alone ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GMLite] noteOff force after partial FIFO clears remaining note ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GMLite] processScheduledNotes visits every non-ending stacked note ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[0m[38;5;245mrunning 9 tests from ./tests/GMLite-mock/rpn_test.ts[0m
+[GMLite] RPN #0: dataMSB=2 sets pitchWheelSensitivity to 200/12800 ... [0m[32mok[0m [0m[38;5;245m(70ms)[0m
+[GMLite] RPN #0: dataLSB refines pitch bend range ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[GMLite] RPN #0: dataMSB=0 dataLSB=0 sets pitchWheelSensitivity to 0 ... [0m[32mok[0m [0m[38;5;245m(22ms)[0m
+[GMLite] RPN null (0x7F/0x7F) leaves pitchWheelSensitivity unchanged ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] CC#101/100/6 round-trip sets pitchWheelSensitivity ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] limitData: dataLSB overflow carries into dataMSB ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GMLite] limitData: dataMSB clamped at 127 with dataLSB set to maxLSB ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[GMLite] RPN #0 on drum channel applies (no isDrum guard in setPitchBendRange) ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] dataEntryMSB without prior RPN selection is a no-op ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[0m[38;5;245mrunning 16 tests from ./tests/GMLite-mock/timeline_test.ts[0m
+[GMLite] extractMidiData sorts events by ticks ascending ... [0m[32mok[0m [0m[38;5;245m(38ms)[0m
+[GMLite] extractMidiData: controller precedes noteOn at same tick ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] extractMidiData: startTime at 120bpm default (ticksPerBeat=480) ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+[GMLite] extractMidiData: setTempo changes startTime mid-song ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GMLite] buildNoteOnDurations: simple noteOn/noteOff pair ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GMLite] buildNoteOnDurations: sustain pedal defers noteOff until pedal release ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[GMLite] calcTotalTime returns last noteOff time (position seconds) ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] calcTotalTime ignores trailing silence after last noteOff ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] trimTrailingSilence drops events after last noteOff ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] playNotes end condition: past totalTime forces queue complete (trailing events do not block end) ... [0m[32mok[0m [0m[38;5;245m(227µs)[0m
+[GMLite] getQueueIndex returns first event at or after given second ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GMLite] extractMidiData interleaves events from multiple tracks by ticks ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[GMLite] buildNoteOnDurations: velocity=0 noteOn is not treated as noteOff ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GMLite] buildNoteOnDurations: noteOn without noteOff uses totalTime ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[GMLite] buildNoteOnDurations: stacked noteOns pair with correct noteOffs ... [0m[32mok[0m [0m[38;5;245m(8ms)[0m
+[GMLite] getQueueIndex returns 0 when seek time is past end of timeline ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[0m[38;5;245mrunning 22 tests from ./tests/MPE-mock/channel_test.ts[0m
+Case 1: allNotesOff clears all active notes on the channel ... [0m[32mok[0m [0m[38;5;245m(81ms)[0m
+Case 2: resetAllStates clears activeNotes, sustainNotes, and sostenutoNotes ... [0m[32mok[0m [0m[38;5;245m(20ms)[0m
+Case 3: exclusiveClass — new note forces previous same-class note to end ... [0m[32mok[0m [0m[38;5;245m(7ms)[0m
+Case 4: resetAllControllers restores sustainPedal, sostenutoPedal, and pitchWheel to defaults ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+Case 5: setChannelPressure updates state and ignores drum channels ... [0m[32mok[0m [0m[38;5;245m(15ms)[0m
+Case 6: setProgramChange updates channel programNumber ... [0m[32mok[0m [0m[38;5;245m(14ms)[0m
+Case 7: exclusiveClass eviction works across different channels ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+Case 8: setPolyphonicKeyPressure updates pressure on the target note only ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+Case 9: setModulationDepth updates state and ignores drum channels ... [0m[32mok[0m [0m[38;5;245m(8ms)[0m
+Case 10: setBankMSB updates channel bankMSB ... [0m[32mok[0m [0m[38;5;245m(8ms)[0m
+Case 11: setBankLSB updates channel bankLSB ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+Case 12: setExpression updates expressionMSB state ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+Case 13: setSoftPedal updates state and ignores drum channels ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+Case 14: setFineTuning accumulates correctly into channel detune ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+Case 15: setCoarseTuning accumulates correctly into channel detune ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+Case 16: setVolume updates volumeMSB and volumeLSB ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+Case 17: setPan updates panMSB and panLSB ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+Case 18: setPortamento updates state and ignores drum channels ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+Case 19: setReverbSendLevel updates reverbSendLevel state ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+Case 20: setChorusSendLevel updates chorusSendLevel state ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+Case 21: setPortamentoNoteNumber sets portamentoControl flag and note number ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+Case 22: resetChannelStates resets detune, programNumber, fineTuning, and coarseTuning ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[0m[38;5;245mrunning 19 tests from ./tests/MPE-mock/mpe_test.ts[0m
+Case 1: MPE — same note on two member channels stays isolated ... [0m[32mok[0m [0m[38;5;245m(57ms)[0m
+Case 2: MPE — player.noteOn registers note in mpeState.channelToNotes ... [0m[32mok[0m [0m[38;5;245m(17ms)[0m
+Case 3: MPE — player.noteOff cleans up mpeState.channelToNotes ... [0m[32mok[0m [0m[38;5;245m(11ms)[0m
+Case 4: MPE — player.noteOff before audio load still marks note as ending ... [0m[32mok[0m [0m[38;5;245m(11ms)[0m
+Case 5: MPE — noteOff on ch1 does not affect the note on ch2 ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+Case 6: MPE zone activation flags channels correctly ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+Case 7: MPE zone deactivation clears all channel flags ... [0m[32mok[0m [0m[38;5;245m(7ms)[0m
+Case 8: MPE — sustain pedal on member channel defers player.noteOff ... [0m[32mok[0m [0m[38;5;245m(10ms)[0m
+Case 9: Upper MPE zone flags ch 15 as manager and ch 12-14 as members ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+Case 10: Lower and upper MPE zones can be active simultaneously ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+Case 11: MPE — noteOff for wrong note number leaves active note untouched ... [0m[32mok[0m [0m[38;5;245m(18ms)[0m
+Case 12: resetAllStates clears mpeState.channelToNotes ... [0m[32mok[0m [0m[38;5;245m(11ms)[0m
+Case 13: MPE — noteOff targets the non-ending note in a multi-entry Set ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+Case 14: pitchBend on MPE manager channel propagates to all member channels ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+Case 15: pitchBend on MPE member channel does not propagate to other channels ... [0m[32mok[0m [0m[38;5;245m(7ms)[0m
+Case 16: MPE — player.noteOff with force=true ignores sustain pedal ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+Case 17: MPE — sostenutoPedal defers player.noteOff on member channel ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+Case 18: MPE — player.setProgramChange on manager propagates to members ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+Case 19: MPE — player.setChannelPressure on manager propagates to members ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[0m[38;5;245mrunning 11 tests from ./tests/MPE-mock/note_test.ts[0m
+Case 1: noteOff immediately after noteOn triggers release on the note ... [0m[32mok[0m [0m[38;5;245m(112ms)[0m
+Case 2: noteOff before audio load completes still marks note as ending ... [0m[32mok[0m [0m[38;5;245m(11ms)[0m
+Case 3: Re-trigger after noteOff creates a fresh non-ending note ... [0m[32mok[0m [0m[38;5;245m(14ms)[0m
+Case 4: Polyphonic same-note stacking — two notes on the same pitch ... [0m[32mok[0m [0m[38;5;245m(8ms)[0m
+Case 5: noteOff with no active note is a safe no-op ... [0m[32mok[0m [0m[38;5;245m(7ms)[0m
+Case 6: Drum channel noteOff removes note immediately (no release path) ... [0m[32mok[0m [0m[38;5;245m(11ms)[0m
+Case 7: Stacked same-pitch notes are released in FIFO order ... [0m[32mok[0m [0m[38;5;245m(11ms)[0m
+Case 7b: Three stacked notes release FIFO and keep distinct noteGroupId ... [0m[32mok[0m [0m[38;5;245m(8ms)[0m
+Case 7c: force noteOff still only ends the oldest stacked group ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+Case 8: noteOn with velocity 0 creates a note in activeNotes ... [0m[32mok[0m [0m[38;5;245m(11ms)[0m
+Case 9: setPortamentoNoteNumber sets portamentoControl and portamentoNoteNumber state ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[0m[38;5;245mrunning 12 tests from ./tests/MPE-mock/pedal_test.ts[0m
+Case 1: Sustain pedal defers noteOff (note stays alive) ... [0m[32mok[0m [0m[38;5;245m(100ms)[0m
+Case 2: Forced noteOff terminates note regardless of sustain pedal ... [0m[32mok[0m [0m[38;5;245m(12ms)[0m
+Case 3: Lifting sustain pedal releases deferred note ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+Case 4: Sostenuto pedal holds pre-existing notes but not new ones ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+Case 5: allSoundOff cuts notes even while sustain pedal is held ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+Case 6: Lifting sostenuto pedal releases captured notes ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+Case 7: allNotesOff releases sustain-held notes (RP-015) ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+Case 8: resetAllControllers releases sustainNotes by resetting the pedal ... [0m[32mok[0m [0m[38;5;245m(36ms)[0m
+Case 9: sustainNotes is populated when pedal is pressed after noteOn ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+Case 10: Double sustain pedal press does not duplicate sustainNotes entries ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+Case 11: setSostenutoPedal on drum channel is ignored ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+Case 12: sostenuto + sustain held — sustain release does not affect sostenuto notes ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[0m[38;5;245mrunning 6 tests from ./tests/MPE-mock/rpn_test.ts[0m
+Case 1: RPN #0 (pitch bend range) via setRPN + dataEntryMSB ... [0m[32mok[0m [0m[38;5;245m(65ms)[0m
+Case 2: dataIncrement and dataDecrement adjust dataLSB and re-trigger RPN ... [0m[32mok[0m [0m[38;5;245m(18ms)[0m
+Case 3: RPN null (0x7F / 0x7F) is a safe no-op ... [0m[32mok[0m [0m[38;5;245m(8ms)[0m
+Case 4: dataEntryLSB (CC#38) refines LSB before handleRPN fires ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+Case 5: RPN #2 (coarse tuning) updates coarseTuning via dataEntryMSB ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+Case 6: setRPNMSB / setRPNLSB on drum channel — dataEntryMSB is ignored ... [0m[32mok[0m [0m[38;5;245m(7ms)[0m
+[0m[38;5;245mrunning 1 test from ./tests/ads-bake-cap_test.ts[0m
+ads-bake-cap: API removed (placeholder) ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[0m[38;5;245mrunning 11 tests from ./tests/curve-pool_test.ts[0m
+ADSR gains match the per-sample reference (cap off) ... [0m[32mok[0m [0m[38;5;245m(43ms)[0m
+ADSR gains match the per-sample reference (cap on) ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+ADSR gains: pooled out matches fresh allocation ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+ADSR gains: out shorter than length allocates fresh ... [0m[32mok[0m [0m[38;5;245m(947µs)[0m
+filter freq curve matches the per-sample reference ... [0m[32mok[0m [0m[38;5;245m(12ms)[0m
+filter freq curve is null when inaudible ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+pitch-bend rate curve matches the per-sample reference ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+gain-only curve matches the per-sample reference ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+pan curve matches the per-sample reference ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+pool: same slot reuses one buffer, slots stay independent ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+pool: a worker-detached buffer is replaced, never reused detached ... [0m[32mok[0m [0m[38;5;245m(73ms)[0m
+[0m[38;5;245mrunning 4 tests from ./tests/detune-reset_test.ts[0m
+resetChannelStates zeros residual pitch-bend detune ... [0m[32mok[0m [0m[38;5;245m(30ms)[0m
+resetAllControllers zeros residual pitch-bend detune ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+updateStates rebuilds from zero when seeking backward ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+GM1SystemOn clears residual detune after timeline-like bends ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[0m[38;5;245mrunning 10 tests from ./tests/full-mock/cc_test.ts[0m
+[full] CC#7 (volume) updates state.volumeMSB ... [0m[32mok[0m [0m[38;5;245m(41ms)[0m
+[full] CC#10 (pan) updates state.panMSB ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[full] CC#11 (expression) updates state.expressionMSB ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[full] CC#1 (modulation) updates state.modulationDepthMSB ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] CC#120 (allSoundOff) marks all notes as ending ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+[full] CC#121 (resetAllControllers) resets pitchWheel and modulation ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[full] CC#123 (allNotesOff) empties activeNotes ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+[full] unknown CC does not throw ...
+[0m[38;5;245m------- post-test output -------[0m
+Unsupported Control change: controllerType=99 value=42
+[0m[38;5;245m----- post-test output end -----[0m
+[full] unknown CC does not throw ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[full] CC#121 (resetAllControllers) resets sustainPedal ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[full] CC#123 (allNotesOff) releases sustain-held notes (RP-015) ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[0m[38;5;245mrunning 19 tests from ./tests/full-mock/channel_test.ts[0m
+[full] ControllerState initialises to GM defaults ... [0m[32mok[0m [0m[38;5;245m(38ms)[0m
+[full] setPitchBend(0) shifts detune negatively ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[full] setPitchBend(16383) then setPitchBend(8192) returns detune to near-zero ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[full] setPitchBend(16383) increases detune by pitchWheelSensitivity * 12800 ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] setProgramChange updates programNumber ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] resetAllControllers restores pitchWheel to centre ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] resetAllControllers zeroes modulation ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[full] resetAllControllers restores expression to 1.0 ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[full] resetAllControllers resets rpnMSB and rpnLSB to 127 ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] processScheduledNotes visits all non-ending notes ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[full] detune is 0 on channel construction ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[full] resetAllControllers resets sustainPedal to 0 ... [0m[32mok[0m [0m[38;5;245m(7ms)[0m
+[full] channels[n].channelNumber equals n ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[full] processActiveNotes skips notes with ending=true ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[full] volume CC on one channel does not affect another ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] program change is per-channel ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] pitch bend on channel 0 does not change channel 1 detune ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[full] simultaneous notes on two channels stay independent ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[full] allNotesOff on one channel leaves other channels alone ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[0m[38;5;245mrunning 13 tests from ./tests/full-mock/message_test.ts[0m
+[full] handleMessage noteOn (0x90) registers active note ... [0m[32mok[0m [0m[38;5;245m(64ms)[0m
+[full] handleMessage noteOff (0x80) releases the note ... [0m[32mok[0m [0m[38;5;245m(31ms)[0m
+[full] handleMessage CC (0xB0) volume updates state ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[full] handleMessage program change (0xC0) ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] handleMessage pitch bend (0xE0) center is 8192/16383 ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] handleMessage pitch bend max is 1.0 ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[full] handleMessage routes by channel nibble ... [0m[32mok[0m [0m[38;5;245m(27ms)[0m
+[full] handleMessage CC#64 sustain via status 0xB0 ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[full] handleMessage unknown status is a safe no-op ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] handleMessage pitch bend min is 0 ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] handleMessage noteOn then noteOff same pitch clears stack ... [0m[32mok[0m [0m[38;5;245m(50ms)[0m
+[full] handleMessage CC#7 on channel 5 only affects that channel ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[full] handleMessage stacked noteOn/noteOff is FIFO ... [0m[32mok[0m [0m[38;5;245m(57ms)[0m
+[0m[38;5;245mrunning 27 tests from ./tests/full-mock/note_test.ts[0m
+[full] noteOn registers note in activeNotes ... [0m[32mok[0m [0m[38;5;245m(47ms)[0m
+[full] noteOn returns a Note with correct properties ... [0m[32mok[0m [0m[38;5;245m(8ms)[0m
+[full] noteOn stacks two notes on the same noteNumber ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[full] noteOn without soundFont returns void ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[full] note.ready resolves after noteOn completes ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[full] noteOff removes note from activeNotes ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+[full] noteOff on unknown noteNumber is a safe no-op ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+[full] noteOff with stacked notes only removes the oldest ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] drum channel noteOff removes note from activeNotes ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[full] processScheduledNotes skips notes with ending=true ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] processActiveNotes skips notes whose startTime is in the future ... [0m[32mok[0m [0m[38;5;245m(9ms)[0m
+[full] exclusiveClass: second noteOn evicts the first note ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] exclusiveClass=0 does not evict other notes ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] noteOn with velocity=0 does NOT act as noteOff at Channel level ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[full] noteOn with startTime=undefined uses audioContext.currentTime ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[full] noteOff before note.ready resolves does not throw ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] processActiveNotes skips notes with ending=true ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[full] stacked noteOff is FIFO by ending flags ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] remaining stacked note keeps its velocity after partial noteOff ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[full] force noteOff still releases only the oldest stacked group ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] noteOff on one pitch does not affect another pitch stack ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[full] two noteOns share distinct noteGroupId ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] allNotesOff clears a multi-pitch active stack ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[full] allSoundOff marks stacked notes ending ... [0m[32mok[0m [0m[38;5;245m(8ms)[0m
+[full] exclusiveClass eviction leaves other pitches with different class alone ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[full] noteOff force after partial FIFO clears remaining note ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] processScheduledNotes visits every non-ending stacked note ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[0m[38;5;245mrunning 9 tests from ./tests/full-mock/rpn_test.ts[0m
+[full] RPN #0: dataMSB=2 sets pitchWheelSensitivity to 200/12800 ... [0m[32mok[0m [0m[38;5;245m(40ms)[0m
+[full] RPN #0: dataLSB refines pitch bend range ... [0m[32mok[0m [0m[38;5;245m(8ms)[0m
+[full] RPN #0: dataMSB=0 dataLSB=0 sets pitchWheelSensitivity to 0 ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[full] RPN null (0x7F/0x7F) leaves pitchWheelSensitivity unchanged ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] CC#101/100/6 round-trip sets pitchWheelSensitivity ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] limitData: dataLSB overflow carries into dataMSB ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] limitData: dataMSB clamped at 127 with dataLSB set to maxLSB ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[full] RPN #0 on drum channel applies (no isDrum guard in setPitchBendRange) ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[full] dataEntryMSB without prior RPN selection is a no-op ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[0m[38;5;245mrunning 16 tests from ./tests/full-mock/timeline_test.ts[0m
+[full] extractMidiData sorts events by ticks ascending ... [0m[32mok[0m [0m[38;5;245m(38ms)[0m
+[full] extractMidiData: controller precedes noteOn at same tick ... [0m[32mok[0m [0m[38;5;245m(5ms)[0m
+[full] extractMidiData: startTime at 120bpm default (ticksPerBeat=480) ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[full] extractMidiData: setTempo changes startTime mid-song ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[full] buildNoteOnDurations: simple noteOn/noteOff pair ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] buildNoteOnDurations: sustain pedal defers noteOff until pedal release ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[full] calcTotalTime returns last noteOff time (position seconds) ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[full] calcTotalTime ignores trailing silence after last noteOff ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[full] trimTrailingSilence drops events after last noteOff ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[full] playNotes end condition: past totalTime forces queue complete (trailing events do not block end) ... [0m[32mok[0m [0m[38;5;245m(130µs)[0m
+[full] getQueueIndex returns first event at or after given second ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[full] extractMidiData interleaves events from multiple tracks by ticks ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[full] buildNoteOnDurations: velocity=0 noteOn is not treated as noteOff ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[full] buildNoteOnDurations: noteOn without noteOff uses totalTime ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[full] buildNoteOnDurations: stacked noteOns pair with correct noteOffs ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[full] getQueueIndex returns 0 when seek time is past end of timeline ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[0m[38;5;245mrunning 8 tests from ./tests/live-worklet-routing_test.ts[0m
+live residual modes: segment/chunk/worklet use worklet path predicate ... [0m[32mok[0m [0m[38;5;245m(23ms)[0m
+shouldRouteNoteToWorkletHybrid: live notes are not hybrid ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+shouldRouteNoteToWorkletHybrid: timeline leftover can hybrid when worklet usable ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+player source: live residual routes tiled modes to worklet ... [0m[32mok[0m [0m[38;5;245m(30ms)[0m
+midy-GM2 source: live residual matches Player policy ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+midy-GM2 updateChannelDetune updates worklet voices ... [0m[32mok[0m [0m[38;5;245m(800µs)[0m
+wasm processor source implements setVoiceParams via sc_voice_set_params ... [0m[32mok[0m [0m[38;5;245m(52ms)[0m
+synth_core declares sc_voice_set_params ... [0m[32mok[0m [0m[38;5;245m(33ms)[0m
+[0m[38;5;245mrunning 16 tests from ./tests/long-note-bake_test.ts[0m
+long-note-bake: short non-exclusive note goes to tiledBakedSet ... [0m[32mok[0m [0m[38;5;245m(37ms)[0m
+long-note-bake: duration+releaseTail over maxTiled → longNoteBakedSet ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+long-note-bake: just under threshold still tiles ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+long-note-bake: exclusive-class notes are never tiled ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+long-note-bake: soundOff zeros release tail so long note can tile ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+long-note-bake: mixed short/long classification ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+long-note-bake: releaseTail math matches envelopeCurve * 5 ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+long-note-bake: null voiceParams slots are skipped ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+exclusive-bake: single exclusive uses natural duration ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+exclusive-bake: next same-class note truncates bake duration ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+exclusive-bake: different exclusive classes do not choke each other ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+exclusive-bake: different channels do not choke each other ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+complex-worklet: short complex note (CC1) is neither tiled nor note-baked ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+complex-worklet: long complex note is not note-baked either ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+complex-worklet: pitch-bend-only (almost-simple) still tiles ... [0m[32mok[0m [0m[38;5;245m(743µs)[0m
+complex-worklet: complex exclusive note is not note-baked ... [0m[32mok[0m [0m[38;5;245m(600µs)[0m
+[0m[38;5;245mrunning 3 tests from ./tests/render-sample-wasm_test.ts[0m
+render-sample-wasm: plain resample matches JS ... [0m[32mok[0m [0m[38;5;245m(591ms)[0m
+render-sample-wasm: loop + filter + rate curve matches JS ... [0m[32mok[0m [0m[38;5;245m(41ms)[0m
+render-sample-wasm: different src/dest rates match JS ... [0m[32mok[0m [0m[38;5;245m(50ms)[0m
+[0m[38;5;245mrunning 17 tests from ./tests/sound-params_test.ts[0m
+[sound-params] cbToRatio: 0 cB → 1, -200 cB → 0.1 ... [0m[32mok[0m [0m[38;5;245m(23ms)[0m
+[sound-params] sf2FilterQ: cB → resonanceDb / q / dcGain ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[sound-params] isFilterAudible: fully open + Q0 + no mod = silent path ... [0m[32mok[0m [0m[38;5;245m(139µs)[0m
+[sound-params] volume curves are monotonic in CC7/CC11 ... [0m[32mok[0m [0m[38;5;245m(228µs)[0m
+[sound-params] getVoiceParams maps attack/release timecents → seconds ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[sound-params] longer release generator → larger releaseVolEnv ... [0m[32mok[0m [0m[38;5;245m(413µs)[0m
+[sound-params] keynumToVolEnvDecay scales decay with note key ... [0m[32mok[0m [0m[38;5;245m(328µs)[0m
+[sound-params] sustainVolEnv is permille → 0..1 fraction ... [0m[32mok[0m [0m[38;5;245m(153µs)[0m
+[sound-params] getVoiceParams passes initialFilterFc / Q through ... [0m[32mok[0m [0m[38;5;245m(225µs)[0m
+[sound-params] modEnvToFilterFc is preserved for envelope path ... [0m[32mok[0m [0m[38;5;245m(361µs)[0m
+[sound-params] playbackRate follows key vs root (scaleTuning=100) ... [0m[32mok[0m [0m[38;5;245m(304µs)[0m
+[sound-params] overridingRootKey changes playbackRate ... [0m[32mok[0m [0m[38;5;245m(138µs)[0m
+[sound-params] fineTune / coarseTune feed detune cents ... [0m[32mok[0m [0m[38;5;245m(119µs)[0m
+[sound-params] EMU 0.4× scale on static initialAttenuation ... [0m[32mok[0m [0m[38;5;245m(102µs)[0m
+[sound-params] noteOn attaches voiceParams with expected release/filter ... [0m[32mok[0m [0m[38;5;245m(32ms)[0m
+[sound-params] different notes can get different playbackRate from root ... [0m[32mok[0m [0m[38;5;245m(38ms)[0m
+[sound-params] filter open vs closed changes isFilterAudible on live note ... [0m[32mok[0m [0m[38;5;245m(33ms)[0m
+[0m[38;5;245mrunning 3 tests from ./tests/source-sharing_test.ts[0m
+worker: reference mix equals inline mix ... [0m[32mok[0m [0m[38;5;245m(6ms)[0m
+pool: registry assigns stable ids, per-worker has-set ... [0m[32mok[0m [0m[38;5;245m(845µs)[0m
+pool: parallel cap is separate for SAB and non-SAB dest ... [0m[32mok[0m [0m[38;5;245m(244µs)[0m
+[0m[38;5;245mrunning 6 tests from ./tests/tile-mix-cache_test.ts[0m
+makeKey: same composition collides, different parts split ... [0m[32mok[0m [0m[38;5;245m(26ms)[0m
+makeKey: same pattern at a different shift collides ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+makeKey: gainCurve needs a fingerprint, then it keys ... [0m[32mok[0m [0m[38;5;245m(470µs)[0m
+makeKey: empty / degenerate tiles return null ... [0m[32mok[0m [0m[38;5;245m(248µs)[0m
+set/get round-trips a relative buffer; FIFO evicts oldest ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+hits/misses and rateString ... [0m[32mok[0m [0m[38;5;245m(605µs)[0m
+[0m[38;5;245mrunning 5 tests from ./tests/velocity-quant-switch_test.ts[0m
+quantizedVelocity never crosses the filterFc switch threshold ... [0m[32mok[0m [0m[38;5;245m(27ms)[0m
+quantizedVelocity switch clamp scales to 16-bit velocities ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+fallback filter delta is zero below the switch threshold ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+fallback filter delta applies above the switch threshold ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+fallback at the threshold does not jump the filter ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[0m[38;5;245mrunning 6 tests from ./tests/vibrato-rate_test.ts[0m
+vibrato depth: resolved vibLfoToPitch wins, else CC1 * 50 ... [0m[32mok[0m [0m[38;5;245m(36ms)[0m
+vibrato rate curve: 1.0 before delay, triangle after ... [0m[32mok[0m [0m[38;5;245m(15ms)[0m
+vibrato rate curve: multiplies into an existing bend curve ... [0m[32mok[0m [0m[38;5;245m(14ms)[0m
+vibrato rate curve: no vibrato returns input unchanged ... [0m[32mok[0m [0m[38;5;245m(7ms)[0m
+vibrato rate curve: uses the provided scratch buffer ... [0m[32mok[0m [0m[38;5;245m(7ms)[0m
+simple-note key: vibrato splits keys, silence keeps them ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+[0m[38;5;245mrunning 8 tests from ./tests/voice-id_test.ts[0m
+[voice-id] distinct sampleIDs that collided under old packing get unique ids ... [0m[32mok[0m [0m[38;5;245m(33ms)[0m
+[voice-id] same sampleID + same start → same id (cache hit is intentional) ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[voice-id] same sampleID + different start → different ids ... [0m[32mok[0m [0m[38;5;245m(4ms)[0m
+[voice-id] different instruments do not collide ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[voice-id] audioBufferId and ADS subKey stay safe integers ... [0m[32mok[0m [0m[38;5;245m(488µs)[0m
+[voice-id] ids stay within Number.MAX_SAFE_INTEGER ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+[voice-id] ADS composite cache key distinguishes noteNumber for shared sample ... [0m[32mok[0m [0m[38;5;245m(139µs)[0m
+[voice-id] sampleID×start (16-bit) pairs never collide ... [0m[32mok[0m [0m[38;5;245m(723µs)[0m
+[0m[38;5;245mrunning 6 tests from ./tests/worklet-hybrid-sustain_test.ts[0m
+hybrid-sustain: forceStopVoice sets killed ... [0m[32mok[0m [0m[38;5;245m(26ms)[0m
+hybrid-sustain: segment enforces voice ceiling (no unlimited pile) ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+hybrid-sustain: pedal ceiling matches voice ceiling (not 32) ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+hybrid-sustain: non-hybrid mode still uses maxPedalVoices=32 ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+hybrid-sustain: noteOff under pedal marks whole noteGroup ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+hybrid-sustain: pedal steal uses graceful release not hard kill ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[0m[38;5;245mrunning 7 tests from ./tests/worklet-pitch-bend_test.ts[0m
+setPitchBend pushes playbackRate to worklet voices ... [0m[32mok[0m [0m[38;5;245m(28ms)[0m
+setPitchBend updates multiple worklet layers on same key ... [0m[32mok[0m [0m[38;5;245m(2ms)[0m
+setPitchBendRange rescale pushes worklet playbackRate ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+bufferSource notes still get setDetune; worklet notes do not need bufferSource ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+player-level setPitchBend (MPE entry) reaches worklet voice ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+CC1 pushes vibrato depth to worklet voices ... [0m[32mok[0m [0m[38;5;245m(7ms)[0m
+CC1 depth stashes before the worklet voice exists ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+[0m[38;5;245mrunning 12 tests from ./tests/worklet_test.ts[0m
+worklet protocol: processor name and voice limit ... [0m[32mok[0m [0m[38;5;245m(23ms)[0m
+worklet protocol: noteOn message shape (Phase 2 fields) ... [0m[32mok[0m [0m[38;5;245m(1ms)[0m
+worklet protocol: setVoiceParams message shape ... [0m[32mok[0m [0m[38;5;245m(132µs)[0m
+cache-strategy: isWorkletCacheMode ... [0m[32mok[0m [0m[38;5;245m(109µs)[0m
+worklet processor source: Phase-2 feature markers present ... [0m[32mok[0m [0m[38;5;245m(240µs)[0m
+worklet processor: createWorkletModuleURL returns blob URL ... [0m[32mok[0m [0m[38;5;245m(975µs)[0m
+WorkletEngine: allocVoiceId is unique and wraps safely ... [0m[32mok[0m [0m[38;5;245m(544µs)[0m
+WorkletEngine: hasSample / loadSample bookkeeping without node ... [0m[32mok[0m [0m[38;5;245m(31ms)[0m
+WorkletEngine: effect sends post per-voice params ... [0m[32mok[0m [0m[38;5;245m(927µs)[0m
+WorkletEngine: noteOn/noteOff/setVoiceParams safe without node ... [0m[32mok[0m [0m[38;5;245m(593µs)[0m
+ensureWorkletEngine on OfflineAudioContext without AudioWorklet fails ... [0m[32mok[0m [0m[38;5;245m(3ms)[0m
+WorkletEngine.ensureStarted fails without full AudioWorklet support ... [0m[32mok[0m [0m[38;5;245m(656µs)[0m
+
+[0m[32mok[0m | 573 passed | 0 failed [0m[38;5;245m(22s)[0m
+
