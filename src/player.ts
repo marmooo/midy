@@ -65,6 +65,70 @@ function triWave(phase: number): number {
   const p = phase - Math.floor(phase);
   return p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4;
 }
+
+// Curve ramps in this file are exponentials of a quantity that moves
+// linearly with the sample index (envelope decay/release, filter
+// attack/decay/release, triangle-LFO factors, vibrato rate). Such a
+// ramp is a geometric progression: value(i + 1) = value(i) * ratio
+// with a constant per-sample ratio, so it can be filled with one
+// multiply per sample instead of Math.pow / Math.exp per sample. The
+// start value and the ratio are computed with the original formula
+// once per segment; float64 accumulation drift over a segment is
+// ~1e-10 relative even for a 10 s ramp, far below Float32 storage.
+function fillGeometricRamp(
+  out: Float32Array,
+  start: number,
+  end: number,
+  startValue: number,
+  ratioPerSample: number,
+): void {
+  let v = startValue;
+  for (let i = start; i < end; i++) {
+    out[i] = v;
+    v *= ratioPerSample;
+  }
+}
+
+// Multiply out[start..end) by exp(logPerUnit * depth * triWave(...)),
+// the shape of the modLFO -> volume / filterFc factors. The triangle
+// is piecewise linear, so the factor is geometric between kinks
+// (phase 0.25 + 0.5k); it is resynced with the direct formula at each
+// kink. Optional clamp bounds apply after the multiply (filter Fc).
+function multiplyTriWaveExpFactor(
+  out: Float32Array,
+  start: number,
+  end: number,
+  depth: number,
+  freqHz: number,
+  delaySec: number,
+  sampleRate: number,
+  logPerUnit: number,
+  clampMin = Number.NEGATIVE_INFINITY,
+  clampMax = Number.POSITIVE_INFINITY,
+): void {
+  const step = 4 * freqHz / sampleRate; // |d(triWave)/di| between kinks
+  let i = start;
+  while (i < end) {
+    const phase = freqHz * (i / sampleRate - delaySec);
+    const p = phase - Math.floor(phase);
+    const rising = p < 0.25 || p >= 0.75;
+    const factor = Math.exp(logPerUnit * depth * triWave(phase));
+    const ratio = Math.exp(
+      logPerUnit * depth * (rising ? step : -step),
+    );
+    // Next kink phase strictly after the current phase.
+    const kinkPhase = 0.25 + 0.5 * (Math.floor((phase - 0.25) / 0.5) + 1);
+    let segEnd = Math.ceil((delaySec + kinkPhase / freqHz) * sampleRate);
+    if (segEnd <= i) segEnd = i + 1;
+    if (segEnd > end) segEnd = end;
+    let v = factor;
+    for (; i < segEnd; i++) {
+      const x = out[i] * v;
+      out[i] = x < clampMin ? clampMin : x > clampMax ? clampMax : x;
+      v *= ratio;
+    }
+  }
+}
 import { TileMixCache, type TileMixEntryInput } from "./tile-mix-cache.ts";
 import { isAudioWorkletUsable, WorkletEngine } from "./worklet-engine.ts";
 import { WORKLET_MAX_VOICES } from "./worklet-protocol.ts";
@@ -3656,13 +3720,14 @@ export class Player<
     if (!voiceParams) {
       // No envelope params: exponential from unity over releaseTailSec.
       const tau = Math.max(1e-4, releaseTailSec * envelopeCurve);
+      const ratio = Math.exp(-1 / (sampleRate * tau));
       for (let c = 0; c < chCount; c++) {
         const src = longBuf.getChannelData(c);
         const dst = out.getChannelData(c);
+        let scale = 1;
         for (let i = reqSamples; i < outLen; i++) {
-          const tRel = (i - reqSamples) / sampleRate;
-          const scale = Math.exp(-tRel / tau);
           dst[i] = (i < src.length ? src[i] : 0) * scale;
+          scale *= ratio;
         }
       }
       return out;
@@ -10910,6 +10975,58 @@ export class Player<
         ? modDepth * triWave(modFreqHz * (t - modDelay))
         : 0) +
       envCentsAt(t);
+    if (envDepth === 0) {
+      // Triangle-only cents are piecewise linear in the sample index,
+      // so the rate factor 2^(cents/1200) is geometric between kinks
+      // (and LFO delay starts). Resync with the direct formula at each
+      // segment boundary; one multiply per sample inside a segment.
+      const curve = rates ??
+        (out && out.length >= length
+          ? out.subarray(0, length)
+          : new Float32Array(length));
+      if (!rates) curve.fill(1);
+      const lfos = [
+        { depth, freqHz, delay },
+        { depth: modDepth, freqHz: modFreqHz, delay: modDelay },
+      ].filter((l) => l.depth !== 0 && l.freqHz > 0);
+      let i = Math.max(
+        0,
+        Math.min(
+          length,
+          Math.ceil(Math.min(...lfos.map((l) => l.delay)) * sampleRate),
+        ),
+      );
+      while (i < length) {
+        const t = i / sampleRate;
+        let slopePerSample = 0; // d(cents)/di inside this segment
+        let segEnd = length;
+        for (const l of lfos) {
+          if (t < l.delay) {
+            segEnd = Math.min(segEnd, Math.ceil(l.delay * sampleRate));
+            continue;
+          }
+          const phase = l.freqHz * (t - l.delay);
+          const p = phase - Math.floor(phase);
+          const rising = p < 0.25 || p >= 0.75;
+          slopePerSample += l.depth * (rising ? 1 : -1) * 4 * l.freqHz /
+            sampleRate;
+          const kinkPhase = 0.25 +
+            0.5 * (Math.floor((phase - 0.25) / 0.5) + 1);
+          segEnd = Math.min(
+            segEnd,
+            Math.ceil((l.delay + kinkPhase / l.freqHz) * sampleRate),
+          );
+        }
+        if (segEnd <= i) segEnd = i + 1;
+        let v = Math.pow(2, centsAt(t) / 1200);
+        const ratio = Math.exp(Math.LN2 / 1200 * slopePerSample);
+        for (; i < segEnd; i++) {
+          curve[i] *= v;
+          v *= ratio;
+        }
+      }
+      return curve;
+    }
     if (rates) {
       for (let i = 0; i < length; i++) {
         const cents = centsAt(i / sampleRate);
@@ -11035,9 +11152,9 @@ export class Player<
     const killStart = capPlay ? Math.max(noteOffTime, capEnd) : Infinity;
     const killEnd = killStart + killSec;
     // Item 4 block-rate: the envelope is constant over delay / hold /
-    // sustain (and over the killed tail), so fill those stretches and
-    // run the per-sample Math.pow / Math.exp only inside the attack /
-    // decay / release ramps, with the same formulas as before. Segment
+    // sustain (and over the killed tail), so fill those stretches; the
+    // decay / release ramps are geometric progressions filled by
+    // recurrence (fillGeometricRamp) with the same formulas. Segment
     // boundaries are sample indices of the same time comparisons, so a
     // boundary sample may land one index either way when it is not
     // sample-aligned; the ramp formulas are continuous there, so the
@@ -11057,11 +11174,18 @@ export class Player<
       gains[i] = attackVolume * frac;
     }
     if (h1 > a1) gains.fill(attackVolume, a1, h1);
-    for (let i = h1; i < dec1; i++) {
-      const t = i * invSr;
-      const frac = decayDur > 0 ? (t - holdEnd) / decayDur : 1;
-      gains[i] = attackVolume *
-        Math.pow(sustainVolume / attackVolume, frac);
+    if (dec1 > h1) {
+      // Geometric ramp (see fillGeometricRamp): the decay formula is
+      // attackVolume * R^((t - holdEnd) / decayDur), t = i / sampleRate.
+      const ratio = sustainVolume / attackVolume;
+      fillGeometricRamp(
+        gains,
+        h1,
+        dec1,
+        attackVolume *
+          Math.pow(ratio, (h1 * invSr - holdEnd) / decayDur),
+        Math.pow(ratio, invSr / decayDur),
+      );
     }
     if (relStart > dec1) gains.fill(sustainVolume, dec1, relStart);
     // Release: exponential decay, then (when capped) a linear kill to 0.
@@ -11069,19 +11193,25 @@ export class Player<
       if (timeConstant <= 0 || gainAtNoteOff === 0) {
         gains.fill(0, relStart, length);
       } else if (!capPlay) {
-        for (let i = relStart; i < length; i++) {
-          const t = i * invSr;
-          gains[i] = gainAtNoteOff *
-            Math.exp(-(t - noteOffTime) / timeConstant);
-        }
+        fillGeometricRamp(
+          gains,
+          relStart,
+          length,
+          gainAtNoteOff *
+            Math.exp(-(relStart * invSr - noteOffTime) / timeConstant),
+          Math.exp(-invSr / timeConstant),
+        );
       } else {
         const k1 = Math.max(relStart, idx(killStart));
         const k2 = Math.max(k1, idx(killEnd));
-        for (let i = relStart; i < k1; i++) {
-          const t = i * invSr;
-          gains[i] = gainAtNoteOff *
-            Math.exp(-(t - noteOffTime) / timeConstant);
-        }
+        fillGeometricRamp(
+          gains,
+          relStart,
+          k1,
+          gainAtNoteOff *
+            Math.exp(-(relStart * invSr - noteOffTime) / timeConstant),
+          Math.exp(-invSr / timeConstant),
+        );
         const g0 = gainAtNoteOff *
           Math.exp(-(killStart - noteOffTime) / timeConstant);
         for (let i = k1; i < k2; i++) {
@@ -11095,11 +11225,18 @@ export class Player<
       const f = this.centToHz(voiceParams.freqModLFO ?? 0);
       const d = voiceParams.delayModLFO ?? 0;
       if (f > 0) {
-        for (let i = Math.ceil(d * sampleRate); i < length; i++) {
-          const cb = (voiceParams.modLfoToVolume ?? 0) *
-            triWave(f * (i / sampleRate - d));
-          gains[i] *= Math.pow(10, -cb / 200);
-        }
+        // 10^(-cb/200) with cb = depth * triWave(...) is
+        // exp(-depth * triWave * ln(10)/200): geometric between kinks.
+        multiplyTriWaveExpFactor(
+          gains,
+          Math.max(0, Math.ceil(d * sampleRate)),
+          length,
+          voiceParams.modLfoToVolume ?? 0,
+          f,
+          d,
+          sampleRate,
+          -Math.LN10 / 200,
+        );
       }
     }
     if (mode3End !== Infinity) {
@@ -11176,8 +11313,8 @@ export class Player<
     }
 
     // Item 4 block-rate: fill the constant stretches (delay / hold /
-    // sustain / settled release) and run the per-sample Math.pow only
-    // inside the attack / decay / release ramps, with the same formulas.
+    // sustain / settled release); attack / decay / release ramps are
+    // geometric progressions filled by recurrence (fillGeometricRamp).
     // Segment boundaries are sample indices of the same time comparisons
     // (see computeAdsrVolumeGains); the ramps are continuous there.
     const idx = (t: number): number =>
@@ -11188,20 +11325,35 @@ export class Player<
     const h1 = Math.min(relStart, idx(holdEnd));
     const dec1 = Math.min(relStart, idx(decayEnd));
     if (d1 > 0) freqs.fill(baseFreq, 0, d1);
-    for (let i = d1; i < a1; i++) {
-      const t = i * invSr;
-      const frac = attackDur > 0 ? (t - delay) / attackDur : 1;
-      freqs[i] = baseFreq <= 0
-        ? peekFreq
-        : baseFreq * Math.pow(peekFreq / baseFreq, frac);
+    if (a1 > d1) {
+      if (baseFreq <= 0) {
+        freqs.fill(peekFreq, d1, a1);
+      } else {
+        // Geometric ramp: baseFreq * R^((t - delay) / attackDur).
+        const ratio = peekFreq / baseFreq;
+        fillGeometricRamp(
+          freqs,
+          d1,
+          a1,
+          baseFreq * Math.pow(ratio, (d1 * invSr - delay) / attackDur),
+          Math.pow(ratio, invSr / attackDur),
+        );
+      }
     }
     if (h1 > a1) freqs.fill(peekFreq, a1, h1);
-    for (let i = h1; i < dec1; i++) {
-      const t = i * invSr;
-      const frac = decayDur > 0 ? (t - holdEnd) / decayDur : 1;
-      freqs[i] = peekFreq <= 0
-        ? sustainFreq
-        : peekFreq * Math.pow(sustainFreq / peekFreq, frac);
+    if (dec1 > h1) {
+      if (peekFreq <= 0) {
+        freqs.fill(sustainFreq, h1, dec1);
+      } else {
+        const ratio = sustainFreq / peekFreq;
+        fillGeometricRamp(
+          freqs,
+          h1,
+          dec1,
+          peekFreq * Math.pow(ratio, (h1 * invSr - holdEnd) / decayDur),
+          Math.pow(ratio, invSr / decayDur),
+        );
+      }
     }
     if (relStart > dec1) freqs.fill(sustainFreq, dec1, relStart);
     if (relStart < length && noteOffTime != null) {
@@ -11213,11 +11365,16 @@ export class Player<
           relStart,
           Math.min(length, idx(noteOffTime + releaseDur)),
         );
-        for (let i = relStart; i < r1; i++) {
-          const t = i * invSr;
-          const frac = Math.min(1, (t - noteOffTime) / releaseDur);
-          freqs[i] = freqAtNoteOff *
-            Math.pow(baseFreq / freqAtNoteOff, frac);
+        if (r1 > relStart) {
+          const ratio = baseFreq / freqAtNoteOff;
+          fillGeometricRamp(
+            freqs,
+            relStart,
+            r1,
+            freqAtNoteOff *
+              Math.pow(ratio, (relStart * invSr - noteOffTime) / releaseDur),
+            Math.pow(ratio, invSr / releaseDur),
+          );
         }
         if (length > r1) freqs.fill(baseFreq, r1, length);
       }
@@ -11228,13 +11385,20 @@ export class Player<
       const f = this.centToHz(voiceParams.freqModLFO ?? 0);
       const d = voiceParams.delayModLFO ?? 0;
       if (f > 0) {
-        for (let i = Math.ceil(d * sampleRate); i < length; i++) {
-          const cents = (voiceParams.modLfoToFilterFc ?? 0) *
-            triWave(f * (i / sampleRate - d));
-          freqs[i] = this.clampCutoffFrequency(
-            freqs[i] * Math.pow(2, cents / 1200),
-          );
-        }
+        // 2^(cents/1200), cents = depth * triWave(...): geometric
+        // between kinks; clamp bounds match clampCutoffFrequency.
+        multiplyTriWaveExpFactor(
+          freqs,
+          Math.max(0, Math.ceil(d * sampleRate)),
+          length,
+          voiceParams.modLfoToFilterFc ?? 0,
+          f,
+          d,
+          sampleRate,
+          Math.LN2 / 1200,
+          20,
+          20000,
+        );
       }
     }
     return freqs;
