@@ -31,7 +31,22 @@ function isDetached(arr: Float32Array): boolean {
   return arr.byteLength === 0;
 }
 
+function sharedFloat32(src: Float32Array): Float32Array {
+  // SAB-backed copy: postMessage shares it with every worker at no
+  // copy cost, so parallel mix parts stop paying per-worker source
+  // registration clones. Falls back to a plain slice without SAB
+  // (no cross-origin isolation).
+  if (typeof SharedArrayBuffer !== "undefined") {
+    const out = new Float32Array(new SharedArrayBuffer(src.byteLength));
+    out.set(src);
+    return out;
+  }
+  return src.slice();
+}
+
 export class MixPcmCache {
+  /** Allocate PCM in SharedArrayBuffer when available. */
+  useSharedPcm = true;
   /** Strong keys: same lifetime as simpleNoteBufferCache entries. */
   private readonly map = new Map<AudioBuffer, MixPcmChannels>();
 
@@ -62,9 +77,13 @@ export class MixPcmCache {
     if (existing && !isDetached(existing.left)) {
       return existing;
     }
-    const left = buf.getChannelData(0).slice();
+    const left = this.useSharedPcm
+      ? sharedFloat32(buf.getChannelData(0))
+      : buf.getChannelData(0).slice();
     const right = buf.numberOfChannels > 1
-      ? buf.getChannelData(1).slice()
+      ? (this.useSharedPcm
+        ? sharedFloat32(buf.getChannelData(1))
+        : buf.getChannelData(1).slice())
       : undefined;
     const entry: MixPcmChannels = { left, right };
     this.map.set(buf, entry);
@@ -101,6 +120,14 @@ export class MixPcmCache {
    */
   takeForTransfer(buf: AudioBuffer, copyLen: number): MixPcmChannels {
     const full = this.ensure(buf);
+    // SAB PCM is shared, never transferred or detached: hand out the
+    // cached arrays and keep the slot.
+    if (
+      typeof SharedArrayBuffer !== "undefined" &&
+      full.left.buffer instanceof SharedArrayBuffer
+    ) {
+      return full;
+    }
     const fullLen = full.left.length;
     if (copyLen >= fullLen) {
       // Full-length zero-copy: hand off ownership.

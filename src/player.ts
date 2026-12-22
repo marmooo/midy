@@ -995,6 +995,13 @@ export class Player<
    * Applied to BakeWorkerPool.useSharedSourceMix on getBakeWorkerPool().
    */
   useSharedSourceMix: boolean = true;
+  /**
+   * Mix source PCM in SharedArrayBuffer (when cross-origin
+   * isolated): workers share one copy instead of per-worker
+   * registration clones, so parallel mix parts scale. Set false
+   * for A/B benches. Applied to mixPcmCache in getBakeWorkerPool.
+   */
+  useSharedSourcePcm: boolean = true;
 
   /**
    * During live playback, only offload tile mix to the worker when the tile
@@ -9554,6 +9561,7 @@ export class Player<
     BakeWorkerPool.preferSharedDest = this.useSharedDestMix;
     // Source PCM sharing: register once per worker, reference by id after.
     this.bakeWorkerPool.useSharedSourceMix = this.useSharedSourceMix;
+    this.mixPcmCache.useSharedPcm = this.useSharedSourcePcm;
     return this.bakeWorkerPool;
   }
 
