@@ -972,7 +972,7 @@ export class Player<
    * liveColdMiss 383; parts=2 34.2 / 315; parts=4 44.9 / 387. Default 2;
    * 0 = auto (up to pool size). Applied on getBakeWorkerPool().
    */
-  mixParallelMaxPartsNoSharedDest: number = 1;
+  mixParallelMaxPartsNoSharedDest: number = 2;
 
   /**
    * When true (default), tile time-split mix may write a SharedArrayBuffer
@@ -1002,13 +1002,25 @@ export class Player<
    * for A/B benches. Applied to mixPcmCache in getBakeWorkerPool.
    */
   useSharedSourcePcm: boolean = true;
+  /**
+   * Prefer the worker already holding a tile's source PCM for mix
+   * jobs (registration clones once per pool, not per worker).
+   * Set false for A/B benches.
+   */
+  useWorkerMixAffinity: boolean = true;
+  /**
+   * Max tiles per mixBatch postMessage. Larger batches cut
+   * per-tile residual/post overhead but delay the first tile in
+   * the batch. Default 16.
+   */
+  mixBatchMaxTiles: number = 16;
 
   /**
    * During live playback, only offload tile mix to the worker when the tile
    * has at least this many entries. Smaller tiles mix on main (sync).
    * 0 = fall back to workerMixMinEntries. Default 12.
    */
-  workerMixMinEntriesLive: number = 24;
+  workerMixMinEntriesLive: number = 8;
   /** Diag: live mix path decisions this run. */
   liveMixOnMainCount: number = 0;
   liveMixWorkerCount: number = 0;
@@ -9567,6 +9579,7 @@ export class Player<
     // Source PCM sharing: register once per worker, reference by id after.
     this.bakeWorkerPool.useSharedSourceMix = this.useSharedSourceMix;
     this.mixPcmCache.useSharedPcm = this.useSharedSourcePcm;
+    this.bakeWorkerPool.useWorkerMixAffinity = this.useWorkerMixAffinity;
     return this.bakeWorkerPool;
   }
 
@@ -9606,7 +9619,7 @@ export class Player<
   protected async flushPendingMixBatches(): Promise<void> {
     if (this.mixBatchFlushing) return;
     this.mixBatchFlushing = true;
-    const max = BakeWorkerPool.MAX_TILES_PER_MIX_BATCH;
+    const max = Math.max(1, this.mixBatchMaxTiles | 0);
     try {
       while (this.mixBatchQueue.length > 0) {
         const take = Math.min(max, this.mixBatchQueue.length);

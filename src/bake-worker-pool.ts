@@ -1026,6 +1026,15 @@ export class BakeWorkerPool {
   useSharedSourceMix = true;
 
   /**
+   * Prefer the free worker that already holds the most of a mix
+   * job's source PCM, so registration clones happen once per pool
+   * instead of once per worker. Matters without SAB, where source
+   * PCM crosses postMessage by structured clone.
+   * Set from Player.useWorkerMixAffinity via getBakeWorkerPool().
+   */
+  useWorkerMixAffinity = true;
+
+  /**
    * Max resident source bytes per worker. New sources beyond the cap fall
    * back to inline PCM (current behavior) so memory cannot grow without
    * bound. 512MB is generous for a song's distinct note buffers; the
@@ -1435,23 +1444,55 @@ export class BakeWorkerPool {
    * Dequeue the oldest highest-priority job (mix before bake).
    * Linear scan is fine: queue depth is typically single-digit.
    */
-  private dequeueNext(): QueuedJob | undefined {
+
+  /** Bytes of this job's source PCM the worker already holds. */
+  // deno-lint-ignore no-explicit-any
+  private affinityScore(request: any, workerIdx: number): number {
+    if (!this.useWorkerMixAffinity || !request?.__mixJob) return 0;
+    const has = this.workerSourceIds[workerIdx];
+    if (!has || has.size === 0) return 0;
+    let score = 0;
+    const seen = new Set<ArrayBuffer>();
+    const visit = (entries: MixSourceEntry[] | undefined) => {
+      if (!entries) return;
+      for (const e of entries) {
+        const buf = e.left.buffer as ArrayBuffer;
+        if (seen.has(buf)) continue;
+        seen.add(buf);
+        const id = this.sourceIds.get(buf);
+        if (id !== undefined && has.has(id)) score += e.left.byteLength;
+      }
+    };
+    visit(request.entries);
+    if (request.jobs) { for (const j of request.jobs) visit(j.entries); }
+    return score;
+  }
+
+  private dequeueNext(worker?: Worker): QueuedJob | undefined {
     const q = this.queue;
     if (q.length === 0) return undefined;
-    let best = 0;
     let bestPri = q[0].priority;
     for (let i = 1; i < q.length; i++) {
-      if (q[i].priority < bestPri) {
-        best = i;
-        bestPri = q[i].priority;
-        if (bestPri === 0) break; // cannot beat mix priority
+      if (q[i].priority < bestPri) bestPri = q[i].priority;
+    }
+    let best = q.findIndex((j) => j.priority === bestPri);
+    if (worker) {
+      const wi = Math.max(0, this.workers.indexOf(worker));
+      let bestScore = -1;
+      for (let i = 0; i < q.length; i++) {
+        if (q[i].priority !== bestPri) continue;
+        const score = this.affinityScore(q[i].request, wi);
+        if (score > bestScore) {
+          bestScore = score;
+          best = i;
+        }
       }
     }
     return q.splice(best, 1)[0];
   }
 
   private releaseWorker(worker: Worker): void {
-    const next = this.dequeueNext();
+    const next = this.dequeueNext(worker);
     if (next) {
       next.worker = worker;
       this.postToWorker(worker, next.request, next.transfer, next.pending);
@@ -1471,7 +1512,20 @@ export class BakeWorkerPool {
         enqueuedAt: performance.now(),
       };
       this.pendingById.set(id, pending);
-      const free = this.free.pop();
+      let free: Worker | undefined;
+      if (this.free.length > 0) {
+        let bestIdx = this.free.length - 1;
+        let bestScore = -1;
+        for (let i = 0; i < this.free.length; i++) {
+          const wi = Math.max(0, this.workers.indexOf(this.free[i]));
+          const score = this.affinityScore(request, wi);
+          if (score > bestScore) {
+            bestScore = score;
+            bestIdx = i;
+          }
+        }
+        free = this.free.splice(bestIdx, 1)[0];
+      }
       if (free) {
         this.postToWorker(free, request, transfer, pending);
       } else {
