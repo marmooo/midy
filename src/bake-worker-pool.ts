@@ -180,6 +180,9 @@ function wasmMix(destLen, destChCount, entries) {
 // rateMultipliers are shared across channels and are copied once.
 // Returns null when WASM render is unavailable (old binary) or throws,
 // so the caller falls back to the JS loop.
+function allocDest(len) {
+  return new Float32Array(len);
+}
 function wasmRenderSample(p) {
   if (!__wasmReady || !__wasmRenderReady) return null;
   var e = __wasmExports;
@@ -225,8 +228,16 @@ function wasmRenderSample(p) {
   for (i = 0; i < destChCount; i++) {
     var dst = new Float32Array(destLen);
     dst.set(new Float32Array(__wasmMemory.buffer, destPtrs[i], destLen));
-    out.push(dst);
-    transfer.push(dst.buffer);
+    // Per-sample writes into SAB are slow in browsers; render plain
+    // and bulk-copy into SAB once at the end.
+    var shared = allocDest(destLen);
+    if (shared.buffer instanceof ArrayBuffer) {
+      out.push(dst);
+      transfer.push(dst.buffer);
+    } else {
+      shared.set(dst);
+      out.push(shared);
+    }
   }
   return { channels: out, transfer: transfer };
 }
@@ -622,8 +633,16 @@ function renderOneSample(p) {
       var step = useRateCurve ? baseStep * rateMultipliers[i] : baseStep;
       srcPos += step;
     }
-    out.push(dst);
-    transfer.push(dst.buffer);
+    // Per-sample writes into SAB are slow in browsers; render plain
+    // and bulk-copy into SAB once at the end.
+    var shared = allocDest(destLen);
+    if (shared.buffer instanceof ArrayBuffer) {
+      out.push(dst);
+      transfer.push(dst.buffer);
+    } else {
+      shared.set(dst);
+      out.push(shared);
+    }
   }
   return { channels: out, transfer: transfer };
 }

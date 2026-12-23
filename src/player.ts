@@ -5679,6 +5679,11 @@ export class Player<
             `mixSum=${this.chunkBakeMixSumMs.toFixed(0)}ms ` +
             `oacSum=${this.chunkBakeOacSumMs.toFixed(0)}ms`,
         );
+        console.log(
+          `[midy] mix-pcm-ensure | count=${this.mixPcmCache.ensureCount} ` +
+            `bytes=${(this.mixPcmCache.ensureBytes / 1e6).toFixed(1)}MB ` +
+            `ensureMs=${this.mixPcmCache.ensureMs.toFixed(0)}ms`,
+        );
         const n = this.simpleBakeDetailNotes;
         if (n > 0) {
           const env = this.simpleBakeEnvSumMs;
@@ -9960,7 +9965,8 @@ export class Player<
 
     if (this.simpleNoteCache && cacheKey) {
       this.simpleNoteBufferCache.set(cacheKey, out);
-      this.mixPcmCache.ensure(out);
+      // mix PCM is ensured lazily at worker-mix prepare;
+      // eager ensure copied ~1GB on main for main-mix tiles.
       this.noteCacheTouchPeakSizes();
     }
     this.noteCacheRecordSimpleMiss();
@@ -13296,7 +13302,8 @@ export class Player<
         ? await this.renderEntryAudioBufferUngated(bakeN, bakeChannelMix)
         : await this.renderEntryAudioBuffer(bakeN, bakeChannelMix);
       this.simpleNoteBufferCache.set(key, buffer);
-      this.mixPcmCache.ensure(buffer);
+      // mix PCM is ensured lazily at worker-mix prepare;
+      // eager ensure copied ~1GB on main for main-mix tiles.
       this.noteCacheTouchPeakSizes();
       return buffer;
     })();
@@ -13517,7 +13524,8 @@ export class Player<
 
     const finishJob = (job: Job, buffer: AudioBuffer) => {
       this.simpleNoteBufferCache.set(job.miss.key, buffer);
-      this.mixPcmCache.ensure(buffer);
+      // mix PCM is ensured lazily at worker-mix prepare;
+      // eager ensure copied ~1GB on main for main-mix tiles.
       this.noteCacheTouchPeakSizes();
       const waiters = resolveMap.get(job.miss.key);
       if (waiters) waiters.resolve(buffer);
@@ -13537,6 +13545,14 @@ export class Player<
       if (!bakeChannelMix) {
         buffer = this.createEmptyBuffer(1, job.length, job.sampleRate);
         buffer.copyToChannel(mono as Float32Array<ArrayBuffer>, 0);
+        // Worker dest is SAB-backed: adopt as mix PCM, no ensure copy.
+        if (
+          this.useSharedSourcePcm &&
+          typeof SharedArrayBuffer !== "undefined" &&
+          mono.buffer instanceof SharedArrayBuffer
+        ) {
+          this.mixPcmCache.setOwned(buffer, mono);
+        }
       } else {
         buffer = this.createEmptyBuffer(2, job.length, job.sampleRate);
         const left = buffer.getChannelData(0);
@@ -13602,7 +13618,19 @@ export class Player<
           job.params.filterFreqs,
           job.params.filterQ,
         );
-        monos[k] = body.getChannelData(0).slice();
+        const rendered = body.getChannelData(0);
+        if (
+          this.useSharedSourcePcm &&
+          typeof SharedArrayBuffer !== "undefined"
+        ) {
+          const shared = new Float32Array(
+            new SharedArrayBuffer(rendered.byteLength),
+          );
+          shared.set(rendered);
+          monos[k] = shared;
+        } else {
+          monos[k] = rendered.slice();
+        }
       }
       return monos;
     };

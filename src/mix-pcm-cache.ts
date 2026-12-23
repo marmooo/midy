@@ -47,6 +47,10 @@ function sharedFloat32(src: Float32Array): Float32Array {
 export class MixPcmCache {
   /** Allocate PCM in SharedArrayBuffer when available. */
   useSharedPcm = true;
+  /** Diag: main-thread time copying AudioBuffer -> SAB in ensure. */
+  ensureMs = 0;
+  ensureBytes = 0;
+  ensureCount = 0;
   /** Strong keys: same lifetime as simpleNoteBufferCache entries. */
   private readonly map = new Map<AudioBuffer, MixPcmChannels>();
 
@@ -77,6 +81,7 @@ export class MixPcmCache {
     if (existing && !isDetached(existing.left)) {
       return existing;
     }
+    const t0 = performance.now();
     const left = this.useSharedPcm
       ? sharedFloat32(buf.getChannelData(0))
       : buf.getChannelData(0).slice();
@@ -85,6 +90,9 @@ export class MixPcmCache {
         ? sharedFloat32(buf.getChannelData(1))
         : buf.getChannelData(1).slice())
       : undefined;
+    this.ensureMs += performance.now() - t0;
+    this.ensureBytes += left.byteLength + (right?.byteLength ?? 0);
+    this.ensureCount++;
     const entry: MixPcmChannels = { left, right };
     this.map.set(buf, entry);
     this.pendingRestore.delete(buf);
