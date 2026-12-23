@@ -557,7 +557,100 @@ function handleMixBatch(msg) {
   );
 }
 
+function buildGainsFromSpec(spec, length, sampleRate) {
+  var gains = new Float32Array(length);
+  var invSr = 1 / sampleRate;
+  function idx(t) { return Math.max(0, Math.min(length, Math.ceil(t * sampleRate))); }
+  function ramp(start, end, first, ratio) {
+    var v = first;
+    for (var i = start; i < end; i++) { gains[i] = v; v *= ratio; }
+  }
+  var relStart = idx(spec.noteOffTime);
+  var d1 = Math.min(relStart, idx(spec.delay));
+  var a1 = Math.min(relStart, idx(spec.attackEnd));
+  var h1 = Math.min(relStart, idx(spec.holdEnd));
+  var dec1 = Math.min(relStart, idx(spec.decayEnd));
+  if (d1 > 0) gains.fill(0, 0, d1);
+  for (var i = d1; i < a1; i++) {
+    var frac = spec.attackDur > 0 ? (i * invSr - spec.delay) / spec.attackDur : 1;
+    gains[i] = spec.attackVolume * frac;
+  }
+  if (h1 > a1) gains.fill(spec.attackVolume, a1, h1);
+  if (dec1 > h1) {
+    var ratio = spec.sustainVolume / spec.attackVolume;
+    ramp(h1, dec1,
+      spec.attackVolume * Math.pow(ratio, (h1 * invSr - spec.holdEnd) / spec.decayDur),
+      Math.pow(ratio, invSr / spec.decayDur));
+  }
+  if (relStart > dec1) gains.fill(spec.sustainVolume, dec1, relStart);
+  if (relStart < length) {
+    if (spec.timeConstant <= 0 || spec.gainAtNoteOff === 0) {
+      gains.fill(0, relStart, length);
+    } else {
+      ramp(relStart, length,
+        spec.gainAtNoteOff * Math.exp(-(relStart * invSr - spec.noteOffTime) / spec.timeConstant),
+        Math.exp(-invSr / spec.timeConstant));
+    }
+  }
+  return gains;
+}
+
+function buildFilterFreqsFromSpec(spec, length, sampleRate) {
+  var freqs = new Float32Array(length);
+  var invSr = 1 / sampleRate;
+  function idx(t) { return Math.max(0, Math.min(length, Math.ceil(t * sampleRate))); }
+  function ramp(start, end, first, ratio) {
+    var v = first;
+    for (var i = start; i < end; i++) { freqs[i] = v; v *= ratio; }
+  }
+  var relStart = idx(spec.noteOffTime);
+  var d1 = Math.min(relStart, idx(spec.delay));
+  var a1 = Math.min(relStart, idx(spec.attackEnd));
+  var h1 = Math.min(relStart, idx(spec.holdEnd));
+  var dec1 = Math.min(relStart, idx(spec.decayEnd));
+  if (d1 > 0) freqs.fill(spec.baseFreq, 0, d1);
+  if (a1 > d1) {
+    if (spec.baseFreq <= 0) freqs.fill(spec.peekFreq, d1, a1);
+    else {
+      var ratio = spec.peekFreq / spec.baseFreq;
+      ramp(d1, a1, spec.baseFreq * Math.pow(ratio, (d1 * invSr - spec.delay) / spec.attackDur),
+        Math.pow(ratio, invSr / spec.attackDur));
+    }
+  }
+  if (h1 > a1) freqs.fill(spec.peekFreq, a1, h1);
+  if (dec1 > h1) {
+    if (spec.peekFreq <= 0) freqs.fill(spec.sustainFreq, h1, dec1);
+    else {
+      var ratio2 = spec.sustainFreq / spec.peekFreq;
+      ramp(h1, dec1, spec.peekFreq * Math.pow(ratio2, (h1 * invSr - spec.holdEnd) / spec.decayDur),
+        Math.pow(ratio2, invSr / spec.decayDur));
+    }
+  }
+  if (relStart > dec1) freqs.fill(spec.sustainFreq, dec1, relStart);
+  if (relStart < length) {
+    if (spec.releaseDur <= 0 || spec.freqAtNoteOff <= 0) {
+      freqs.fill(spec.baseFreq, relStart, length);
+    } else {
+      var r1 = Math.max(relStart, Math.min(length, idx(spec.noteOffTime + spec.releaseDur)));
+      if (r1 > relStart) {
+        var ratio3 = spec.baseFreq / spec.freqAtNoteOff;
+        ramp(relStart, r1,
+          spec.freqAtNoteOff * Math.pow(ratio3, (relStart * invSr - spec.noteOffTime) / spec.releaseDur),
+          Math.pow(ratio3, invSr / spec.releaseDur));
+      }
+      if (length > r1) freqs.fill(spec.baseFreq, r1, length);
+    }
+  }
+  return freqs;
+}
+
 function renderOneSample(p) {
+  if (!p.gains && p.gainSpec) {
+    p.gains = buildGainsFromSpec(p.gainSpec, p.destLen | 0, p.destRate);
+  }
+  if (!p.filterFreqs && p.filterSpec) {
+    p.filterFreqs = buildFilterFreqsFromSpec(p.filterSpec, p.destLen | 0, p.destRate);
+  }
   // Prefer WASM for longer notes (copy-in/out overhead otherwise dominates,
   // same 2048 threshold as wasmMix). Any failure falls back to the JS loop.
   if (__wasmReady && __wasmRenderReady && (p.destLen | 0) >= 2048) {
@@ -826,8 +919,37 @@ export type RenderSampleParams = {
   loopStartSrc: number;
   loopEndSrc: number;
   startOffsetSrc: number;
-  gains: Float32Array;
-  filterFreqs: Float32Array | null;
+  gains?: Float32Array;
+  /** Volume-envelope spec; worker builds the gain curve from it. */
+  gainSpec?: {
+    attackVolume: number;
+    sustainVolume: number;
+    delay: number;
+    attackEnd: number;
+    holdEnd: number;
+    decayEnd: number;
+    decayDur: number;
+    attackDur: number;
+    noteOffTime: number;
+    timeConstant: number;
+    gainAtNoteOff: number;
+  };
+  filterFreqs?: Float32Array | null;
+  /** Filter-frequency spec; worker builds the curve from it. */
+  filterSpec?: {
+    baseFreq: number;
+    peekFreq: number;
+    sustainFreq: number;
+    delay: number;
+    attackEnd: number;
+    holdEnd: number;
+    decayEnd: number;
+    decayDur: number;
+    attackDur: number;
+    releaseDur: number;
+    noteOffTime: number;
+    freqAtNoteOff: number;
+  };
   filterQ: number;
   /**
    * Optional per-destination-sample rate multipliers (almost-simple pitch
@@ -2164,11 +2286,13 @@ export class BakeWorkerPool {
       }
       return ch.slice();
     });
-    const gains = useTransferable ? params.gains : params.gains.slice();
-    if (useTransferable && params.gains.buffer.byteLength > 0) {
-      transfer.push(params.gains.buffer);
+    const gains = params.gains
+      ? (useTransferable ? params.gains : params.gains.slice())
+      : undefined;
+    if (useTransferable && gains && gains.buffer.byteLength > 0) {
+      transfer.push(gains.buffer);
     }
-    let filterFreqs: Float32Array | null = params.filterFreqs;
+    let filterFreqs: Float32Array | null = params.filterFreqs ?? null;
     if (filterFreqs) {
       if (useTransferable) {
         if (filterFreqs.buffer.byteLength > 0) {
@@ -2209,6 +2333,8 @@ export class BakeWorkerPool {
         loopEndSrc: params.loopEndSrc,
         startOffsetSrc: params.startOffsetSrc,
         gains,
+        gainSpec: params.gainSpec,
+        filterSpec: params.filterSpec,
         filterFreqs,
         filterQ: params.filterQ,
         rateMultipliers,
@@ -2257,11 +2383,13 @@ export class BakeWorkerPool {
         }
         return ch.slice();
       });
-      const gains = useTransferable ? params.gains : params.gains.slice();
-      if (useTransferable && params.gains.buffer.byteLength > 0) {
-        transfer.push(params.gains.buffer);
+      const gains = params.gains
+        ? (useTransferable ? params.gains : params.gains.slice())
+        : undefined;
+      if (useTransferable && gains && gains.buffer.byteLength > 0) {
+        transfer.push(gains.buffer);
       }
-      let filterFreqs: Float32Array | null = params.filterFreqs;
+      let filterFreqs: Float32Array | null = params.filterFreqs ?? null;
       if (filterFreqs) {
         if (useTransferable) {
           if (filterFreqs.buffer.byteLength > 0) {
@@ -2296,6 +2424,8 @@ export class BakeWorkerPool {
         loopEndSrc: params.loopEndSrc,
         startOffsetSrc: params.startOffsetSrc,
         gains,
+        gainSpec: params.gainSpec,
+        filterSpec: params.filterSpec,
         filterFreqs,
         filterQ: params.filterQ,
         rateMultipliers,

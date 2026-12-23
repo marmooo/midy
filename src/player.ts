@@ -89,6 +89,135 @@ function fillGeometricRamp(
   }
 }
 
+// Build a volume-envelope gain curve from its spec. Mirrors the
+// worker-side buildGainsFromSpec in bake-worker-pool.ts; used when a
+// note with a gainSpec renders on the main thread instead.
+function buildGainCurveFromSpec(
+  spec: NonNullable<RenderSampleParams["gainSpec"]>,
+  length: number,
+  sampleRate: number,
+): Float32Array {
+  const gains = new Float32Array(length);
+  const invSr = 1 / sampleRate;
+  const idx = (t: number) =>
+    Math.max(0, Math.min(length, Math.ceil(t * sampleRate)));
+  const relStart = idx(spec.noteOffTime);
+  const d1 = Math.min(relStart, idx(spec.delay));
+  const a1 = Math.min(relStart, idx(spec.attackEnd));
+  const h1 = Math.min(relStart, idx(spec.holdEnd));
+  const dec1 = Math.min(relStart, idx(spec.decayEnd));
+  if (d1 > 0) gains.fill(0, 0, d1);
+  for (let i = d1; i < a1; i++) {
+    const frac = spec.attackDur > 0
+      ? (i * invSr - spec.delay) / spec.attackDur
+      : 1;
+    gains[i] = spec.attackVolume * frac;
+  }
+  if (h1 > a1) gains.fill(spec.attackVolume, a1, h1);
+  if (dec1 > h1) {
+    const ratio = spec.sustainVolume / spec.attackVolume;
+    fillGeometricRamp(
+      gains,
+      h1,
+      dec1,
+      spec.attackVolume *
+        Math.pow(ratio, (h1 * invSr - spec.holdEnd) / spec.decayDur),
+      Math.pow(ratio, invSr / spec.decayDur),
+    );
+  }
+  if (relStart > dec1) gains.fill(spec.sustainVolume, dec1, relStart);
+  if (relStart < length) {
+    if (spec.timeConstant <= 0 || spec.gainAtNoteOff === 0) {
+      gains.fill(0, relStart, length);
+    } else {
+      fillGeometricRamp(
+        gains,
+        relStart,
+        length,
+        spec.gainAtNoteOff *
+          Math.exp(-(relStart * invSr - spec.noteOffTime) / spec.timeConstant),
+        Math.exp(-invSr / spec.timeConstant),
+      );
+    }
+  }
+  return gains;
+}
+
+// Build a filter-frequency curve from its spec. Mirrors the
+// worker-side buildFilterFreqsFromSpec in bake-worker-pool.ts.
+function buildFilterCurveFromSpec(
+  spec: NonNullable<RenderSampleParams["filterSpec"]>,
+  length: number,
+  sampleRate: number,
+): Float32Array {
+  const freqs = new Float32Array(length);
+  const invSr = 1 / sampleRate;
+  const idx = (t: number) =>
+    Math.max(0, Math.min(length, Math.ceil(t * sampleRate)));
+  const relStart = idx(spec.noteOffTime);
+  const d1 = Math.min(relStart, idx(spec.delay));
+  const a1 = Math.min(relStart, idx(spec.attackEnd));
+  const h1 = Math.min(relStart, idx(spec.holdEnd));
+  const dec1 = Math.min(relStart, idx(spec.decayEnd));
+  if (d1 > 0) freqs.fill(spec.baseFreq, 0, d1);
+  if (a1 > d1) {
+    if (spec.baseFreq <= 0) freqs.fill(spec.peekFreq, d1, a1);
+    else {
+      const ratio = spec.peekFreq / spec.baseFreq;
+      fillGeometricRamp(
+        freqs,
+        d1,
+        a1,
+        spec.baseFreq *
+          Math.pow(ratio, (d1 * invSr - spec.delay) / spec.attackDur),
+        Math.pow(ratio, invSr / spec.attackDur),
+      );
+    }
+  }
+  if (h1 > a1) freqs.fill(spec.peekFreq, a1, h1);
+  if (dec1 > h1) {
+    if (spec.peekFreq <= 0) freqs.fill(spec.sustainFreq, h1, dec1);
+    else {
+      const ratio = spec.sustainFreq / spec.peekFreq;
+      fillGeometricRamp(
+        freqs,
+        h1,
+        dec1,
+        spec.peekFreq *
+          Math.pow(ratio, (h1 * invSr - spec.holdEnd) / spec.decayDur),
+        Math.pow(ratio, invSr / spec.decayDur),
+      );
+    }
+  }
+  if (relStart > dec1) freqs.fill(spec.sustainFreq, dec1, relStart);
+  if (relStart < length) {
+    if (spec.releaseDur <= 0 || spec.freqAtNoteOff <= 0) {
+      freqs.fill(spec.baseFreq, relStart, length);
+    } else {
+      const r1 = Math.max(
+        relStart,
+        Math.min(length, idx(spec.noteOffTime + spec.releaseDur)),
+      );
+      if (r1 > relStart) {
+        const ratio = spec.baseFreq / spec.freqAtNoteOff;
+        fillGeometricRamp(
+          freqs,
+          relStart,
+          r1,
+          spec.freqAtNoteOff *
+            Math.pow(
+              ratio,
+              (relStart * invSr - spec.noteOffTime) / spec.releaseDur,
+            ),
+          Math.pow(ratio, invSr / spec.releaseDur),
+        );
+      }
+      if (length > r1) freqs.fill(spec.baseFreq, r1, length);
+    }
+  }
+  return freqs;
+}
+
 // Multiply out[start..end) by exp(logPerUnit * depth * triWave(...)),
 // the shape of the modLFO -> volume / filterFc factors. The triangle
 // is piecewise linear, so the factor is geometric between kinks
@@ -1014,6 +1143,25 @@ export class Player<
    * the batch. Default 16.
    */
   mixBatchMaxTiles: number = 16;
+  /**
+   * Dispatch mix batches concurrently instead of awaiting each
+   * batch before sending the next. Set false for A/B benches.
+   */
+  mixBatchParallelFlush: boolean = false;
+  /**
+   * Yield to the macrotask queue after each note prepare so
+   * worker mix onmessage can run. A microtask yield does not
+   * let message events through. Set false for A/B benches.
+   */
+  prepareMacrotaskYield: boolean = false;
+  /**
+   * Send a volume-envelope spec to the bake worker instead of a
+   * precomputed gain curve; the worker builds the curve.
+   * Set false for A/B benches.
+   */
+  useWorkerCurveGen: boolean = true;
+  /** Max concurrent note bakes during prewarm. 0 = pool size. */
+  prewarmConcurrency: number = 0;
 
   /**
    * During live playback, only offload tile mix to the worker when the tile
@@ -6225,10 +6373,9 @@ export class Player<
     const pool = this.useWorkerSimpleNoteBake
       ? this.getBakeWorkerPool()
       : this.bakeWorkerPool;
-    const concurrency = Math.max(
-      1,
-      Math.min(4, pool ? pool.poolSize : 4),
-    );
+    const concurrency = this.prewarmConcurrency > 0
+      ? this.prewarmConcurrency
+      : Math.max(1, (pool ? pool.poolSize : 4) * 8);
 
     const bakeOne = async (c: Cand): Promise<void> => {
       try {
@@ -9617,70 +9764,79 @@ export class Player<
    * Single job → pool.mix; several → one mixBatch postMessage.
    */
   protected async flushPendingMixBatches(): Promise<void> {
-    if (this.mixBatchFlushing) return;
+    if (this.mixBatchFlushing && !this.mixBatchParallelFlush) return;
     this.mixBatchFlushing = true;
     const max = Math.max(1, this.mixBatchMaxTiles | 0);
+    const dispatched: Promise<void>[] = [];
     try {
       while (this.mixBatchQueue.length > 0) {
         const take = Math.min(max, this.mixBatchQueue.length);
         const batch = this.mixBatchQueue.splice(0, take);
         const pool = this.getBakeWorkerPool();
-        try {
-          if (batch.length === 1) {
-            // Single-tile: heavy tiles use mixParallel (entry or time split
-            // across the pool); light tiles stay on pool.mix.
-            const j = batch[0];
-            const work = j.entries.length * j.destLen;
-            const result = (
-                j.entries.length >= 4 &&
-                work >= BakeWorkerPool.MIN_WORK_FOR_PARALLEL
-              )
-              ? await pool.mixParallel(
-                j.entries,
-                j.destLen,
-                j.destChCount,
-                j.transferable,
-              )
-              : await pool.mix(
-                j.entries,
-                j.destLen,
-                j.destChCount,
-                j.transferable,
-              );
-            j.resolve(result);
-          } else {
-            // Closed tiles / preroll: up to 4 tiles in one postMessage.
-            // Hybrid transfer: pool only moves ArrayBuffers that appear once
-            // across the whole batch; multi-ref (shared slices) stay cloned.
-            const useTransferable = batch.some((j) => j.transferable);
-            const jobs: MixBatchJob[] = batch.map((j) => ({
-              entries: j.entries,
-              destLen: j.destLen,
-              destChCount: j.destChCount,
-            }));
-            const batchResult = await pool.mixBatch(jobs, useTransferable);
-            const results = batchResult.results;
-            for (let i = 0; i < batch.length; i++) {
-              const r = results[i] ?? {
-                left: new Float32Array(batch[i].destLen),
-                right: batch[i].destChCount > 1
-                  ? new Float32Array(batch[i].destLen)
-                  : undefined,
-              };
-              if (batchResult.queueMs != null && r.queueMs == null) {
-                r.queueMs = batchResult.queueMs;
+        const runBatch = async () => {
+          try {
+            if (batch.length === 1) {
+              // Single-tile: heavy tiles use mixParallel (entry or time split
+              // across the pool); light tiles stay on pool.mix.
+              const j = batch[0];
+              const work = j.entries.length * j.destLen;
+              const result = (
+                  j.entries.length >= 4 &&
+                  work >= BakeWorkerPool.MIN_WORK_FOR_PARALLEL
+                )
+                ? await pool.mixParallel(
+                  j.entries,
+                  j.destLen,
+                  j.destChCount,
+                  j.transferable,
+                )
+                : await pool.mix(
+                  j.entries,
+                  j.destLen,
+                  j.destChCount,
+                  j.transferable,
+                );
+              j.resolve(result);
+            } else {
+              // Closed tiles / preroll: up to 4 tiles in one postMessage.
+              // Hybrid transfer: pool only moves ArrayBuffers that appear once
+              // across the whole batch; multi-ref (shared slices) stay cloned.
+              const useTransferable = batch.some((j) => j.transferable);
+              const jobs: MixBatchJob[] = batch.map((j) => ({
+                entries: j.entries,
+                destLen: j.destLen,
+                destChCount: j.destChCount,
+              }));
+              const batchResult = await pool.mixBatch(jobs, useTransferable);
+              const results = batchResult.results;
+              for (let i = 0; i < batch.length; i++) {
+                const r = results[i] ?? {
+                  left: new Float32Array(batch[i].destLen),
+                  right: batch[i].destChCount > 1
+                    ? new Float32Array(batch[i].destLen)
+                    : undefined,
+                };
+                if (batchResult.queueMs != null && r.queueMs == null) {
+                  r.queueMs = batchResult.queueMs;
+                }
+                if (batchResult.postMs != null && r.postMs == null) {
+                  r.postMs = batchResult.postMs;
+                }
+                batch[i].resolve(r);
               }
-              if (batchResult.postMs != null && r.postMs == null) {
-                r.postMs = batchResult.postMs;
-              }
-              batch[i].resolve(r);
             }
+          } catch (err) {
+            const e = err instanceof Error ? err : new Error(String(err));
+            for (const j of batch) j.reject(e);
           }
-        } catch (err) {
-          const e = err instanceof Error ? err : new Error(String(err));
-          for (const j of batch) j.reject(e);
+        };
+        if (this.mixBatchParallelFlush) {
+          dispatched.push(runBatch());
+        } else {
+          await runBatch();
         }
       }
+      await Promise.all(dispatched);
     } finally {
       this.mixBatchFlushing = false;
       // Jobs enqueued while we held the lock.
@@ -11738,10 +11894,12 @@ export class Player<
     loopStartSrc: number,
     loopEndSrc: number,
     startOffsetSrc: number,
-    gains: Float32Array,
+    gains: Float32Array | null,
     filterFreqs: Float32Array | null,
     filterQ: number,
     rateMultipliers: Float32Array | null = null,
+    gainSpec?: RenderSampleParams["gainSpec"],
+    filterSpec?: RenderSampleParams["filterSpec"],
   ): Promise<void> {
     // Same live residual issue as tile mix: worker finishes in tens of ms but
     // main may not process onmessage for seconds → missBake multi-second.
@@ -11766,8 +11924,12 @@ export class Player<
         loopStartSrc,
         loopEndSrc,
         startOffsetSrc,
-        gains,
-        filterFreqs,
+        gains ??
+          buildGainCurveFromSpec(gainSpec!, dest.length, dest.sampleRate),
+        filterFreqs ??
+          (filterSpec
+            ? buildFilterCurveFromSpec(filterSpec, dest.length, dest.sampleRate)
+            : null),
         filterQ,
         rateMultipliers,
       );
@@ -11785,7 +11947,9 @@ export class Player<
         srcChannels[c] = srcBuffer.getChannelData(c).slice();
       }
       // gains / filterFreqs are single-use curves; transferable is safe.
-      const gainsCopy = this.useWorkerTransferable ? gains : gains.slice();
+      const gainsCopy = gains
+        ? (this.useWorkerTransferable ? gains : gains.slice())
+        : undefined;
       const filterCopy = filterFreqs
         ? (this.useWorkerTransferable ? filterFreqs : filterFreqs.slice())
         : null;
@@ -11809,6 +11973,8 @@ export class Player<
           loopEndSrc,
           startOffsetSrc,
           gains: gainsCopy,
+          gainSpec,
+          filterSpec,
           filterFreqs: filterCopy,
           filterQ,
           rateMultipliers: rateCopy,
@@ -11834,8 +12000,12 @@ export class Player<
         loopStartSrc,
         loopEndSrc,
         startOffsetSrc,
-        gains,
-        filterFreqs,
+        gains ??
+          buildGainCurveFromSpec(gainSpec!, dest.length, dest.sampleRate),
+        filterFreqs ??
+          (filterSpec
+            ? buildFilterCurveFromSpec(filterSpec, dest.length, dest.sampleRate)
+            : null),
         filterQ,
         rateMultipliers,
       );
@@ -13627,8 +13797,20 @@ export class Player<
           job.params.loopStartSrc,
           job.params.loopEndSrc,
           job.params.startOffsetSrc,
-          job.params.gains,
-          job.params.filterFreqs,
+          job.params.gains ??
+            buildGainCurveFromSpec(
+              job.params.gainSpec!,
+              job.length,
+              job.sampleRate,
+            ),
+          job.params.filterFreqs ??
+            (job.params.filterSpec
+              ? buildFilterCurveFromSpec(
+                job.params.filterSpec,
+                job.length,
+                job.sampleRate,
+              )
+              : null),
           job.params.filterQ,
         );
         const rendered = body.getChannelData(0);
@@ -13685,7 +13867,12 @@ export class Player<
           chunk.length,
         );
         // Yield: let pending mix onmessage / other tile work run.
-        await Promise.resolve();
+        // Message events are macrotasks; a microtask yield starves them.
+        if (this.prepareMacrotaskYield) {
+          await new Promise<void>((r) => setTimeout(r, 0));
+        } else {
+          await Promise.resolve();
+        }
 
         const after = this.simpleNoteBufferCache.get(m.key);
         if (after instanceof AudioBuffer) {
@@ -13833,6 +14020,100 @@ export class Player<
    * post, which copies/transfers synchronously) the chunk before the
    * next chunk reuses those slots.
    */
+
+  protected makeGainSpec(
+    voiceParams: VoiceParams,
+    noteOffTime: number,
+    attenuationScale: number,
+  ): RenderSampleParams["gainSpec"] {
+    const attackVolume = cbToRatio(-voiceParams.initialAttenuation) *
+      attenuationScale;
+    const sustainVolume = attackVolume *
+      cbToRatio(-960 * voiceParams.sustainVolEnv);
+    const delay = voiceParams.delayVolEnv;
+    const attackEnd = delay + voiceParams.attackVolEnv;
+    const holdEnd = attackEnd + voiceParams.holdVolEnv;
+    const decayDur = voiceParams.decayVolEnv *
+      Math.max(0, voiceParams.sustainVolEnv);
+    const decayEnd = holdEnd + decayDur;
+    let gainAtNoteOff: number;
+    if (noteOffTime <= delay) gainAtNoteOff = 0;
+    else if (noteOffTime <= attackEnd) {
+      gainAtNoteOff = attackVolume *
+        (voiceParams.attackVolEnv > 0
+          ? (noteOffTime - delay) / voiceParams.attackVolEnv
+          : 1);
+    } else if (noteOffTime <= holdEnd) gainAtNoteOff = attackVolume;
+    else if (noteOffTime <= decayEnd) {
+      gainAtNoteOff = attackVolume * Math.pow(
+        sustainVolume / attackVolume,
+        decayDur > 0 ? (noteOffTime - holdEnd) / decayDur : 1,
+      );
+    } else gainAtNoteOff = sustainVolume;
+    return {
+      attackVolume,
+      sustainVolume,
+      delay,
+      attackEnd,
+      holdEnd,
+      decayEnd,
+      decayDur,
+      attackDur: voiceParams.attackVolEnv,
+      noteOffTime,
+      timeConstant: voiceParams.releaseVolEnv * envelopeCurve,
+      gainAtNoteOff,
+    };
+  }
+
+  protected makeFilterSpec(
+    voiceParams: VoiceParams,
+    noteOffTime: number,
+  ): RenderSampleParams["filterSpec"] {
+    const baseCent = voiceParams.initialFilterFc;
+    const peekCent = baseCent + voiceParams.modEnvToFilterFc;
+    const sustainCent = baseCent +
+      voiceParams.modEnvToFilterFc * (1 - voiceParams.sustainModEnv);
+    const baseFreq = this.clampCutoffFrequency(this.centToHz(baseCent));
+    const peekFreq = this.clampCutoffFrequency(this.centToHz(peekCent));
+    const sustainFreq = this.clampCutoffFrequency(this.centToHz(sustainCent));
+    const delay = voiceParams.delayModEnv;
+    const attackEnd = delay + voiceParams.attackModEnv;
+    const holdEnd = attackEnd + voiceParams.holdModEnv;
+    const decayDur = voiceParams.decayModEnv *
+      Math.max(0, Math.min(1, voiceParams.sustainModEnv));
+    const decayEnd = holdEnd + decayDur;
+    let freqAtNoteOff: number;
+    if (noteOffTime < delay) freqAtNoteOff = baseFreq;
+    else if (noteOffTime < attackEnd) {
+      const frac = voiceParams.attackModEnv > 0
+        ? (noteOffTime - delay) / voiceParams.attackModEnv
+        : 1;
+      freqAtNoteOff = baseFreq <= 0
+        ? peekFreq
+        : baseFreq * Math.pow(peekFreq / baseFreq, frac);
+    } else if (noteOffTime < holdEnd) freqAtNoteOff = peekFreq;
+    else if (noteOffTime < decayEnd) {
+      const frac = decayDur > 0 ? (noteOffTime - holdEnd) / decayDur : 1;
+      freqAtNoteOff = peekFreq <= 0
+        ? sustainFreq
+        : peekFreq * Math.pow(sustainFreq / peekFreq, frac);
+    } else freqAtNoteOff = sustainFreq;
+    return {
+      baseFreq,
+      peekFreq,
+      sustainFreq,
+      delay,
+      attackEnd,
+      holdEnd,
+      decayEnd,
+      decayDur,
+      attackDur: voiceParams.attackModEnv,
+      releaseDur: voiceParams.releaseModEnv,
+      noteOffTime,
+      freqAtNoteOff,
+    };
+  }
+
   private async prepareSimpleNoteRenderParams(
     entry: BakeNoteEntry,
     bakeChannelMix: boolean,
@@ -13953,7 +14234,52 @@ export class Player<
     }
 
     const tEnv0 = performance.now();
-    const gains = this.computeAdsrVolumeGains(
+    const curveSpecEligible = this.useWorkerCurveGen &&
+      !channelGainCurve &&
+      (voiceParams.modLfoToVolume ?? 0) === 0 &&
+      voiceParams.sampleModes !== 3 &&
+      !this.playReleaseCap;
+    let gainSpec: RenderSampleParams["gainSpec"];
+    if (curveSpecEligible) {
+      const attackVolume = cbToRatio(-voiceParams.initialAttenuation) *
+        filterDcGain * channelGain;
+      const sustainVolume = attackVolume *
+        cbToRatio(-960 * voiceParams.sustainVolEnv);
+      const delay = voiceParams.delayVolEnv;
+      const attackEnd = delay + voiceParams.attackVolEnv;
+      const holdEnd = attackEnd + voiceParams.holdVolEnv;
+      const decayDur = voiceParams.decayVolEnv *
+        Math.max(0, voiceParams.sustainVolEnv);
+      const decayEnd = holdEnd + decayDur;
+      let gainAtNoteOff: number;
+      if (noteOffTime <= delay) gainAtNoteOff = 0;
+      else if (noteOffTime <= attackEnd) {
+        gainAtNoteOff = attackVolume *
+          (voiceParams.attackVolEnv > 0
+            ? (noteOffTime - delay) / voiceParams.attackVolEnv
+            : 1);
+      } else if (noteOffTime <= holdEnd) gainAtNoteOff = attackVolume;
+      else if (noteOffTime <= decayEnd) {
+        gainAtNoteOff = attackVolume * Math.pow(
+          sustainVolume / attackVolume,
+          decayDur > 0 ? (noteOffTime - holdEnd) / decayDur : 1,
+        );
+      } else gainAtNoteOff = sustainVolume;
+      gainSpec = {
+        attackVolume,
+        sustainVolume,
+        delay,
+        attackEnd,
+        holdEnd,
+        decayEnd,
+        decayDur,
+        attackDur: voiceParams.attackVolEnv,
+        noteOffTime,
+        timeConstant: voiceParams.releaseVolEnv * envelopeCurve,
+        gainAtNoteOff,
+      };
+    }
+    const gains = gainSpec ? undefined : this.computeAdsrVolumeGains(
       voiceParams,
       noteOffTime,
       length,
@@ -13962,12 +14288,63 @@ export class Player<
       // Item 4: batch scratch view (slot = chunk position).
       acquireCurveScratch(scratch, "gains", curveSlot, length),
     );
-    if (channelGainCurve) {
+    if (channelGainCurve && gains) {
       for (let i = 0; i < length; i++) {
         gains[i] *= channelGainCurve[i];
       }
     }
-    const filterFreqs = this.computeFilterFreqCurve(
+    let filterSpec: RenderSampleParams["filterSpec"];
+    if (
+      this.useWorkerCurveGen && filterAudible &&
+      (voiceParams.modLfoToFilterFc ?? 0) === 0
+    ) {
+      const baseCent = voiceParams.initialFilterFc;
+      const peekCent = baseCent + voiceParams.modEnvToFilterFc;
+      const sustainCent = baseCent +
+        voiceParams.modEnvToFilterFc * (1 - voiceParams.sustainModEnv);
+      const baseFreq = this.clampCutoffFrequency(this.centToHz(baseCent));
+      const peekFreq = this.clampCutoffFrequency(this.centToHz(peekCent));
+      const sustainFreq = this.clampCutoffFrequency(
+        this.centToHz(sustainCent),
+      );
+      const fDelay = voiceParams.delayModEnv;
+      const fAttackEnd = fDelay + voiceParams.attackModEnv;
+      const fHoldEnd = fAttackEnd + voiceParams.holdModEnv;
+      const fDecayDur = voiceParams.decayModEnv *
+        Math.max(0, Math.min(1, voiceParams.sustainModEnv));
+      const fDecayEnd = fHoldEnd + fDecayDur;
+      let freqAtNoteOff: number;
+      if (noteOffTime < fDelay) freqAtNoteOff = baseFreq;
+      else if (noteOffTime < fAttackEnd) {
+        const frac = voiceParams.attackModEnv > 0
+          ? (noteOffTime - fDelay) / voiceParams.attackModEnv
+          : 1;
+        freqAtNoteOff = baseFreq <= 0
+          ? peekFreq
+          : baseFreq * Math.pow(peekFreq / baseFreq, frac);
+      } else if (noteOffTime < fHoldEnd) freqAtNoteOff = peekFreq;
+      else if (noteOffTime < fDecayEnd) {
+        const frac = fDecayDur > 0 ? (noteOffTime - fHoldEnd) / fDecayDur : 1;
+        freqAtNoteOff = peekFreq <= 0
+          ? sustainFreq
+          : peekFreq * Math.pow(sustainFreq / peekFreq, frac);
+      } else freqAtNoteOff = sustainFreq;
+      filterSpec = {
+        baseFreq,
+        peekFreq,
+        sustainFreq,
+        delay: fDelay,
+        attackEnd: fAttackEnd,
+        holdEnd: fHoldEnd,
+        decayEnd: fDecayEnd,
+        decayDur: fDecayDur,
+        attackDur: voiceParams.attackModEnv,
+        releaseDur: voiceParams.releaseModEnv,
+        noteOffTime,
+        freqAtNoteOff,
+      };
+    }
+    const filterFreqs = filterSpec ? null : this.computeFilterFreqCurve(
       voiceParams,
       length,
       sampleRate,
@@ -14036,7 +14413,7 @@ export class Player<
     })._bakeEnvMs = envMs;
     (entry as BakeNoteEntry & { _bakeAllocMs?: number })._bakeAllocMs = allocMs;
     (entry as BakeNoteEntry & { _bakeFilter?: boolean })._bakeFilter =
-      filterFreqs != null;
+      filterFreqs != null || filterSpec != null;
 
     const params: RenderSampleParams = {
       srcChannels,
@@ -14050,6 +14427,8 @@ export class Player<
       loopEndSrc: loopStartTime + loopDuration,
       startOffsetSrc,
       gains,
+      gainSpec,
+      filterSpec,
       filterFreqs,
       filterQ,
       rateMultipliers,
@@ -14531,7 +14910,19 @@ export class Player<
       noteOffTime,
     );
 
-    const gains = this.computeAdsrVolumeGains(
+    const gainSpecEligible = this.useWorkerCurveGen &&
+      !channelGainCurve &&
+      (voiceParams.modLfoToVolume ?? 0) === 0 &&
+      voiceParams.sampleModes !== 3 &&
+      !this.playReleaseCap;
+    const gainSpec = gainSpecEligible
+      ? this.makeGainSpec(
+        voiceParams,
+        noteOffTime,
+        filterDcGain * channelGain,
+      )
+      : undefined;
+    const gains = gainSpec ? null : this.computeAdsrVolumeGains(
       voiceParams,
       noteOffTime,
       length,
@@ -14540,12 +14931,16 @@ export class Player<
       // Item 4: pooled scratch (slot 0, single-note path).
       this.acquireCurveBuffer("gains", 0, length),
     );
-    if (channelGainCurve) {
+    if (channelGainCurve && gains) {
       for (let i = 0; i < length; i++) {
         gains[i] *= channelGainCurve[i];
       }
     }
-    const filterFreqs = this.computeFilterFreqCurve(
+    const filterSpec = this.useWorkerCurveGen && filterAudible &&
+        (voiceParams.modLfoToFilterFc ?? 0) === 0
+      ? this.makeFilterSpec(voiceParams, noteOffTime)
+      : undefined;
+    const filterFreqs = filterSpec ? null : this.computeFilterFreqCurve(
       voiceParams,
       length,
       sampleRate,
@@ -14586,6 +14981,8 @@ export class Player<
       filterFreqs,
       filterQ,
       rateMultipliers,
+      gainSpec,
+      filterSpec,
     );
     const sampleMs = performance.now() - tSample0;
 
@@ -14597,7 +14994,7 @@ export class Player<
         allocMs,
         sampleMs,
         0,
-        filterFreqs != null,
+        filterFreqs != null || filterSpec != null,
       );
       return body;
     }

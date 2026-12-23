@@ -1,0 +1,34 @@
+[
+  {
+    "name": "prewarm8",
+    "set": {
+      "cacheMode": "chunk",
+      "debug": true,
+      "prewarmConcurrency": 8
+    }
+  },
+  {
+    "name": "prewarm16",
+    "set": {
+      "cacheMode": "chunk",
+      "debug": true,
+      "prewarmConcurrency": 16
+    }
+  },
+  {
+    "name": "prewarm32",
+    "set": {
+      "cacheMode": "chunk",
+      "debug": true,
+      "prewarmConcurrency": 32
+    }
+  },
+  {
+    "name": "prewarm64",
+    "set": {
+      "cacheMode": "chunk",
+      "debug": true,
+      "prewarmConcurrency": 64
+    }
+  }
+]
