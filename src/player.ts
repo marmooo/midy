@@ -1062,7 +1062,7 @@ export class Player<
   // false → always mix on the main thread (A/B / debugging).
   useWorkerTypedArrayMix: boolean = true;
 
-  // Worker pool size. 0 = auto (min(4, hardwareConcurrency)).
+  // Worker pool size. 0 = auto (min(12, hardwareConcurrency * 3)).
   workerPoolSize: number = 0;
 
   // Prefer Transferable ArrayBuffers when posting mix / sample-render jobs
@@ -1168,7 +1168,7 @@ export class Player<
    * has at least this many entries. Smaller tiles mix on main (sync).
    * 0 = fall back to workerMixMinEntries. Default 12.
    */
-  workerMixMinEntriesLive: number = 8;
+  workerMixMinEntriesLive: number = 1;
   /** Diag: live mix path decisions this run. */
   liveMixOnMainCount: number = 0;
   liveMixWorkerCount: number = 0;
