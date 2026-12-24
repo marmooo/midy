@@ -289,6 +289,23 @@ async function renderMidyWorklet(params) {
     }, ow.atMs ?? 0);
   }
   await startP;
+  // player.start() resolves when playback is armed, not when the song
+  // ends. Wait until the song position passes totalTime + tailSec so
+  // the capture includes the release/reverb tail regardless of how
+  // fast preroll was.
+  {
+    const tailSec = params.tailSec ?? 0.5;
+    const target = (player.totalTime || 0) + tailSec;
+    const deadline = Date.now() + (target + 10) * 1000;
+    while (Date.now() < deadline) {
+      let pos = 0;
+      try {
+        pos = player.currentTime();
+      } catch { /* */ }
+      if (pos >= target) break;
+      await sleep(50);
+    }
+  }
   await sleep(80);
   record = false;
 
