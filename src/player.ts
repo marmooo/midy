@@ -1272,7 +1272,7 @@ export class Player<
   // Prefer a value at least around prerollSec (or a bit higher) so the head
   // window is mostly filled before preroll/live; a thin budget leaves first-
   // seen simple keys to be baked during preroll or early playback and raises
-  // early lag / bake spikes. Default 8s is intentionally above prerollSec=6.
+  // early lag / bake spikes. Default 8s is intentionally above prerollSec=4.
   prewarmSimpleMaxSec: number = 8;
   // Min appearances for post-head (phase 2) keys. Default: multi-use only.
   prewarmSimpleMinCount: number = 2;
@@ -1293,7 +1293,7 @@ export class Player<
   // When > 0, simple prewarm phase-1 auto head uses prerollSec + tileDuration
   // so start-before work shares one time axis (simple keys → tiles).
   // Light songs finish early; heavy songs wait up to prerollMaxMs.
-  prerollSec: number = 6;
+  prerollSec: number = 4;
   // Wall-clock cap for preroll bake (ms). 0 = no cap.
   prerollMaxMs: number = 0;
   // Song time up to which tiled notes were already queued/baked in preroll.
