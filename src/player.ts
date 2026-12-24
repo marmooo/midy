@@ -1091,7 +1091,7 @@ export class Player<
    * (less per-worker source registration and CPU contention).
    * Applied on getBakeWorkerPool().
    */
-  mixParallelMaxParts: number = 2;
+  mixParallelMaxParts: number = 1;
 
   /**
    * Cap parallel parts when the SAB dest path is not usable (no
@@ -1101,7 +1101,7 @@ export class Player<
    * liveColdMiss 383; parts=2 34.2 / 315; parts=4 44.9 / 387. Default 2;
    * 0 = auto (up to pool size). Applied on getBakeWorkerPool().
    */
-  mixParallelMaxPartsNoSharedDest: number = 2;
+  mixParallelMaxPartsNoSharedDest: number = 1;
 
   /**
    * When true (default), tile time-split mix may write a SharedArrayBuffer
