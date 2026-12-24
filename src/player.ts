@@ -593,7 +593,7 @@ export class Player<
   audioModeBufferSource: AudioBufferSourceNode | null = null;
   audioWindowDuration: number = 4;
   // tiled modes (segment / chunk): shared window + classification
-  tileDuration: number = 1;
+  tileDuration: number = 0.5;
   // Soft budget for chunk-tile bake cost (Σ noteDuration+releaseTail, complex weighted).
   // When a *new onset group* would push cumulative cost over budget, the open
   // chunk is closed and a new tile starts at that onset. Same-timestamp notes
