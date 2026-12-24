@@ -1062,7 +1062,7 @@ export class Player<
   // false → always mix on the main thread (A/B / debugging).
   useWorkerTypedArrayMix: boolean = true;
 
-  // Worker pool size. 0 = auto (min(12, hardwareConcurrency * 3)).
+  // Worker pool size. 0 = auto (hardwareConcurrency).
   workerPoolSize: number = 0;
 
   // Prefer Transferable ArrayBuffers when posting mix / sample-render jobs

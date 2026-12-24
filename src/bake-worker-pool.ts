@@ -1009,7 +1009,7 @@ function jobPriority(request: { type?: string }): number {
 /**
  * Pool of dedicated workers for TypedArray mix + simple-note sample render.
  *
- * - size 0 → auto (min(12, (hardwareConcurrency || 2) * 3))
+ * - size 0 → auto (hardwareConcurrency || 2)
  * - Workers are created lazily on first use.
  * - Transferable path detaches source buffers; callers must not reuse them
  *   after enqueue when useTransferable is true.
@@ -1180,7 +1180,7 @@ export class BakeWorkerPool {
     const hw = typeof navigator !== "undefined"
       ? (navigator.hardwareConcurrency || 2)
       : 2;
-    this.size = size > 0 ? size : Math.max(1, Math.min(12, hw * 3));
+    this.size = size > 0 ? size : Math.max(1, hw);
   }
 
   /** Number of worker threads in the pool. */
