@@ -6367,15 +6367,15 @@ export class Player<
     let bakedFail = 0;
 
     // Parallel prewarm: sequential await left most of the budget idle while
-    // one worker ran. Cap concurrency to pool size (or 4) so we fill the cache
-    // faster without flooding main.
+    // one worker ran. Concurrency is hardwareConcurrency * 4 by default.
     // Start pool so parallel getSimpleNoteBuffer can offload sample render.
-    const pool = this.useWorkerSimpleNoteBake
-      ? this.getBakeWorkerPool()
-      : this.bakeWorkerPool;
+    if (this.useWorkerSimpleNoteBake) this.getBakeWorkerPool();
+    const hw = typeof navigator !== "undefined"
+      ? (navigator.hardwareConcurrency || 2)
+      : 2;
     const concurrency = this.prewarmConcurrency > 0
       ? this.prewarmConcurrency
-      : Math.max(1, (pool ? pool.poolSize : 4) * 8);
+      : Math.max(1, hw * 4);
 
     const bakeOne = async (c: Cand): Promise<void> => {
       try {
