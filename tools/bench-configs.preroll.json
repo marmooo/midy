@@ -1,0 +1,34 @@
+[
+  {
+    "name": "preroll2",
+    "set": {
+      "cacheMode": "chunk",
+      "debug": true,
+      "prerollSec": 2
+    }
+  },
+  {
+    "name": "preroll3",
+    "set": {
+      "cacheMode": "chunk",
+      "debug": true,
+      "prerollSec": 3
+    }
+  },
+  {
+    "name": "preroll4",
+    "set": {
+      "cacheMode": "chunk",
+      "debug": true,
+      "prerollSec": 4
+    }
+  },
+  {
+    "name": "preroll6",
+    "set": {
+      "cacheMode": "chunk",
+      "debug": true,
+      "prerollSec": 6
+    }
+  }
+]

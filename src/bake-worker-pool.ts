@@ -272,7 +272,7 @@ function biquadLowpassCoeffs(freq, q, sampleRate) {
 // Main thread registers a source PCM once per worker (by numeric id) and
 // later sends only {srcId, srcOffset, srcLen} per entry. This removes the
 // per-tile structured clone of overlapping source PCM that made
-// mixParallelMaxParts=2/4 slower than 1 (see tools/SAB-BAKE-MIX.md).
+// mixParallelMaxParts=2/4 slower than 1 (see tools/README.md).
 // Wire entry forms (all carry startSample/gain/gainRight/gainCurve):
 //   - inline: {left, right} (+ optional srcOffset/srcLen)
 //   - register: {srcId, left, right} (+ optional srcOffset/srcLen)

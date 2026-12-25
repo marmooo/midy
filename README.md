@@ -304,7 +304,7 @@ Use COOP/COEP when you specifically want SAB shared-dest mix with
 can be set on the static server (or injected by a service worker if the host
 allows).
 
-More detail: [`tools/SAB-BAKE-MIX.md`](tools/SAB-BAKE-MIX.md).
+More detail: [`tools/README.md`](tools/README.md).
 
 ## Build
 
