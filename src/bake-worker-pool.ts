@@ -181,6 +181,12 @@ function wasmMix(destLen, destChCount, entries) {
 // Returns null when WASM render is unavailable (old binary) or throws,
 // so the caller falls back to the JS loop.
 function allocDest(len) {
+  // SAB dest: main adopts it as mix PCM with no ensure copy. Render
+  // into plain memory first and bulk-copy here; per-sample SAB writes
+  // are slow in browsers.
+  if (typeof SharedArrayBuffer !== "undefined") {
+    return new Float32Array(new SharedArrayBuffer(len * 4));
+  }
   return new Float32Array(len);
 }
 function wasmRenderSample(p) {
@@ -272,7 +278,7 @@ function biquadLowpassCoeffs(freq, q, sampleRate) {
 // Main thread registers a source PCM once per worker (by numeric id) and
 // later sends only {srcId, srcOffset, srcLen} per entry. This removes the
 // per-tile structured clone of overlapping source PCM that made
-// mixParallelMaxParts=2/4 slower than 1 (see tools/README.md).
+// mixParallelMaxParts=2/4 slower than 1 (see tools/SAB-BAKE-MIX.md).
 // Wire entry forms (all carry startSample/gain/gainRight/gainCurve):
 //   - inline: {left, right} (+ optional srcOffset/srcLen)
 //   - register: {srcId, left, right} (+ optional srcOffset/srcLen)

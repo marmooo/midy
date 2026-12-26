@@ -1905,7 +1905,7 @@ export class Player<
       src.sampleRate,
     );
     for (let ch = 0; ch < src.numberOfChannels; ch++) {
-      dst.copyToChannel(src.getChannelData(ch), ch);
+      dst.getChannelData(ch).set(src.getChannelData(ch));
     }
     return dst;
   }
@@ -10443,7 +10443,11 @@ export class Player<
             const tSlice0 = performance.now();
             if (this.mixPcmCache.has(row.src)) {
               const view = this.mixPcmCache.viewForShared(row.src, maxLen);
-              sliced = {
+              // SAB-backed views can go to the worker as-is; slicing
+              // them copies the whole source PCM on the main thread.
+              const isShared = typeof SharedArrayBuffer !== "undefined" &&
+                view.left.buffer instanceof SharedArrayBuffer;
+              sliced = isShared ? { left: view.left, right: view.right } : {
                 left: view.left.slice(),
                 right: view.right ? view.right.slice() : undefined,
               };
@@ -11983,7 +11987,7 @@ export class Player<
       );
 
       for (let c = 0; c < dest.numberOfChannels; c++) {
-        dest.copyToChannel(result.channels[c] as Float32Array<ArrayBuffer>, c);
+        dest.getChannelData(c).set(result.channels[c]);
       }
     } catch (err) {
       if (this.debug) {
@@ -13727,7 +13731,7 @@ export class Player<
       let buffer: AudioBuffer;
       if (!bakeChannelMix) {
         buffer = this.createEmptyBuffer(1, job.length, job.sampleRate);
-        buffer.copyToChannel(mono as Float32Array<ArrayBuffer>, 0);
+        buffer.getChannelData(0).set(mono);
         // Worker dest is SAB-backed: adopt as mix PCM, no ensure copy.
         if (
           this.useSharedSourcePcm &&
@@ -13787,7 +13791,7 @@ export class Player<
           job.params.srcRate,
         );
         for (let c = 0; c < srcCh.length; c++) {
-          fakeSrc.copyToChannel(srcCh[c] as Float32Array<ArrayBuffer>, c);
+          fakeSrc.getChannelData(c).set(srcCh[c]);
         }
         this.renderSampleTypedArray(
           fakeSrc,
