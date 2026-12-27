@@ -10424,7 +10424,10 @@ export class Player<
           const tSlice0 = performance.now();
           const pcm = this.mixPcmCache.ensure(row.src);
           const curveS = gainCurve
-            ? gainCurve.slice(0, Math.min(gainCurve.length, row.copyLen))
+            ? (typeof SharedArrayBuffer !== "undefined" &&
+                gainCurve.buffer instanceof SharedArrayBuffer
+              ? gainCurve.subarray(0, Math.min(gainCurve.length, row.copyLen))
+              : gainCurve.slice(0, Math.min(gainCurve.length, row.copyLen)))
             : undefined;
           sliceMs += performance.now() - tSlice0;
           sliceEntries++;
@@ -10472,7 +10475,10 @@ export class Player<
             }
           }
           const curveS = gainCurve
-            ? gainCurve.slice(0, Math.min(gainCurve.length, row.copyLen))
+            ? (typeof SharedArrayBuffer !== "undefined" &&
+                gainCurve.buffer instanceof SharedArrayBuffer
+              ? gainCurve.subarray(0, Math.min(gainCurve.length, row.copyLen))
+              : gainCurve.slice(0, Math.min(gainCurve.length, row.copyLen)))
             : undefined;
           sliceMs += performance.now() - tSlice0;
           sliceEntries++;
@@ -10519,9 +10525,12 @@ export class Player<
           if (gainCurve) {
             const tSlice0 = performance.now();
             const cLen = Math.min(gainCurve.length, row.copyLen);
-            curveOut = gainCurve.length > cLen
-              ? gainCurve.slice(0, cLen)
-              : gainCurve.slice();
+            curveOut = typeof SharedArrayBuffer !== "undefined" &&
+                gainCurve.buffer instanceof SharedArrayBuffer
+              ? gainCurve.subarray(0, cLen)
+              : (gainCurve.length > cLen
+                ? gainCurve.slice(0, cLen)
+                : gainCurve.slice());
             sliceMs += performance.now() - tSlice0;
             sliceBytes += curveOut.byteLength;
           }
@@ -10892,7 +10901,10 @@ export class Player<
     sampleRate: number,
     tMax: number,
   ): Float32Array {
-    const curve = new Float32Array(length);
+    // SAB-backed so worker mix prepare can pass a view, no slice copy.
+    const curve = typeof SharedArrayBuffer !== "undefined"
+      ? new Float32Array(new SharedArrayBuffer(length * 4))
+      : new Float32Array(length);
     type Step = { t: number; vol: number; expr: number };
     const steps: Step[] = [{ t: 0, vol: vol0, expr: expr0 }];
     const events = noteEvent.events;
