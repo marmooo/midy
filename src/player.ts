@@ -145,6 +145,47 @@ function buildGainCurveFromSpec(
 
 // Build a filter-frequency curve from its spec. Mirrors the
 // worker-side buildFilterFreqsFromSpec in bake-worker-pool.ts.
+// Build a vibrato/modLFO/modEnv rate curve from its spec (main fallback).
+function buildRateCurveFromSpec(
+  spec: NonNullable<RenderSampleParams["rateSpec"]>,
+  existing: Float32Array | null,
+  length: number,
+  sampleRate: number,
+): Float32Array {
+  const rates = existing && existing.length >= length
+    ? existing
+    : new Float32Array(length).fill(1);
+  const invSr = 1 / sampleRate;
+  for (let i = 0; i < length; i++) {
+    const t = i * invSr;
+    let cents = 0;
+    if (spec.depth !== 0 && t >= spec.delay) {
+      cents += spec.depth * triWave(spec.freqHz * (t - spec.delay));
+    }
+    if (spec.modDepth !== 0 && t >= spec.modDelay) {
+      cents += spec.modDepth * triWave(spec.modFreqHz * (t - spec.modDelay));
+    }
+    if (spec.envDepth !== 0) {
+      const tt = Math.min(t, spec.noteOffTime);
+      let lvl: number;
+      if (tt < spec.envDelay) lvl = 0;
+      else if (tt < spec.envDelay + spec.envAttack) {
+        lvl = spec.envDepth * ((tt - spec.envDelay) / spec.envAttack);
+      } else if (tt < spec.envHoldEnd) lvl = spec.envDepth;
+      else if (tt < spec.envHoldEnd + spec.envDecay) {
+        lvl = spec.envDepth + (spec.envSustain - spec.envDepth) *
+            ((tt - spec.envHoldEnd) / spec.envDecay);
+      } else lvl = spec.envSustain;
+      if (t >= spec.noteOffTime) {
+        lvl *= Math.exp(-(t - spec.noteOffTime) / spec.envReleaseTau);
+      }
+      cents += lvl;
+    }
+    if (cents !== 0) rates[i] *= Math.pow(2, cents / 1200);
+  }
+  return rates;
+}
+
 function buildFilterCurveFromSpec(
   spec: NonNullable<RenderSampleParams["filterSpec"]>,
   length: number,
@@ -798,6 +839,8 @@ export class Player<
   simpleBakeSampleSumMs: number = 0;
   simpleBakePanSumMs: number = 0;
   simpleBakeFilterNotes: number = 0;
+  /** Sum of worker-side rate-curve build time (diag; excludes queue wait). */
+  rateCurveWorkerMsSum: number = 0;
   /**
    * Chunk simple-miss path breakdown (diagnose bakeMax: main sync vs worker
    * batch vs serial getSimpleNoteBuffer). Reset each start via pipeline stats.
@@ -1160,6 +1203,13 @@ export class Player<
    * Set false for A/B benches.
    */
   useWorkerCurveGen: boolean = true;
+  /**
+   * Send the vibrato/modLFO/modEnv rate spec to the bake worker
+   * instead of building the rate curve on main. Independent of
+   * useWorkerCurveGen (gain/filter) so benches can isolate it.
+   * Set false for A/B benches.
+   */
+  useWorkerRateCurveGen: boolean = true;
   /** Max concurrent note bakes during prewarm. 0 = pool size. */
   prewarmConcurrency: number = 0;
 
@@ -5863,6 +5913,7 @@ export class Player<
               `alloc=${alloc.toFixed(0)}ms (${pct(alloc)}%) ` +
               `sample=${sample.toFixed(0)}ms (${pct(sample)}%) ` +
               `pan=${pan.toFixed(0)}ms (${pct(pan)}%) ` +
+              `rateWorker=${this.rateCurveWorkerMsSum.toFixed(0)}ms ` +
               `| ms/Msample=${
                 samples > 0 ? (sample / samples * 1e6).toFixed(2) : "0"
               }`,
@@ -11904,6 +11955,7 @@ export class Player<
     rateMultipliers: Float32Array | null = null,
     gainSpec?: RenderSampleParams["gainSpec"],
     filterSpec?: RenderSampleParams["filterSpec"],
+    rateSpec?: RenderSampleParams["rateSpec"],
   ): Promise<void> {
     // Same live residual issue as tile mix: worker finishes in tens of ms but
     // main may not process onmessage for seconds → missBake multi-second.
@@ -11935,7 +11987,14 @@ export class Player<
             ? buildFilterCurveFromSpec(filterSpec, dest.length, dest.sampleRate)
             : null),
         filterQ,
-        rateMultipliers,
+        rateSpec
+          ? buildRateCurveFromSpec(
+            rateSpec,
+            rateMultipliers,
+            dest.length,
+            dest.sampleRate,
+          )
+          : rateMultipliers,
       );
       return;
     }
@@ -11982,10 +12041,12 @@ export class Player<
           filterFreqs: filterCopy,
           filterQ,
           rateMultipliers: rateCopy,
+          rateSpec,
         },
         this.useWorkerTransferable,
       );
 
+      this.rateCurveWorkerMsSum += result.rateMs ?? 0;
       for (let c = 0; c < dest.numberOfChannels; c++) {
         dest.getChannelData(c).set(result.channels[c]);
       }
@@ -12011,7 +12072,14 @@ export class Player<
             ? buildFilterCurveFromSpec(filterSpec, dest.length, dest.sampleRate)
             : null),
         filterQ,
-        rateMultipliers,
+        rateSpec
+          ? buildRateCurveFromSpec(
+            rateSpec,
+            rateMultipliers,
+            dest.length,
+            dest.sampleRate,
+          )
+          : rateMultipliers,
       );
     }
   }
@@ -12266,6 +12334,7 @@ export class Player<
     this.simpleBakeSampleSumMs = 0;
     this.simpleBakePanSumMs = 0;
     this.simpleBakeFilterNotes = 0;
+    this.rateCurveWorkerMsSum = 0;
     this.simpleMissPathSyncNotes = 0;
     this.simpleMissPathWorkerBatchNotes = 0;
     this.simpleMissPathWorkerBatchJobs = 0;
@@ -13816,6 +13885,14 @@ export class Player<
               )
               : null),
           job.params.filterQ,
+          job.params.rateSpec
+            ? buildRateCurveFromSpec(
+              job.params.rateSpec,
+              job.params.rateMultipliers ?? null,
+              job.length,
+              job.sampleRate,
+            )
+            : job.params.rateMultipliers,
         );
         const rendered = body.getChannelData(0);
         if (
@@ -13947,6 +14024,9 @@ export class Player<
             this.useWorkerTransferable,
           );
           monos = batch.results.map((r) => r.channels[0]);
+          for (const r of batch.results) {
+            this.rateCurveWorkerMsSum += r.rateMs ?? 0;
+          }
           this.simpleMissPathWorkerBatchJobs++;
           this.simpleMissPathWorkerBatchNotes += owned.length;
           this.simpleMissPathWorkerBatchMs += performance.now() - tChunk0;
@@ -14024,6 +14104,45 @@ export class Player<
    * post, which copies/transfers synchronously) the chunk before the
    * next chunk reuses those slots.
    */
+
+  protected makeRateSpec(
+    voiceParams: VoiceParams,
+    channelStateArray: Float32Array | undefined,
+    noteOffTime: number,
+  ): RenderSampleParams["rateSpec"] {
+    const depth = this.vibratoDepthCents(voiceParams, channelStateArray);
+    const modDepth = voiceParams.modLfoToPitch ?? 0;
+    const envDepth = voiceParams.modEnvToPitch ?? 0;
+    if (depth === 0 && modDepth === 0 && envDepth === 0) return undefined;
+    const freqHz = this.centToHz(voiceParams.freqVibLFO ?? 0);
+    const modFreqHz = this.centToHz(voiceParams.freqModLFO ?? 0);
+    if (!(freqHz > 0) && !(modFreqHz > 0) && envDepth === 0) return undefined;
+    const envDelay = voiceParams.delayModEnv ?? 0;
+    const envAttack = Math.max(voiceParams.attackModEnv ?? 0, 1e-4);
+    return {
+      depth,
+      freqHz,
+      delay: voiceParams.delayVibLFO ?? 0,
+      modDepth,
+      modFreqHz,
+      modDelay: voiceParams.delayModLFO ?? 0,
+      envDepth,
+      envDelay,
+      envAttack,
+      envHoldEnd: envDelay + envAttack + (voiceParams.holdModEnv ?? 0),
+      envDecay: Math.max(
+        (voiceParams.decayModEnv ?? 0) *
+          Math.max(0, Math.min(1, voiceParams.sustainModEnv ?? 0)),
+        1e-4,
+      ),
+      envSustain: envDepth * (1 - (voiceParams.sustainModEnv ?? 0)),
+      envReleaseTau: Math.max(
+        (voiceParams.releaseModEnv ?? 0) * envelopeCurve,
+        1e-4,
+      ),
+      noteOffTime,
+    };
+  }
 
   protected makeGainSpec(
     voiceParams: VoiceParams,
@@ -14388,17 +14507,22 @@ export class Player<
     // (multiplied into the bend curve when present, otherwise the
     // vibrato curve itself). The pooled "rates" scratch is used only
     // when there is no bend curve to multiply into.
-    rateMultipliers = this.applyVibratoRate(
-      rateMultipliers,
-      voiceParams,
-      entry.channelStateArray,
-      length,
-      sampleRate,
-      rateMultipliers
-        ? undefined
-        : acquireCurveScratch(scratch, "rates", curveSlot, length),
-      noteOffTime,
-    );
+    const rateSpec = this.useWorkerRateCurveGen
+      ? this.makeRateSpec(voiceParams, entry.channelStateArray, noteOffTime)
+      : undefined;
+    if (!rateSpec) {
+      rateMultipliers = this.applyVibratoRate(
+        rateMultipliers,
+        voiceParams,
+        entry.channelStateArray,
+        length,
+        sampleRate,
+        rateMultipliers
+          ? undefined
+          : acquireCurveScratch(scratch, "rates", curveSlot, length),
+        noteOffTime,
+      );
+    }
     const envMs = performance.now() - tEnv0;
 
     const tAlloc0 = performance.now();
@@ -14436,6 +14560,7 @@ export class Player<
       filterFreqs,
       filterQ,
       rateMultipliers,
+      rateSpec,
     };
 
     return {
@@ -14904,15 +15029,22 @@ export class Player<
     // (multiplied into the bend curve when present, otherwise the
     // vibrato curve itself). The pooled "rates" scratch is used only
     // when there is no bend curve to multiply into.
-    rateMultipliers = this.applyVibratoRate(
-      rateMultipliers,
-      voiceParams,
-      entry.channelStateArray,
-      length,
-      sampleRate,
-      rateMultipliers ? undefined : this.acquireCurveBuffer("rates", 0, length),
-      noteOffTime,
-    );
+    const rateSpec = this.useWorkerRateCurveGen
+      ? this.makeRateSpec(voiceParams, entry.channelStateArray, noteOffTime)
+      : undefined;
+    if (!rateSpec) {
+      rateMultipliers = this.applyVibratoRate(
+        rateMultipliers,
+        voiceParams,
+        entry.channelStateArray,
+        length,
+        sampleRate,
+        rateMultipliers
+          ? undefined
+          : this.acquireCurveBuffer("rates", 0, length),
+        noteOffTime,
+      );
+    }
 
     const gainSpecEligible = this.useWorkerCurveGen &&
       !channelGainCurve &&
@@ -14987,6 +15119,7 @@ export class Player<
       rateMultipliers,
       gainSpec,
       filterSpec,
+      rateSpec,
     );
     const sampleMs = performance.now() - tSample0;
 

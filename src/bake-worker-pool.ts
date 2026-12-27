@@ -245,7 +245,7 @@ function wasmRenderSample(p) {
       out.push(shared);
     }
   }
-  return { channels: out, transfer: transfer };
+  return { channels: out, transfer: transfer, rateMs: p._rateMs || 0 };
 }
 
 
@@ -650,6 +650,85 @@ function buildFilterFreqsFromSpec(spec, length, sampleRate) {
   return freqs;
 }
 
+function triWaveW(phase) {
+  var q = phase - Math.floor(phase);
+  return q < 0.25 ? 4 * q : q < 0.75 ? 2 - 4 * q : 4 * q - 4;
+}
+function buildRatesFromSpec(spec, existing, length, sampleRate) {
+  var rates = existing && existing.length >= length
+    ? existing : new Float32Array(length).fill(1);
+  function envLevelAt(t) {
+    if (t < spec.envDelay) return 0;
+    if (t < spec.envDelay + spec.envAttack) {
+      return spec.envDepth * ((t - spec.envDelay) / spec.envAttack);
+    }
+    if (t < spec.envHoldEnd) return spec.envDepth;
+    if (t < spec.envHoldEnd + spec.envDecay) {
+      return spec.envDepth + (spec.envSustain - spec.envDepth) *
+        ((t - spec.envHoldEnd) / spec.envDecay);
+    }
+    return spec.envSustain;
+  }
+  function centsAt(t) {
+    var cents = 0;
+    if (spec.depth !== 0 && t >= spec.delay) {
+      cents += spec.depth * triWaveW(spec.freqHz * (t - spec.delay));
+    }
+    if (spec.modDepth !== 0 && t >= spec.modDelay) {
+      cents += spec.modDepth * triWaveW(spec.modFreqHz * (t - spec.modDelay));
+    }
+    if (spec.envDepth !== 0) {
+      cents += t >= spec.noteOffTime
+        ? envLevelAt(spec.noteOffTime) *
+          Math.exp(-(t - spec.noteOffTime) / spec.envReleaseTau)
+        : envLevelAt(t);
+    }
+    return cents;
+  }
+  if (spec.envDepth !== 0) {
+    for (var i = 0; i < length; i++) {
+      var c = centsAt(i / sampleRate);
+      if (c !== 0) rates[i] *= Math.pow(2, c / 1200);
+    }
+    return rates;
+  }
+  // Triangle-only cents are piecewise linear: geometric between kinks.
+  var lfos = [
+    { depth: spec.depth, freqHz: spec.freqHz, delay: spec.delay },
+    { depth: spec.modDepth, freqHz: spec.modFreqHz, delay: spec.modDelay },
+  ].filter(function (l) { return l.depth !== 0 && l.freqHz > 0; });
+  if (lfos.length === 0) return rates;
+  var i = Math.max(0, Math.min(length,
+    Math.ceil(Math.min.apply(null, lfos.map(function (l) { return l.delay; })) * sampleRate)));
+  while (i < length) {
+    var t = i / sampleRate;
+    var slope = 0;
+    var segEnd = length;
+    for (var k = 0; k < lfos.length; k++) {
+      var l = lfos[k];
+      if (t < l.delay) {
+        segEnd = Math.min(segEnd, Math.ceil(l.delay * sampleRate));
+        continue;
+      }
+      var phase = l.freqHz * (t - l.delay);
+      var ph = phase - Math.floor(phase);
+      var rising = ph < 0.25 || ph >= 0.75;
+      slope += l.depth * (rising ? 1 : -1) * 4 * l.freqHz / sampleRate;
+      var kinkPhase = 0.25 + 0.5 * (Math.floor((phase - 0.25) / 0.5) + 1);
+      segEnd = Math.min(segEnd,
+        Math.ceil((l.delay + kinkPhase / l.freqHz) * sampleRate));
+    }
+    if (segEnd <= i) segEnd = i + 1;
+    var v = Math.pow(2, centsAt(t) / 1200);
+    var ratio = Math.exp(Math.LN2 / 1200 * slope);
+    for (; i < segEnd; i++) {
+      rates[i] *= v;
+      v *= ratio;
+    }
+  }
+  return rates;
+}
+
 function renderOneSample(p) {
   if (!p.gains && p.gainSpec) {
     p.gains = buildGainsFromSpec(p.gainSpec, p.destLen | 0, p.destRate);
@@ -657,6 +736,14 @@ function renderOneSample(p) {
   if (!p.filterFreqs && p.filterSpec) {
     p.filterFreqs = buildFilterFreqsFromSpec(p.filterSpec, p.destLen | 0, p.destRate);
   }
+  var rateMs = 0;
+  if (p.rateSpec) {
+    var rateT0 = performance.now();
+    p.rateMultipliers = buildRatesFromSpec(
+      p.rateSpec, p.rateMultipliers, p.destLen | 0, p.destRate);
+    rateMs = performance.now() - rateT0;
+  }
+  p._rateMs = rateMs;
   // Prefer WASM for longer notes (copy-in/out overhead otherwise dominates,
   // same 2048 threshold as wasmMix). Any failure falls back to the JS loop.
   if (__wasmReady && __wasmRenderReady && (p.destLen | 0) >= 2048) {
@@ -743,12 +830,12 @@ function renderOneSample(p) {
       out.push(shared);
     }
   }
-  return { channels: out, transfer: transfer };
+  return { channels: out, transfer: transfer, rateMs: p._rateMs || 0 };
 }
 
 function handleRenderSample(msg) {
   var r = renderOneSample(msg);
-  self.postMessage({ type: "render-result", id: msg.id, channels: r.channels }, r.transfer);
+  self.postMessage({ type: "render-result", id: msg.id, channels: r.channels, rateMs: r.rateMs || 0 }, r.transfer);
 }
 
 function handleRenderSamplesBatch(msg) {
@@ -757,7 +844,7 @@ function handleRenderSamplesBatch(msg) {
   var transfer = [];
   for (var n = 0; n < items.length; n++) {
     var r = renderOneSample(items[n]);
-    results.push({ channels: r.channels });
+    results.push({ channels: r.channels, rateMs: r.rateMs || 0 });
     for (var t = 0; t < r.transfer.length; t++) {
       transfer.push(r.transfer[t]);
     }
@@ -963,11 +1050,30 @@ export type RenderSampleParams = {
    * Same length as destLen; omitted / null → constant playbackRate.
    */
   rateMultipliers?: Float32Array | null;
+  /** Vibrato/modLFO/modEnv pitch spec; worker builds the rate curve. */
+  rateSpec?: {
+    depth: number;
+    freqHz: number;
+    delay: number;
+    modDepth: number;
+    modFreqHz: number;
+    modDelay: number;
+    envDepth: number;
+    envDelay: number;
+    envAttack: number;
+    envHoldEnd: number;
+    envDecay: number;
+    envSustain: number;
+    envReleaseTau: number;
+    noteOffTime: number;
+  };
 };
 
 export type RenderSampleResult = {
   /** Destination channels (length = destChCount). */
   channels: Float32Array[];
+  /** Worker-side rate-curve build time (ms, diag; 0 when built on main). */
+  rateMs?: number;
 };
 
 export type RenderSamplesBatchResult = {
@@ -1300,7 +1406,9 @@ export class BakeWorkerPool {
         left?: Float32Array;
         right?: Float32Array;
         workerMs?: number;
+        rateMs?: number;
       }[];
+      rateMs?: number;
       workerMs?: number;
       message?: string;
       ok?: boolean;
@@ -1350,10 +1458,10 @@ export class BakeWorkerPool {
         postMs: pending.postMs,
       });
     } else if (data.type === "render-result") {
-      pending.resolve({ channels: data.channels! });
+      pending.resolve({ channels: data.channels!, rateMs: data.rateMs });
     } else if (data.type === "render-batch-result") {
       const renderResults: RenderSampleResult[] = (data.results ?? []).map(
-        (r) => ({ channels: r.channels! }),
+        (r) => ({ channels: r.channels!, rateMs: r.rateMs }),
       );
       pending.resolve({ results: renderResults });
     } else {
@@ -2341,6 +2449,7 @@ export class BakeWorkerPool {
         gains,
         gainSpec: params.gainSpec,
         filterSpec: params.filterSpec,
+        rateSpec: params.rateSpec,
         filterFreqs,
         filterQ: params.filterQ,
         rateMultipliers,
@@ -2432,6 +2541,7 @@ export class BakeWorkerPool {
         gains,
         gainSpec: params.gainSpec,
         filterSpec: params.filterSpec,
+        rateSpec: params.rateSpec,
         filterFreqs,
         filterQ: params.filterQ,
         rateMultipliers,
