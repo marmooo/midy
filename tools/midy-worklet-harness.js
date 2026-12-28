@@ -294,7 +294,7 @@ async function renderMidyWorklet(params) {
   // the capture includes the release/reverb tail regardless of how
   // fast preroll was.
   {
-    const tailSec = params.tailSec ?? 0.5;
+    const tailSec = Math.max(params.tailSec ?? 0.5, 2);
     const target = (player.totalTime || 0) + tailSec;
     const deadline = Date.now() + (target + 10) * 1000;
     while (Date.now() < deadline) {
