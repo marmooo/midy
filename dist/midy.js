@@ -9522,6 +9522,15 @@ function wasmMix(destLen, destChCount, entries) {
 // rateMultipliers are shared across channels and are copied once.
 // Returns null when WASM render is unavailable (old binary) or throws,
 // so the caller falls back to the JS loop.
+function allocDest(len) {
+  // SAB dest: main adopts it as mix PCM with no ensure copy. Render
+  // into plain memory first and bulk-copy here; per-sample SAB writes
+  // are slow in browsers.
+  if (typeof SharedArrayBuffer !== "undefined") {
+    return new Float32Array(new SharedArrayBuffer(len * 4));
+  }
+  return new Float32Array(len);
+}
 function wasmRenderSample(p) {
   if (!__wasmReady || !__wasmRenderReady) return null;
   var e = __wasmExports;
@@ -9567,10 +9576,18 @@ function wasmRenderSample(p) {
   for (i = 0; i < destChCount; i++) {
     var dst = new Float32Array(destLen);
     dst.set(new Float32Array(__wasmMemory.buffer, destPtrs[i], destLen));
-    out.push(dst);
-    transfer.push(dst.buffer);
+    // Per-sample writes into SAB are slow in browsers; render plain
+    // and bulk-copy into SAB once at the end.
+    var shared = allocDest(destLen);
+    if (shared.buffer instanceof ArrayBuffer) {
+      out.push(dst);
+      transfer.push(dst.buffer);
+    } else {
+      shared.set(dst);
+      out.push(shared);
+    }
   }
-  return { channels: out, transfer: transfer };
+  return { channels: out, transfer: transfer, rateMs: p._rateMs || 0 };
 }
 
 
@@ -9888,7 +9905,187 @@ function handleMixBatch(msg) {
   );
 }
 
+function buildGainsFromSpec(spec, length, sampleRate) {
+  var gains = new Float32Array(length);
+  var invSr = 1 / sampleRate;
+  function idx(t) { return Math.max(0, Math.min(length, Math.ceil(t * sampleRate))); }
+  function ramp(start, end, first, ratio) {
+    var v = first;
+    for (var i = start; i < end; i++) { gains[i] = v; v *= ratio; }
+  }
+  var relStart = idx(spec.noteOffTime);
+  var d1 = Math.min(relStart, idx(spec.delay));
+  var a1 = Math.min(relStart, idx(spec.attackEnd));
+  var h1 = Math.min(relStart, idx(spec.holdEnd));
+  var dec1 = Math.min(relStart, idx(spec.decayEnd));
+  if (d1 > 0) gains.fill(0, 0, d1);
+  for (var i = d1; i < a1; i++) {
+    var frac = spec.attackDur > 0 ? (i * invSr - spec.delay) / spec.attackDur : 1;
+    gains[i] = spec.attackVolume * frac;
+  }
+  if (h1 > a1) gains.fill(spec.attackVolume, a1, h1);
+  if (dec1 > h1) {
+    var ratio = spec.sustainVolume / spec.attackVolume;
+    ramp(h1, dec1,
+      spec.attackVolume * Math.pow(ratio, (h1 * invSr - spec.holdEnd) / spec.decayDur),
+      Math.pow(ratio, invSr / spec.decayDur));
+  }
+  if (relStart > dec1) gains.fill(spec.sustainVolume, dec1, relStart);
+  if (relStart < length) {
+    if (spec.timeConstant <= 0 || spec.gainAtNoteOff === 0) {
+      gains.fill(0, relStart, length);
+    } else {
+      ramp(relStart, length,
+        spec.gainAtNoteOff * Math.exp(-(relStart * invSr - spec.noteOffTime) / spec.timeConstant),
+        Math.exp(-invSr / spec.timeConstant));
+    }
+  }
+  return gains;
+}
+
+function buildFilterFreqsFromSpec(spec, length, sampleRate) {
+  var freqs = new Float32Array(length);
+  var invSr = 1 / sampleRate;
+  function idx(t) { return Math.max(0, Math.min(length, Math.ceil(t * sampleRate))); }
+  function ramp(start, end, first, ratio) {
+    var v = first;
+    for (var i = start; i < end; i++) { freqs[i] = v; v *= ratio; }
+  }
+  var relStart = idx(spec.noteOffTime);
+  var d1 = Math.min(relStart, idx(spec.delay));
+  var a1 = Math.min(relStart, idx(spec.attackEnd));
+  var h1 = Math.min(relStart, idx(spec.holdEnd));
+  var dec1 = Math.min(relStart, idx(spec.decayEnd));
+  if (d1 > 0) freqs.fill(spec.baseFreq, 0, d1);
+  if (a1 > d1) {
+    if (spec.baseFreq <= 0) freqs.fill(spec.peekFreq, d1, a1);
+    else {
+      var ratio = spec.peekFreq / spec.baseFreq;
+      ramp(d1, a1, spec.baseFreq * Math.pow(ratio, (d1 * invSr - spec.delay) / spec.attackDur),
+        Math.pow(ratio, invSr / spec.attackDur));
+    }
+  }
+  if (h1 > a1) freqs.fill(spec.peekFreq, a1, h1);
+  if (dec1 > h1) {
+    if (spec.peekFreq <= 0) freqs.fill(spec.sustainFreq, h1, dec1);
+    else {
+      var ratio2 = spec.sustainFreq / spec.peekFreq;
+      ramp(h1, dec1, spec.peekFreq * Math.pow(ratio2, (h1 * invSr - spec.holdEnd) / spec.decayDur),
+        Math.pow(ratio2, invSr / spec.decayDur));
+    }
+  }
+  if (relStart > dec1) freqs.fill(spec.sustainFreq, dec1, relStart);
+  if (relStart < length) {
+    if (spec.releaseDur <= 0 || spec.freqAtNoteOff <= 0) {
+      freqs.fill(spec.baseFreq, relStart, length);
+    } else {
+      var r1 = Math.max(relStart, Math.min(length, idx(spec.noteOffTime + spec.releaseDur)));
+      if (r1 > relStart) {
+        var ratio3 = spec.baseFreq / spec.freqAtNoteOff;
+        ramp(relStart, r1,
+          spec.freqAtNoteOff * Math.pow(ratio3, (relStart * invSr - spec.noteOffTime) / spec.releaseDur),
+          Math.pow(ratio3, invSr / spec.releaseDur));
+      }
+      if (length > r1) freqs.fill(spec.baseFreq, r1, length);
+    }
+  }
+  return freqs;
+}
+
+function triWaveW(phase) {
+  var q = phase - Math.floor(phase);
+  return q < 0.25 ? 4 * q : q < 0.75 ? 2 - 4 * q : 4 * q - 4;
+}
+function buildRatesFromSpec(spec, existing, length, sampleRate) {
+  var rates = existing && existing.length >= length
+    ? existing : new Float32Array(length).fill(1);
+  function envLevelAt(t) {
+    if (t < spec.envDelay) return 0;
+    if (t < spec.envDelay + spec.envAttack) {
+      return spec.envDepth * ((t - spec.envDelay) / spec.envAttack);
+    }
+    if (t < spec.envHoldEnd) return spec.envDepth;
+    if (t < spec.envHoldEnd + spec.envDecay) {
+      return spec.envDepth + (spec.envSustain - spec.envDepth) *
+        ((t - spec.envHoldEnd) / spec.envDecay);
+    }
+    return spec.envSustain;
+  }
+  function centsAt(t) {
+    var cents = 0;
+    if (spec.depth !== 0 && t >= spec.delay) {
+      cents += spec.depth * triWaveW(spec.freqHz * (t - spec.delay));
+    }
+    if (spec.modDepth !== 0 && t >= spec.modDelay) {
+      cents += spec.modDepth * triWaveW(spec.modFreqHz * (t - spec.modDelay));
+    }
+    if (spec.envDepth !== 0) {
+      cents += t >= spec.noteOffTime
+        ? envLevelAt(spec.noteOffTime) *
+          Math.exp(-(t - spec.noteOffTime) / spec.envReleaseTau)
+        : envLevelAt(t);
+    }
+    return cents;
+  }
+  if (spec.envDepth !== 0) {
+    for (var i = 0; i < length; i++) {
+      var c = centsAt(i / sampleRate);
+      if (c !== 0) rates[i] *= Math.pow(2, c / 1200);
+    }
+    return rates;
+  }
+  // Triangle-only cents are piecewise linear: geometric between kinks.
+  var lfos = [
+    { depth: spec.depth, freqHz: spec.freqHz, delay: spec.delay },
+    { depth: spec.modDepth, freqHz: spec.modFreqHz, delay: spec.modDelay },
+  ].filter(function (l) { return l.depth !== 0 && l.freqHz > 0; });
+  if (lfos.length === 0) return rates;
+  var i = Math.max(0, Math.min(length,
+    Math.ceil(Math.min.apply(null, lfos.map(function (l) { return l.delay; })) * sampleRate)));
+  while (i < length) {
+    var t = i / sampleRate;
+    var slope = 0;
+    var segEnd = length;
+    for (var k = 0; k < lfos.length; k++) {
+      var l = lfos[k];
+      if (t < l.delay) {
+        segEnd = Math.min(segEnd, Math.ceil(l.delay * sampleRate));
+        continue;
+      }
+      var phase = l.freqHz * (t - l.delay);
+      var ph = phase - Math.floor(phase);
+      var rising = ph < 0.25 || ph >= 0.75;
+      slope += l.depth * (rising ? 1 : -1) * 4 * l.freqHz / sampleRate;
+      var kinkPhase = 0.25 + 0.5 * (Math.floor((phase - 0.25) / 0.5) + 1);
+      segEnd = Math.min(segEnd,
+        Math.ceil((l.delay + kinkPhase / l.freqHz) * sampleRate));
+    }
+    if (segEnd <= i) segEnd = i + 1;
+    var v = Math.pow(2, centsAt(t) / 1200);
+    var ratio = Math.exp(Math.LN2 / 1200 * slope);
+    for (; i < segEnd; i++) {
+      rates[i] *= v;
+      v *= ratio;
+    }
+  }
+  return rates;
+}
+
 function renderOneSample(p) {
+  if (!p.gains && p.gainSpec) {
+    p.gains = buildGainsFromSpec(p.gainSpec, p.destLen | 0, p.destRate);
+  }
+  if (!p.filterFreqs && p.filterSpec) {
+    p.filterFreqs = buildFilterFreqsFromSpec(p.filterSpec, p.destLen | 0, p.destRate);
+  }
+  var rateMs = 0;
+  if (p.rateSpec) {
+    var rateT0 = performance.now();
+    p.rateMultipliers = buildRatesFromSpec(
+      p.rateSpec, p.rateMultipliers, p.destLen | 0, p.destRate);
+    rateMs = performance.now() - rateT0;
+  }
+  p._rateMs = rateMs;
   // Prefer WASM for longer notes (copy-in/out overhead otherwise dominates,
   // same 2048 threshold as wasmMix). Any failure falls back to the JS loop.
   if (__wasmReady && __wasmRenderReady && (p.destLen | 0) >= 2048) {
@@ -9964,15 +10161,23 @@ function renderOneSample(p) {
       var step = useRateCurve ? baseStep * rateMultipliers[i] : baseStep;
       srcPos += step;
     }
-    out.push(dst);
-    transfer.push(dst.buffer);
+    // Per-sample writes into SAB are slow in browsers; render plain
+    // and bulk-copy into SAB once at the end.
+    var shared = allocDest(destLen);
+    if (shared.buffer instanceof ArrayBuffer) {
+      out.push(dst);
+      transfer.push(dst.buffer);
+    } else {
+      shared.set(dst);
+      out.push(shared);
+    }
   }
-  return { channels: out, transfer: transfer };
+  return { channels: out, transfer: transfer, rateMs: p._rateMs || 0 };
 }
 
 function handleRenderSample(msg) {
   var r = renderOneSample(msg);
-  self.postMessage({ type: "render-result", id: msg.id, channels: r.channels }, r.transfer);
+  self.postMessage({ type: "render-result", id: msg.id, channels: r.channels, rateMs: r.rateMs || 0 }, r.transfer);
 }
 
 function handleRenderSamplesBatch(msg) {
@@ -9981,7 +10186,7 @@ function handleRenderSamplesBatch(msg) {
   var transfer = [];
   for (var n = 0; n < items.length; n++) {
     var r = renderOneSample(items[n]);
-    results.push({ channels: r.channels });
+    results.push({ channels: r.channels, rateMs: r.rateMs || 0 });
     for (var t = 0; t < r.transfer.length; t++) {
       transfer.push(r.transfer[t]);
     }
@@ -10148,6 +10353,14 @@ var BakeWorkerPool = class _BakeWorkerPool {
    */
   useSharedSourceMix = true;
   /**
+   * Prefer the free worker that already holds the most of a mix
+   * job's source PCM, so registration clones happen once per pool
+   * instead of once per worker. Matters without SAB, where source
+   * PCM crosses postMessage by structured clone.
+   * Set from Player.useWorkerMixAffinity via getBakeWorkerPool().
+   */
+  useWorkerMixAffinity = true;
+  /**
    * Max resident source bytes per worker. New sources beyond the cap fall
    * back to inline PCM (current behavior) so memory cannot grow without
    * bound. 512MB is generous for a song's distinct note buffers; the
@@ -10167,7 +10380,7 @@ var BakeWorkerPool = class _BakeWorkerPool {
   workerSourceBytes = [];
   constructor(size = 0) {
     const hw = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 2 : 2;
-    this.size = size > 0 ? size : Math.max(1, Math.min(4, hw));
+    this.size = size > 0 ? size : Math.max(1, hw);
   }
   /** Number of worker threads in the pool. */
   get poolSize() {
@@ -10286,10 +10499,10 @@ var BakeWorkerPool = class _BakeWorkerPool {
         postMs: pending.postMs
       });
     } else if (data3.type === "render-result") {
-      pending.resolve({ channels: data3.channels });
+      pending.resolve({ channels: data3.channels, rateMs: data3.rateMs });
     } else if (data3.type === "render-batch-result") {
       const renderResults = (data3.results ?? []).map(
-        (r) => ({ channels: r.channels })
+        (r) => ({ channels: r.channels, rateMs: r.rateMs })
       );
       pending.resolve({ results: renderResults });
     } else {
@@ -10477,22 +10690,54 @@ var BakeWorkerPool = class _BakeWorkerPool {
    * Dequeue the oldest highest-priority job (mix before bake).
    * Linear scan is fine: queue depth is typically single-digit.
    */
-  dequeueNext() {
+  /** Bytes of this job's source PCM the worker already holds. */
+  // deno-lint-ignore no-explicit-any
+  affinityScore(request, workerIdx) {
+    if (!this.useWorkerMixAffinity || !request?.__mixJob) return 0;
+    const has = this.workerSourceIds[workerIdx];
+    if (!has || has.size === 0) return 0;
+    let score = 0;
+    const seen = /* @__PURE__ */ new Set();
+    const visit = (entries) => {
+      if (!entries) return;
+      for (const e2 of entries) {
+        const buf = e2.left.buffer;
+        if (seen.has(buf)) continue;
+        seen.add(buf);
+        const id = this.sourceIds.get(buf);
+        if (id !== void 0 && has.has(id)) score += e2.left.byteLength;
+      }
+    };
+    visit(request.entries);
+    if (request.jobs) {
+      for (const j of request.jobs) visit(j.entries);
+    }
+    return score;
+  }
+  dequeueNext(worker) {
     const q = this.queue;
     if (q.length === 0) return void 0;
-    let best = 0;
     let bestPri = q[0].priority;
     for (let i = 1; i < q.length; i++) {
-      if (q[i].priority < bestPri) {
-        best = i;
-        bestPri = q[i].priority;
-        if (bestPri === 0) break;
+      if (q[i].priority < bestPri) bestPri = q[i].priority;
+    }
+    let best = q.findIndex((j) => j.priority === bestPri);
+    if (worker) {
+      const wi = Math.max(0, this.workers.indexOf(worker));
+      let bestScore = -1;
+      for (let i = 0; i < q.length; i++) {
+        if (q[i].priority !== bestPri) continue;
+        const score = this.affinityScore(q[i].request, wi);
+        if (score > bestScore) {
+          bestScore = score;
+          best = i;
+        }
       }
     }
     return q.splice(best, 1)[0];
   }
   releaseWorker(worker) {
-    const next = this.dequeueNext();
+    const next = this.dequeueNext(worker);
     if (next) {
       next.worker = worker;
       this.postToWorker(worker, next.request, next.transfer, next.pending);
@@ -10511,7 +10756,20 @@ var BakeWorkerPool = class _BakeWorkerPool {
         enqueuedAt: performance.now()
       };
       this.pendingById.set(id, pending);
-      const free2 = this.free.pop();
+      let free2;
+      if (this.free.length > 0) {
+        let bestIdx = this.free.length - 1;
+        let bestScore = -1;
+        for (let i = 0; i < this.free.length; i++) {
+          const wi = Math.max(0, this.workers.indexOf(this.free[i]));
+          const score = this.affinityScore(request, wi);
+          if (score > bestScore) {
+            bestScore = score;
+            bestIdx = i;
+          }
+        }
+        free2 = this.free.splice(bestIdx, 1)[0];
+      }
       if (free2) {
         this.postToWorker(free2, request, transfer, pending);
       } else {
@@ -11021,11 +11279,11 @@ var BakeWorkerPool = class _BakeWorkerPool {
       }
       return ch.slice();
     });
-    const gains = useTransferable ? params.gains : params.gains.slice();
-    if (useTransferable && params.gains.buffer.byteLength > 0) {
-      transfer.push(params.gains.buffer);
+    const gains = params.gains ? useTransferable ? params.gains : params.gains.slice() : void 0;
+    if (useTransferable && gains && gains.buffer.byteLength > 0) {
+      transfer.push(gains.buffer);
     }
-    let filterFreqs = params.filterFreqs;
+    let filterFreqs = params.filterFreqs ?? null;
     if (filterFreqs) {
       if (useTransferable) {
         if (filterFreqs.buffer.byteLength > 0) {
@@ -11061,6 +11319,9 @@ var BakeWorkerPool = class _BakeWorkerPool {
         loopEndSrc: params.loopEndSrc,
         startOffsetSrc: params.startOffsetSrc,
         gains,
+        gainSpec: params.gainSpec,
+        filterSpec: params.filterSpec,
+        rateSpec: params.rateSpec,
         filterFreqs,
         filterQ: params.filterQ,
         rateMultipliers
@@ -11101,11 +11362,11 @@ var BakeWorkerPool = class _BakeWorkerPool {
         }
         return ch.slice();
       });
-      const gains = useTransferable ? params.gains : params.gains.slice();
-      if (useTransferable && params.gains.buffer.byteLength > 0) {
-        transfer.push(params.gains.buffer);
+      const gains = params.gains ? useTransferable ? params.gains : params.gains.slice() : void 0;
+      if (useTransferable && gains && gains.buffer.byteLength > 0) {
+        transfer.push(gains.buffer);
       }
-      let filterFreqs = params.filterFreqs;
+      let filterFreqs = params.filterFreqs ?? null;
       if (filterFreqs) {
         if (useTransferable) {
           if (filterFreqs.buffer.byteLength > 0) {
@@ -11138,6 +11399,9 @@ var BakeWorkerPool = class _BakeWorkerPool {
         loopEndSrc: params.loopEndSrc,
         startOffsetSrc: params.startOffsetSrc,
         gains,
+        gainSpec: params.gainSpec,
+        filterSpec: params.filterSpec,
+        rateSpec: params.rateSpec,
         filterFreqs,
         filterQ: params.filterQ,
         rateMultipliers
@@ -11221,7 +11485,21 @@ function getSharedBakeWorkerPool(size = 0) {
 function isDetached(arr) {
   return arr.byteLength === 0;
 }
+function sharedFloat32(src) {
+  if (typeof SharedArrayBuffer !== "undefined") {
+    const out = new Float32Array(new SharedArrayBuffer(src.byteLength));
+    out.set(src);
+    return out;
+  }
+  return src.slice();
+}
 var MixPcmCache = class {
+  /** Allocate PCM in SharedArrayBuffer when available. */
+  useSharedPcm = true;
+  /** Diag: main-thread time copying AudioBuffer -> SAB in ensure. */
+  ensureMs = 0;
+  ensureBytes = 0;
+  ensureCount = 0;
   /** Strong keys: same lifetime as simpleNoteBufferCache entries. */
   map = /* @__PURE__ */ new Map();
   /** Buffers whose PCM was taken for transfer and still need restore. */
@@ -11247,8 +11525,12 @@ var MixPcmCache = class {
     if (existing && !isDetached(existing.left)) {
       return existing;
     }
-    const left = buf.getChannelData(0).slice();
-    const right = buf.numberOfChannels > 1 ? buf.getChannelData(1).slice() : void 0;
+    const t0 = performance.now();
+    const left = this.useSharedPcm ? sharedFloat32(buf.getChannelData(0)) : buf.getChannelData(0).slice();
+    const right = buf.numberOfChannels > 1 ? this.useSharedPcm ? sharedFloat32(buf.getChannelData(1)) : buf.getChannelData(1).slice() : void 0;
+    this.ensureMs += performance.now() - t0;
+    this.ensureBytes += left.byteLength + (right?.byteLength ?? 0);
+    this.ensureCount++;
     const entry = { left, right };
     this.map.set(buf, entry);
     this.pendingRestore.delete(buf);
@@ -11281,6 +11563,9 @@ var MixPcmCache = class {
    */
   takeForTransfer(buf, copyLen) {
     const full = this.ensure(buf);
+    if (typeof SharedArrayBuffer !== "undefined" && full.left.buffer instanceof SharedArrayBuffer) {
+      return full;
+    }
     const fullLen = full.left.length;
     if (copyLen >= fullLen) {
       this.map.delete(buf);
@@ -13521,6 +13806,172 @@ function triWave(phase) {
   const p = phase - Math.floor(phase);
   return p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4;
 }
+function fillGeometricRamp(out, start, end, startValue, ratioPerSample) {
+  let v = startValue;
+  for (let i = start; i < end; i++) {
+    out[i] = v;
+    v *= ratioPerSample;
+  }
+}
+function buildGainCurveFromSpec(spec, length2, sampleRate2) {
+  const gains = new Float32Array(length2);
+  const invSr = 1 / sampleRate2;
+  const idx = (t2) => Math.max(0, Math.min(length2, Math.ceil(t2 * sampleRate2)));
+  const relStart = idx(spec.noteOffTime);
+  const d1 = Math.min(relStart, idx(spec.delay));
+  const a1 = Math.min(relStart, idx(spec.attackEnd));
+  const h1 = Math.min(relStart, idx(spec.holdEnd));
+  const dec1 = Math.min(relStart, idx(spec.decayEnd));
+  if (d1 > 0) gains.fill(0, 0, d1);
+  for (let i = d1; i < a1; i++) {
+    const frac = spec.attackDur > 0 ? (i * invSr - spec.delay) / spec.attackDur : 1;
+    gains[i] = spec.attackVolume * frac;
+  }
+  if (h1 > a1) gains.fill(spec.attackVolume, a1, h1);
+  if (dec1 > h1) {
+    const ratio = spec.sustainVolume / spec.attackVolume;
+    fillGeometricRamp(
+      gains,
+      h1,
+      dec1,
+      spec.attackVolume * Math.pow(ratio, (h1 * invSr - spec.holdEnd) / spec.decayDur),
+      Math.pow(ratio, invSr / spec.decayDur)
+    );
+  }
+  if (relStart > dec1) gains.fill(spec.sustainVolume, dec1, relStart);
+  if (relStart < length2) {
+    if (spec.timeConstant <= 0 || spec.gainAtNoteOff === 0) {
+      gains.fill(0, relStart, length2);
+    } else {
+      fillGeometricRamp(
+        gains,
+        relStart,
+        length2,
+        spec.gainAtNoteOff * Math.exp(-(relStart * invSr - spec.noteOffTime) / spec.timeConstant),
+        Math.exp(-invSr / spec.timeConstant)
+      );
+    }
+  }
+  return gains;
+}
+function buildRateCurveFromSpec(spec, existing, length2, sampleRate2) {
+  const rates = existing && existing.length >= length2 ? existing : new Float32Array(length2).fill(1);
+  const invSr = 1 / sampleRate2;
+  for (let i = 0; i < length2; i++) {
+    const t2 = i * invSr;
+    let cents = 0;
+    if (spec.depth !== 0 && t2 >= spec.delay) {
+      cents += spec.depth * triWave(spec.freqHz * (t2 - spec.delay));
+    }
+    if (spec.modDepth !== 0 && t2 >= spec.modDelay) {
+      cents += spec.modDepth * triWave(spec.modFreqHz * (t2 - spec.modDelay));
+    }
+    if (spec.envDepth !== 0) {
+      const tt = Math.min(t2, spec.noteOffTime);
+      let lvl;
+      if (tt < spec.envDelay) lvl = 0;
+      else if (tt < spec.envDelay + spec.envAttack) {
+        lvl = spec.envDepth * ((tt - spec.envDelay) / spec.envAttack);
+      } else if (tt < spec.envHoldEnd) lvl = spec.envDepth;
+      else if (tt < spec.envHoldEnd + spec.envDecay) {
+        lvl = spec.envDepth + (spec.envSustain - spec.envDepth) * ((tt - spec.envHoldEnd) / spec.envDecay);
+      } else lvl = spec.envSustain;
+      if (t2 >= spec.noteOffTime) {
+        lvl *= Math.exp(-(t2 - spec.noteOffTime) / spec.envReleaseTau);
+      }
+      cents += lvl;
+    }
+    if (cents !== 0) rates[i] *= Math.pow(2, cents / 1200);
+  }
+  return rates;
+}
+function buildFilterCurveFromSpec(spec, length2, sampleRate2) {
+  const freqs = new Float32Array(length2);
+  const invSr = 1 / sampleRate2;
+  const idx = (t2) => Math.max(0, Math.min(length2, Math.ceil(t2 * sampleRate2)));
+  const relStart = idx(spec.noteOffTime);
+  const d1 = Math.min(relStart, idx(spec.delay));
+  const a1 = Math.min(relStart, idx(spec.attackEnd));
+  const h1 = Math.min(relStart, idx(spec.holdEnd));
+  const dec1 = Math.min(relStart, idx(spec.decayEnd));
+  if (d1 > 0) freqs.fill(spec.baseFreq, 0, d1);
+  if (a1 > d1) {
+    if (spec.baseFreq <= 0) freqs.fill(spec.peekFreq, d1, a1);
+    else {
+      const ratio = spec.peekFreq / spec.baseFreq;
+      fillGeometricRamp(
+        freqs,
+        d1,
+        a1,
+        spec.baseFreq * Math.pow(ratio, (d1 * invSr - spec.delay) / spec.attackDur),
+        Math.pow(ratio, invSr / spec.attackDur)
+      );
+    }
+  }
+  if (h1 > a1) freqs.fill(spec.peekFreq, a1, h1);
+  if (dec1 > h1) {
+    if (spec.peekFreq <= 0) freqs.fill(spec.sustainFreq, h1, dec1);
+    else {
+      const ratio = spec.sustainFreq / spec.peekFreq;
+      fillGeometricRamp(
+        freqs,
+        h1,
+        dec1,
+        spec.peekFreq * Math.pow(ratio, (h1 * invSr - spec.holdEnd) / spec.decayDur),
+        Math.pow(ratio, invSr / spec.decayDur)
+      );
+    }
+  }
+  if (relStart > dec1) freqs.fill(spec.sustainFreq, dec1, relStart);
+  if (relStart < length2) {
+    if (spec.releaseDur <= 0 || spec.freqAtNoteOff <= 0) {
+      freqs.fill(spec.baseFreq, relStart, length2);
+    } else {
+      const r1 = Math.max(
+        relStart,
+        Math.min(length2, idx(spec.noteOffTime + spec.releaseDur))
+      );
+      if (r1 > relStart) {
+        const ratio = spec.baseFreq / spec.freqAtNoteOff;
+        fillGeometricRamp(
+          freqs,
+          relStart,
+          r1,
+          spec.freqAtNoteOff * Math.pow(
+            ratio,
+            (relStart * invSr - spec.noteOffTime) / spec.releaseDur
+          ),
+          Math.pow(ratio, invSr / spec.releaseDur)
+        );
+      }
+      if (length2 > r1) freqs.fill(spec.baseFreq, r1, length2);
+    }
+  }
+  return freqs;
+}
+function multiplyTriWaveExpFactor(out, start, end, depth, freqHz, delaySec, sampleRate2, logPerUnit, clampMin = Number.NEGATIVE_INFINITY, clampMax = Number.POSITIVE_INFINITY) {
+  const step = 4 * freqHz / sampleRate2;
+  let i = start;
+  while (i < end) {
+    const phase = freqHz * (i / sampleRate2 - delaySec);
+    const p = phase - Math.floor(phase);
+    const rising = p < 0.25 || p >= 0.75;
+    const factor = Math.exp(logPerUnit * depth * triWave(phase));
+    const ratio = Math.exp(
+      logPerUnit * depth * (rising ? step : -step)
+    );
+    const kinkPhase = 0.25 + 0.5 * (Math.floor((phase - 0.25) / 0.5) + 1);
+    let segEnd = Math.ceil((delaySec + kinkPhase / freqHz) * sampleRate2);
+    if (segEnd <= i) segEnd = i + 1;
+    if (segEnd > end) segEnd = end;
+    let v = factor;
+    for (; i < segEnd; i++) {
+      const x = out[i] * v;
+      out[i] = x < clampMin ? clampMin : x > clampMax ? clampMax : x;
+      v *= ratio;
+    }
+  }
+}
 function acquireCurveScratch(scratch, kind, slot, length2) {
   const slots = scratch[kind];
   let buf = slots[slot];
@@ -13756,7 +14207,7 @@ var Player = class _Player extends BasePlayer {
   audioModeBufferSource = null;
   audioWindowDuration = 4;
   // tiled modes (segment / chunk): shared window + classification
-  tileDuration = 1;
+  tileDuration = 0.5;
   // Soft budget for chunk-tile bake cost (Σ noteDuration+releaseTail, complex weighted).
   // When a *new onset group* would push cumulative cost over budget, the open
   // chunk is closed and a new tile starts at that onset. Same-timestamp notes
@@ -13958,6 +14409,8 @@ var Player = class _Player extends BasePlayer {
   simpleBakeSampleSumMs = 0;
   simpleBakePanSumMs = 0;
   simpleBakeFilterNotes = 0;
+  /** Sum of worker-side rate-curve build time (diag; excludes queue wait). */
+  rateCurveWorkerMsSum = 0;
   /**
    * Chunk simple-miss path breakdown (diagnose bakeMax: main sync vs worker
    * batch vs serial getSimpleNoteBuffer). Reset each start via pipeline stats.
@@ -14206,7 +14659,7 @@ var Player = class _Player extends BasePlayer {
   // to single-threaded TypedArray loops.
   // false → always mix on the main thread (A/B / debugging).
   useWorkerTypedArrayMix = true;
-  // Worker pool size. 0 = auto (min(4, hardwareConcurrency)).
+  // Worker pool size. 0 = auto (hardwareConcurrency).
   workerPoolSize = 0;
   // Prefer Transferable ArrayBuffers when posting mix / sample-render jobs
   // (zero-copy). Default false (structured clone) for safer ownership; set
@@ -14233,7 +14686,7 @@ var Player = class _Player extends BasePlayer {
    * (less per-worker source registration and CPU contention).
    * Applied on getBakeWorkerPool().
    */
-  mixParallelMaxParts = 2;
+  mixParallelMaxParts = 1;
   /**
    * Cap parallel parts when the SAB dest path is not usable (no
    * cross-origin isolation, or useSharedDestMix=false). Kept separate
@@ -14264,11 +14717,56 @@ var Player = class _Player extends BasePlayer {
    */
   useSharedSourceMix = true;
   /**
+   * Mix source PCM in SharedArrayBuffer (when cross-origin
+   * isolated): workers share one copy instead of per-worker
+   * registration clones, so parallel mix parts scale. Set false
+   * for A/B benches. Applied to mixPcmCache in getBakeWorkerPool.
+   */
+  useSharedSourcePcm = true;
+  /**
+   * Prefer the worker already holding a tile's source PCM for mix
+   * jobs (registration clones once per pool, not per worker).
+   * Set false for A/B benches.
+   */
+  useWorkerMixAffinity = true;
+  /**
+   * Max tiles per mixBatch postMessage. Larger batches cut
+   * per-tile residual/post overhead but delay the first tile in
+   * the batch. Default 16.
+   */
+  mixBatchMaxTiles = 16;
+  /**
+   * Dispatch mix batches concurrently instead of awaiting each
+   * batch before sending the next. Set false for A/B benches.
+   */
+  mixBatchParallelFlush = false;
+  /**
+   * Yield to the macrotask queue after each note prepare so
+   * worker mix onmessage can run. A microtask yield does not
+   * let message events through. Set false for A/B benches.
+   */
+  prepareMacrotaskYield = false;
+  /**
+   * Send a volume-envelope spec to the bake worker instead of a
+   * precomputed gain curve; the worker builds the curve.
+   * Set false for A/B benches.
+   */
+  useWorkerCurveGen = true;
+  /**
+   * Send the vibrato/modLFO/modEnv rate spec to the bake worker
+   * instead of building the rate curve on main. Independent of
+   * useWorkerCurveGen (gain/filter) so benches can isolate it.
+   * Set false for A/B benches.
+   */
+  useWorkerRateCurveGen = true;
+  /** Max concurrent note bakes during prewarm. 0 = pool size. */
+  prewarmConcurrency = 0;
+  /**
    * During live playback, only offload tile mix to the worker when the tile
    * has at least this many entries. Smaller tiles mix on main (sync).
    * 0 = fall back to workerMixMinEntries. Default 12.
    */
-  workerMixMinEntriesLive = 24;
+  workerMixMinEntriesLive = 1;
   /** Diag: live mix path decisions this run. */
   liveMixOnMainCount = 0;
   liveMixWorkerCount = 0;
@@ -14354,7 +14852,7 @@ var Player = class _Player extends BasePlayer {
   // Prefer a value at least around prerollSec (or a bit higher) so the head
   // window is mostly filled before preroll/live; a thin budget leaves first-
   // seen simple keys to be baked during preroll or early playback and raises
-  // early lag / bake spikes. Default 8s is intentionally above prerollSec=6.
+  // early lag / bake spikes. Default 8s is intentionally above prerollSec=4.
   prewarmSimpleMaxSec = 8;
   // Min appearances for post-head (phase 2) keys. Default: multi-use only.
   prewarmSimpleMinCount = 2;
@@ -14374,7 +14872,7 @@ var Player = class _Player extends BasePlayer {
   // When > 0, simple prewarm phase-1 auto head uses prerollSec + tileDuration
   // so start-before work shares one time axis (simple keys → tiles).
   // Light songs finish early; heavy songs wait up to prerollMaxMs.
-  prerollSec = 6;
+  prerollSec = 4;
   // Wall-clock cap for preroll bake (ms). 0 = no cap.
   prerollMaxMs = 0;
   // Song time up to which tiled notes were already queued/baked in preroll.
@@ -14878,7 +15376,7 @@ var Player = class _Player extends BasePlayer {
       src.sampleRate
     );
     for (let ch = 0; ch < src.numberOfChannels; ch++) {
-      dst.copyToChannel(src.getChannelData(ch), ch);
+      dst.getChannelData(ch).set(src.getChannelData(ch));
     }
     return dst;
   }
@@ -15485,7 +15983,7 @@ var Player = class _Player extends BasePlayer {
   ]);
   // True when a CC must not force the expensive complex offline path.
   isNonWaveformController(controller) {
-    if (controller === 64 || controller === 120 || controller === 123) {
+    if (controller === 64 || controller === 66 || controller === 120 || controller === 123) {
       return true;
     }
     if (_Player.GAIN_ONLY_CONTROLLER_TYPES.has(controller)) return true;
@@ -15493,6 +15991,7 @@ var Player = class _Player extends BasePlayer {
       return true;
     }
     if (_Player.NON_WAVEFORM_CONTROLLER_TYPES.has(controller)) return true;
+    if (!this.controlChangeHandlers?.[controller]) return true;
     return false;
   }
   /**
@@ -15535,6 +16034,9 @@ var Player = class _Player extends BasePlayer {
   // handled as a per-sample gain curve on the simple TypedArray bake path
   // ("almost simple"). Pitch bend, pan, modulation, and *waveform* SysEx
   // still force the full complex path; Master Volume SysEx does not.
+  // CCs with no handler in this player class never reach sounding notes
+  // on any path, so they do not force complex either (see
+  // isNonWaveformController).
   hasWaveformAutomation(noteEvent) {
     const events = noteEvent.events;
     for (let i = 0; i < events.length; i++) {
@@ -15744,12 +16246,6 @@ var Player = class _Player extends BasePlayer {
       }
       if (event.type !== "controller") continue;
       const controller = event.controllerType ?? -1;
-      if (controller === 64 || controller === 120 || controller === 123) {
-        continue;
-      }
-      if (_Player.NON_WAVEFORM_CONTROLLER_TYPES.has(controller)) {
-        continue;
-      }
       if (_Player.GAIN_ONLY_CONTROLLER_TYPES.has(controller)) {
         gain = true;
         continue;
@@ -15762,6 +16258,7 @@ var Player = class _Player extends BasePlayer {
         mod = true;
         continue;
       }
+      if (this.isNonWaveformController(controller)) continue;
       otherCc = true;
       otherCcTypes.push(controller);
     }
@@ -16388,13 +16885,14 @@ var Player = class _Player extends BasePlayer {
     }
     if (!voiceParams) {
       const tau = Math.max(1e-4, releaseTailSec * envelopeCurve);
+      const ratio = Math.exp(-1 / (sampleRate2 * tau));
       for (let c = 0; c < chCount; c++) {
         const src = longBuf.getChannelData(c);
         const dst = out.getChannelData(c);
+        let scale = 1;
         for (let i = reqSamples; i < outLen; i++) {
-          const tRel = (i - reqSamples) / sampleRate2;
-          const scale = Math.exp(-tRel / tau);
           dst[i] = (i < src.length ? src[i] : 0) * scale;
+          scale *= ratio;
         }
       }
       return out;
@@ -17737,6 +18235,9 @@ var Player = class _Player extends BasePlayer {
         console.log(
           `[midy] chunk-bake-parts | simpleAvg=${simpleAvg.toFixed(1)}ms complexAvg=${complexAvg.toFixed(1)}ms mixAvg=${mixAvg.toFixed(1)}ms oacAvg=${oacAvg.toFixed(1)}ms | simpleSum=${this.chunkBakeSimpleSumMs.toFixed(0)}ms complexSum=${this.chunkBakeComplexSumMs.toFixed(0)}ms mixSum=${this.chunkBakeMixSumMs.toFixed(0)}ms oacSum=${this.chunkBakeOacSumMs.toFixed(0)}ms`
         );
+        console.log(
+          `[midy] mix-pcm-ensure | count=${this.mixPcmCache.ensureCount} bytes=${(this.mixPcmCache.ensureBytes / 1e6).toFixed(1)}MB ensureMs=${this.mixPcmCache.ensureMs.toFixed(0)}ms`
+        );
         const n = this.simpleBakeDetailNotes;
         if (n > 0) {
           const env = this.simpleBakeEnvSumMs;
@@ -17747,7 +18248,7 @@ var Player = class _Player extends BasePlayer {
           const samples2 = this.simpleBakeDetailSamples;
           const pct = (x) => total2 > 0 ? (100 * x / total2).toFixed(0) : "0";
           console.log(
-            `[midy] simple-bake-detail | notes=${n} filterNotes=${this.simpleBakeFilterNotes} samples=${(samples2 / 1e6).toFixed(2)}M total=${total2.toFixed(0)}ms | env=${env.toFixed(0)}ms (${pct(env)}%) alloc=${alloc.toFixed(0)}ms (${pct(alloc)}%) sample=${sample2.toFixed(0)}ms (${pct(sample2)}%) pan=${pan.toFixed(0)}ms (${pct(pan)}%) | ms/Msample=${samples2 > 0 ? (sample2 / samples2 * 1e6).toFixed(2) : "0"}`
+            `[midy] simple-bake-detail | notes=${n} filterNotes=${this.simpleBakeFilterNotes} samples=${(samples2 / 1e6).toFixed(2)}M total=${total2.toFixed(0)}ms | env=${env.toFixed(0)}ms (${pct(env)}%) alloc=${alloc.toFixed(0)}ms (${pct(alloc)}%) sample=${sample2.toFixed(0)}ms (${pct(sample2)}%) pan=${pan.toFixed(0)}ms (${pct(pan)}%) rateWorker=${this.rateCurveWorkerMsSum.toFixed(0)}ms | ms/Msample=${samples2 > 0 ? (sample2 / samples2 * 1e6).toFixed(2) : "0"}`
           );
         }
       }
@@ -18051,11 +18552,9 @@ var Player = class _Player extends BasePlayer {
     let stoppedEarly = false;
     let bakedOk = 0;
     let bakedFail = 0;
-    const pool = this.useWorkerSimpleNoteBake ? this.getBakeWorkerPool() : this.bakeWorkerPool;
-    const concurrency = Math.max(
-      1,
-      Math.min(4, pool ? pool.poolSize : 4)
-    );
+    if (this.useWorkerSimpleNoteBake) this.getBakeWorkerPool();
+    const hw = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 2 : 2;
+    const concurrency = this.prewarmConcurrency > 0 ? this.prewarmConcurrency : Math.max(1, hw * 4);
     const bakeOne = async (c) => {
       try {
         const entry = c.entry;
@@ -20657,6 +21156,8 @@ var Player = class _Player extends BasePlayer {
     this.bakeWorkerPool.maxParallelPartsNoSharedDest = this.mixParallelMaxPartsNoSharedDest;
     BakeWorkerPool.preferSharedDest = this.useSharedDestMix;
     this.bakeWorkerPool.useSharedSourceMix = this.useSharedSourceMix;
+    this.mixPcmCache.useSharedPcm = this.useSharedSourcePcm;
+    this.bakeWorkerPool.useWorkerMixAffinity = this.useWorkerMixAffinity;
     return this.bakeWorkerPool;
   }
   /**
@@ -20685,58 +21186,67 @@ var Player = class _Player extends BasePlayer {
    * Single job → pool.mix; several → one mixBatch postMessage.
    */
   async flushPendingMixBatches() {
-    if (this.mixBatchFlushing) return;
+    if (this.mixBatchFlushing && !this.mixBatchParallelFlush) return;
     this.mixBatchFlushing = true;
-    const max = BakeWorkerPool.MAX_TILES_PER_MIX_BATCH;
+    const max = Math.max(1, this.mixBatchMaxTiles | 0);
+    const dispatched = [];
     try {
       while (this.mixBatchQueue.length > 0) {
         const take = Math.min(max, this.mixBatchQueue.length);
         const batch = this.mixBatchQueue.splice(0, take);
         const pool = this.getBakeWorkerPool();
-        try {
-          if (batch.length === 1) {
-            const j = batch[0];
-            const work = j.entries.length * j.destLen;
-            const result = j.entries.length >= 4 && work >= BakeWorkerPool.MIN_WORK_FOR_PARALLEL ? await pool.mixParallel(
-              j.entries,
-              j.destLen,
-              j.destChCount,
-              j.transferable
-            ) : await pool.mix(
-              j.entries,
-              j.destLen,
-              j.destChCount,
-              j.transferable
-            );
-            j.resolve(result);
-          } else {
-            const useTransferable = batch.some((j) => j.transferable);
-            const jobs = batch.map((j) => ({
-              entries: j.entries,
-              destLen: j.destLen,
-              destChCount: j.destChCount
-            }));
-            const batchResult = await pool.mixBatch(jobs, useTransferable);
-            const results = batchResult.results;
-            for (let i = 0; i < batch.length; i++) {
-              const r = results[i] ?? {
-                left: new Float32Array(batch[i].destLen),
-                right: batch[i].destChCount > 1 ? new Float32Array(batch[i].destLen) : void 0
-              };
-              if (batchResult.queueMs != null && r.queueMs == null) {
-                r.queueMs = batchResult.queueMs;
+        const runBatch = async () => {
+          try {
+            if (batch.length === 1) {
+              const j = batch[0];
+              const work = j.entries.length * j.destLen;
+              const result = j.entries.length >= 4 && work >= BakeWorkerPool.MIN_WORK_FOR_PARALLEL ? await pool.mixParallel(
+                j.entries,
+                j.destLen,
+                j.destChCount,
+                j.transferable
+              ) : await pool.mix(
+                j.entries,
+                j.destLen,
+                j.destChCount,
+                j.transferable
+              );
+              j.resolve(result);
+            } else {
+              const useTransferable = batch.some((j) => j.transferable);
+              const jobs = batch.map((j) => ({
+                entries: j.entries,
+                destLen: j.destLen,
+                destChCount: j.destChCount
+              }));
+              const batchResult = await pool.mixBatch(jobs, useTransferable);
+              const results = batchResult.results;
+              for (let i = 0; i < batch.length; i++) {
+                const r = results[i] ?? {
+                  left: new Float32Array(batch[i].destLen),
+                  right: batch[i].destChCount > 1 ? new Float32Array(batch[i].destLen) : void 0
+                };
+                if (batchResult.queueMs != null && r.queueMs == null) {
+                  r.queueMs = batchResult.queueMs;
+                }
+                if (batchResult.postMs != null && r.postMs == null) {
+                  r.postMs = batchResult.postMs;
+                }
+                batch[i].resolve(r);
               }
-              if (batchResult.postMs != null && r.postMs == null) {
-                r.postMs = batchResult.postMs;
-              }
-              batch[i].resolve(r);
             }
+          } catch (err) {
+            const e2 = err instanceof Error ? err : new Error(String(err));
+            for (const j of batch) j.reject(e2);
           }
-        } catch (err) {
-          const e2 = err instanceof Error ? err : new Error(String(err));
-          for (const j of batch) j.reject(e2);
+        };
+        if (this.mixBatchParallelFlush) {
+          dispatched.push(runBatch());
+        } else {
+          await runBatch();
         }
       }
+      await Promise.all(dispatched);
     } finally {
       this.mixBatchFlushing = false;
       if (this.mixBatchQueue.length > 0) {
@@ -20962,7 +21472,6 @@ var Player = class _Player extends BasePlayer {
     );
     if (this.simpleNoteCache && cacheKey) {
       this.simpleNoteBufferCache.set(cacheKey, out);
-      this.mixPcmCache.ensure(out);
       this.noteCacheTouchPeakSizes();
     }
     this.noteCacheRecordSimpleMiss();
@@ -21099,7 +21608,7 @@ var Player = class _Player extends BasePlayer {
         if (this.useSharedSourceMix) {
           const tSlice0 = performance.now();
           const pcm = this.mixPcmCache.ensure(row.src);
-          const curveS = gainCurve ? gainCurve.slice(0, Math.min(gainCurve.length, row.copyLen)) : void 0;
+          const curveS = gainCurve ? typeof SharedArrayBuffer !== "undefined" && gainCurve.buffer instanceof SharedArrayBuffer ? gainCurve.subarray(0, Math.min(gainCurve.length, row.copyLen)) : gainCurve.slice(0, Math.min(gainCurve.length, row.copyLen)) : void 0;
           sliceMs += performance.now() - tSlice0;
           sliceEntries++;
           if (curveS) sliceBytes += curveS.byteLength;
@@ -21143,7 +21652,7 @@ var Player = class _Player extends BasePlayer {
               rightS = pcm.right ? pcm.right.slice(0, row.copyLen) : void 0;
             }
           }
-          const curveS = gainCurve ? gainCurve.slice(0, Math.min(gainCurve.length, row.copyLen)) : void 0;
+          const curveS = gainCurve ? typeof SharedArrayBuffer !== "undefined" && gainCurve.buffer instanceof SharedArrayBuffer ? gainCurve.subarray(0, Math.min(gainCurve.length, row.copyLen)) : gainCurve.slice(0, Math.min(gainCurve.length, row.copyLen)) : void 0;
           sliceMs += performance.now() - tSlice0;
           sliceEntries++;
           sliceBytes += leftS.byteLength;
@@ -21164,7 +21673,8 @@ var Player = class _Player extends BasePlayer {
             const tSlice0 = performance.now();
             if (this.mixPcmCache.has(row.src)) {
               const view = this.mixPcmCache.viewForShared(row.src, maxLen);
-              sliced = {
+              const isShared = typeof SharedArrayBuffer !== "undefined" && view.left.buffer instanceof SharedArrayBuffer;
+              sliced = isShared ? { left: view.left, right: view.right } : {
                 left: view.left.slice(),
                 right: view.right ? view.right.slice() : void 0
               };
@@ -21185,7 +21695,7 @@ var Player = class _Player extends BasePlayer {
           if (gainCurve) {
             const tSlice0 = performance.now();
             const cLen = Math.min(gainCurve.length, row.copyLen);
-            curveOut = gainCurve.length > cLen ? gainCurve.slice(0, cLen) : gainCurve.slice();
+            curveOut = typeof SharedArrayBuffer !== "undefined" && gainCurve.buffer instanceof SharedArrayBuffer ? gainCurve.subarray(0, cLen) : gainCurve.length > cLen ? gainCurve.slice(0, cLen) : gainCurve.slice();
             sliceMs += performance.now() - tSlice0;
             sliceBytes += curveOut.byteLength;
           }
@@ -21472,7 +21982,7 @@ var Player = class _Player extends BasePlayer {
   // mid-note CC7/CC11. Absolute SF2 concave gains (same as updateChannelVolume);
   // voice params no longer include vol/expr modulators (channel owns them).
   computeGainOnlyChannelCurve(noteEvent, vol0, expr0, length2, sampleRate2, tMax) {
-    const curve = new Float32Array(length2);
+    const curve = typeof SharedArrayBuffer !== "undefined" ? new Float32Array(new SharedArrayBuffer(length2 * 4)) : new Float32Array(length2);
     const steps = [{ t: 0, vol: vol0, expr: expr0 }];
     const events = noteEvent.events;
     for (let i = 0; i < events.length; i++) {
@@ -21716,6 +22226,49 @@ var Player = class _Player extends BasePlayer {
       return envLevelAt(t2);
     };
     const centsAt = (t2) => (depth !== 0 && t2 >= delay ? depth * triWave(freqHz * (t2 - delay)) : 0) + (modDepth !== 0 && t2 >= modDelay ? modDepth * triWave(modFreqHz * (t2 - modDelay)) : 0) + envCentsAt(t2);
+    if (envDepth === 0) {
+      const curve2 = rates ?? (out && out.length >= length2 ? out.subarray(0, length2) : new Float32Array(length2));
+      if (!rates) curve2.fill(1);
+      const lfos = [
+        { depth, freqHz, delay },
+        { depth: modDepth, freqHz: modFreqHz, delay: modDelay }
+      ].filter((l) => l.depth !== 0 && l.freqHz > 0);
+      let i = Math.max(
+        0,
+        Math.min(
+          length2,
+          Math.ceil(Math.min(...lfos.map((l) => l.delay)) * sampleRate2)
+        )
+      );
+      while (i < length2) {
+        const t2 = i / sampleRate2;
+        let slopePerSample = 0;
+        let segEnd = length2;
+        for (const l of lfos) {
+          if (t2 < l.delay) {
+            segEnd = Math.min(segEnd, Math.ceil(l.delay * sampleRate2));
+            continue;
+          }
+          const phase = l.freqHz * (t2 - l.delay);
+          const p = phase - Math.floor(phase);
+          const rising = p < 0.25 || p >= 0.75;
+          slopePerSample += l.depth * (rising ? 1 : -1) * 4 * l.freqHz / sampleRate2;
+          const kinkPhase = 0.25 + 0.5 * (Math.floor((phase - 0.25) / 0.5) + 1);
+          segEnd = Math.min(
+            segEnd,
+            Math.ceil((l.delay + kinkPhase / l.freqHz) * sampleRate2)
+          );
+        }
+        if (segEnd <= i) segEnd = i + 1;
+        let v = Math.pow(2, centsAt(t2) / 1200);
+        const ratio = Math.exp(Math.LN2 / 1200 * slopePerSample);
+        for (; i < segEnd; i++) {
+          curve2[i] *= v;
+          v *= ratio;
+        }
+      }
+      return curve2;
+    }
     if (rates) {
       for (let i = 0; i < length2; i++) {
         const cents = centsAt(i / sampleRate2);
@@ -21811,27 +22364,38 @@ var Player = class _Player extends BasePlayer {
       gains[i] = attackVolume * frac;
     }
     if (h1 > a1) gains.fill(attackVolume, a1, h1);
-    for (let i = h1; i < dec1; i++) {
-      const t2 = i * invSr;
-      const frac = decayDur > 0 ? (t2 - holdEnd) / decayDur : 1;
-      gains[i] = attackVolume * Math.pow(sustainVolume / attackVolume, frac);
+    if (dec1 > h1) {
+      const ratio = sustainVolume / attackVolume;
+      fillGeometricRamp(
+        gains,
+        h1,
+        dec1,
+        attackVolume * Math.pow(ratio, (h1 * invSr - holdEnd) / decayDur),
+        Math.pow(ratio, invSr / decayDur)
+      );
     }
     if (relStart > dec1) gains.fill(sustainVolume, dec1, relStart);
     if (relStart < length2) {
       if (timeConstant <= 0 || gainAtNoteOff === 0) {
         gains.fill(0, relStart, length2);
       } else if (!capPlay) {
-        for (let i = relStart; i < length2; i++) {
-          const t2 = i * invSr;
-          gains[i] = gainAtNoteOff * Math.exp(-(t2 - noteOffTime) / timeConstant);
-        }
+        fillGeometricRamp(
+          gains,
+          relStart,
+          length2,
+          gainAtNoteOff * Math.exp(-(relStart * invSr - noteOffTime) / timeConstant),
+          Math.exp(-invSr / timeConstant)
+        );
       } else {
         const k1 = Math.max(relStart, idx(killStart));
         const k2 = Math.max(k1, idx(killEnd));
-        for (let i = relStart; i < k1; i++) {
-          const t2 = i * invSr;
-          gains[i] = gainAtNoteOff * Math.exp(-(t2 - noteOffTime) / timeConstant);
-        }
+        fillGeometricRamp(
+          gains,
+          relStart,
+          k1,
+          gainAtNoteOff * Math.exp(-(relStart * invSr - noteOffTime) / timeConstant),
+          Math.exp(-invSr / timeConstant)
+        );
         const g0 = gainAtNoteOff * Math.exp(-(killStart - noteOffTime) / timeConstant);
         for (let i = k1; i < k2; i++) {
           const t2 = i * invSr;
@@ -21844,10 +22408,16 @@ var Player = class _Player extends BasePlayer {
       const f = this.centToHz(voiceParams.freqModLFO ?? 0);
       const d = voiceParams.delayModLFO ?? 0;
       if (f > 0) {
-        for (let i = Math.ceil(d * sampleRate2); i < length2; i++) {
-          const cb = (voiceParams.modLfoToVolume ?? 0) * triWave(f * (i / sampleRate2 - d));
-          gains[i] *= Math.pow(10, -cb / 200);
-        }
+        multiplyTriWaveExpFactor(
+          gains,
+          Math.max(0, Math.ceil(d * sampleRate2)),
+          length2,
+          voiceParams.modLfoToVolume ?? 0,
+          f,
+          d,
+          sampleRate2,
+          -Math.LN10 / 200
+        );
       }
     }
     if (mode3End !== Infinity) {
@@ -21908,16 +22478,34 @@ var Player = class _Player extends BasePlayer {
     const h1 = Math.min(relStart, idx(holdEnd));
     const dec1 = Math.min(relStart, idx(decayEnd));
     if (d1 > 0) freqs.fill(baseFreq, 0, d1);
-    for (let i = d1; i < a1; i++) {
-      const t2 = i * invSr;
-      const frac = attackDur > 0 ? (t2 - delay) / attackDur : 1;
-      freqs[i] = baseFreq <= 0 ? peekFreq : baseFreq * Math.pow(peekFreq / baseFreq, frac);
+    if (a1 > d1) {
+      if (baseFreq <= 0) {
+        freqs.fill(peekFreq, d1, a1);
+      } else {
+        const ratio = peekFreq / baseFreq;
+        fillGeometricRamp(
+          freqs,
+          d1,
+          a1,
+          baseFreq * Math.pow(ratio, (d1 * invSr - delay) / attackDur),
+          Math.pow(ratio, invSr / attackDur)
+        );
+      }
     }
     if (h1 > a1) freqs.fill(peekFreq, a1, h1);
-    for (let i = h1; i < dec1; i++) {
-      const t2 = i * invSr;
-      const frac = decayDur > 0 ? (t2 - holdEnd) / decayDur : 1;
-      freqs[i] = peekFreq <= 0 ? sustainFreq : peekFreq * Math.pow(sustainFreq / peekFreq, frac);
+    if (dec1 > h1) {
+      if (peekFreq <= 0) {
+        freqs.fill(sustainFreq, h1, dec1);
+      } else {
+        const ratio = sustainFreq / peekFreq;
+        fillGeometricRamp(
+          freqs,
+          h1,
+          dec1,
+          peekFreq * Math.pow(ratio, (h1 * invSr - holdEnd) / decayDur),
+          Math.pow(ratio, invSr / decayDur)
+        );
+      }
     }
     if (relStart > dec1) freqs.fill(sustainFreq, dec1, relStart);
     if (relStart < length2 && noteOffTime != null) {
@@ -21928,10 +22516,15 @@ var Player = class _Player extends BasePlayer {
           relStart,
           Math.min(length2, idx(noteOffTime + releaseDur))
         );
-        for (let i = relStart; i < r1; i++) {
-          const t2 = i * invSr;
-          const frac = Math.min(1, (t2 - noteOffTime) / releaseDur);
-          freqs[i] = freqAtNoteOff * Math.pow(baseFreq / freqAtNoteOff, frac);
+        if (r1 > relStart) {
+          const ratio = baseFreq / freqAtNoteOff;
+          fillGeometricRamp(
+            freqs,
+            relStart,
+            r1,
+            freqAtNoteOff * Math.pow(ratio, (relStart * invSr - noteOffTime) / releaseDur),
+            Math.pow(ratio, invSr / releaseDur)
+          );
         }
         if (length2 > r1) freqs.fill(baseFreq, r1, length2);
       }
@@ -21940,12 +22533,18 @@ var Player = class _Player extends BasePlayer {
       const f = this.centToHz(voiceParams.freqModLFO ?? 0);
       const d = voiceParams.delayModLFO ?? 0;
       if (f > 0) {
-        for (let i = Math.ceil(d * sampleRate2); i < length2; i++) {
-          const cents = (voiceParams.modLfoToFilterFc ?? 0) * triWave(f * (i / sampleRate2 - d));
-          freqs[i] = this.clampCutoffFrequency(
-            freqs[i] * Math.pow(2, cents / 1200)
-          );
-        }
+        multiplyTriWaveExpFactor(
+          freqs,
+          Math.max(0, Math.ceil(d * sampleRate2)),
+          length2,
+          voiceParams.modLfoToFilterFc ?? 0,
+          f,
+          d,
+          sampleRate2,
+          Math.LN2 / 1200,
+          20,
+          2e4
+        );
       }
     }
     return freqs;
@@ -22182,7 +22781,7 @@ var Player = class _Player extends BasePlayer {
    * pool. Curve computation stays on main. Short notes below
    * MIN_SAMPLES_FOR_RENDER stay on main to avoid message overhead.
    */
-  async renderSampleTypedArrayMaybeWorker(srcBuffer, dest, playbackRate, isLoop, loopStartSrc, loopEndSrc, startOffsetSrc, gains, filterFreqs, filterQ, rateMultipliers = null) {
+  async renderSampleTypedArrayMaybeWorker(srcBuffer, dest, playbackRate, isLoop, loopStartSrc, loopEndSrc, startOffsetSrc, gains, filterFreqs, filterQ, rateMultipliers = null, gainSpec, filterSpec, rateSpec) {
     const liveRealtime = this.isPlaying && !this.chunkPrerollActive;
     const longBend = rateMultipliers != null && dest.length >= BakeWorkerPool.MIN_SAMPLES_FOR_RENDER;
     const useWorker = (!liveRealtime || longBend || this.preferWorkerBakeDuringLive) && this.useWorkerSimpleNoteBake && dest.length >= BakeWorkerPool.MIN_SAMPLES_FOR_RENDER && typeof Worker !== "undefined";
@@ -22195,10 +22794,15 @@ var Player = class _Player extends BasePlayer {
         loopStartSrc,
         loopEndSrc,
         startOffsetSrc,
-        gains,
-        filterFreqs,
+        gains ?? buildGainCurveFromSpec(gainSpec, dest.length, dest.sampleRate),
+        filterFreqs ?? (filterSpec ? buildFilterCurveFromSpec(filterSpec, dest.length, dest.sampleRate) : null),
         filterQ,
-        rateMultipliers
+        rateSpec ? buildRateCurveFromSpec(
+          rateSpec,
+          rateMultipliers,
+          dest.length,
+          dest.sampleRate
+        ) : rateMultipliers
       );
       return;
     }
@@ -22208,7 +22812,7 @@ var Player = class _Player extends BasePlayer {
       for (let c = 0; c < srcChCount; c++) {
         srcChannels[c] = srcBuffer.getChannelData(c).slice();
       }
-      const gainsCopy = this.useWorkerTransferable ? gains : gains.slice();
+      const gainsCopy = gains ? this.useWorkerTransferable ? gains : gains.slice() : void 0;
       const filterCopy = filterFreqs ? this.useWorkerTransferable ? filterFreqs : filterFreqs.slice() : null;
       const pool = this.getBakeWorkerPool();
       const rateCopy = rateMultipliers ? this.useWorkerTransferable ? rateMultipliers : rateMultipliers.slice() : null;
@@ -22225,14 +22829,18 @@ var Player = class _Player extends BasePlayer {
           loopEndSrc,
           startOffsetSrc,
           gains: gainsCopy,
+          gainSpec,
+          filterSpec,
           filterFreqs: filterCopy,
           filterQ,
-          rateMultipliers: rateCopy
+          rateMultipliers: rateCopy,
+          rateSpec
         },
         this.useWorkerTransferable
       );
+      this.rateCurveWorkerMsSum += result.rateMs ?? 0;
       for (let c = 0; c < dest.numberOfChannels; c++) {
-        dest.copyToChannel(result.channels[c], c);
+        dest.getChannelData(c).set(result.channels[c]);
       }
     } catch (err) {
       if (this.debug) {
@@ -22249,10 +22857,15 @@ var Player = class _Player extends BasePlayer {
         loopStartSrc,
         loopEndSrc,
         startOffsetSrc,
-        gains,
-        filterFreqs,
+        gains ?? buildGainCurveFromSpec(gainSpec, dest.length, dest.sampleRate),
+        filterFreqs ?? (filterSpec ? buildFilterCurveFromSpec(filterSpec, dest.length, dest.sampleRate) : null),
         filterQ,
-        rateMultipliers
+        rateSpec ? buildRateCurveFromSpec(
+          rateSpec,
+          rateMultipliers,
+          dest.length,
+          dest.sampleRate
+        ) : rateMultipliers
       );
     }
   }
@@ -22470,6 +23083,7 @@ var Player = class _Player extends BasePlayer {
     this.simpleBakeSampleSumMs = 0;
     this.simpleBakePanSumMs = 0;
     this.simpleBakeFilterNotes = 0;
+    this.rateCurveWorkerMsSum = 0;
     this.simpleMissPathSyncNotes = 0;
     this.simpleMissPathWorkerBatchNotes = 0;
     this.simpleMissPathWorkerBatchJobs = 0;
@@ -23349,7 +23963,6 @@ var Player = class _Player extends BasePlayer {
     const renderPromise = (async () => {
       const buffer2 = fromOuterSlot ? await this.renderEntryAudioBufferUngated(bakeN, bakeChannelMix) : await this.renderEntryAudioBuffer(bakeN, bakeChannelMix);
       this.simpleNoteBufferCache.set(key, buffer2);
-      this.mixPcmCache.ensure(buffer2);
       this.noteCacheTouchPeakSizes();
       return buffer2;
     })();
@@ -23507,7 +24120,6 @@ var Player = class _Player extends BasePlayer {
     };
     const finishJob = (job, buffer2) => {
       this.simpleNoteBufferCache.set(job.miss.key, buffer2);
-      this.mixPcmCache.ensure(buffer2);
       this.noteCacheTouchPeakSizes();
       const waiters = resolveMap.get(job.miss.key);
       if (waiters) waiters.resolve(buffer2);
@@ -23524,7 +24136,10 @@ var Player = class _Player extends BasePlayer {
       let buffer2;
       if (!bakeChannelMix) {
         buffer2 = this.createEmptyBuffer(1, job.length, job.sampleRate);
-        buffer2.copyToChannel(mono, 0);
+        buffer2.getChannelData(0).set(mono);
+        if (this.useSharedSourcePcm && typeof SharedArrayBuffer !== "undefined" && mono.buffer instanceof SharedArrayBuffer) {
+          this.mixPcmCache.setOwned(buffer2, mono);
+        }
       } else {
         buffer2 = this.createEmptyBuffer(2, job.length, job.sampleRate);
         const left = buffer2.getChannelData(0);
@@ -23570,7 +24185,7 @@ var Player = class _Player extends BasePlayer {
           job.params.srcRate
         );
         for (let c = 0; c < srcCh.length; c++) {
-          fakeSrc.copyToChannel(srcCh[c], c);
+          fakeSrc.getChannelData(c).set(srcCh[c]);
         }
         this.renderSampleTypedArray(
           fakeSrc,
@@ -23580,11 +24195,34 @@ var Player = class _Player extends BasePlayer {
           job.params.loopStartSrc,
           job.params.loopEndSrc,
           job.params.startOffsetSrc,
-          job.params.gains,
-          job.params.filterFreqs,
-          job.params.filterQ
+          job.params.gains ?? buildGainCurveFromSpec(
+            job.params.gainSpec,
+            job.length,
+            job.sampleRate
+          ),
+          job.params.filterFreqs ?? (job.params.filterSpec ? buildFilterCurveFromSpec(
+            job.params.filterSpec,
+            job.length,
+            job.sampleRate
+          ) : null),
+          job.params.filterQ,
+          job.params.rateSpec ? buildRateCurveFromSpec(
+            job.params.rateSpec,
+            job.params.rateMultipliers ?? null,
+            job.length,
+            job.sampleRate
+          ) : job.params.rateMultipliers
         );
-        monos[k] = body.getChannelData(0).slice();
+        const rendered = body.getChannelData(0);
+        if (this.useSharedSourcePcm && typeof SharedArrayBuffer !== "undefined") {
+          const shared = new Float32Array(
+            new SharedArrayBuffer(rendered.byteLength)
+          );
+          shared.set(rendered);
+          monos[k] = shared;
+        } else {
+          monos[k] = rendered.slice();
+        }
       }
       return monos;
     };
@@ -23612,7 +24250,11 @@ var Player = class _Player extends BasePlayer {
           batchScratch,
           chunk.length
         );
-        await Promise.resolve();
+        if (this.prepareMacrotaskYield) {
+          await new Promise((r) => setTimeout(r, 0));
+        } else {
+          await Promise.resolve();
+        }
         const after = this.simpleNoteBufferCache.get(m.key);
         if (after instanceof AudioBuffer) {
           assignOut(m.key, m.entryIdx, after);
@@ -23674,6 +24316,9 @@ var Player = class _Player extends BasePlayer {
             this.useWorkerTransferable
           );
           monos = batch.results.map((r) => r.channels[0]);
+          for (const r of batch.results) {
+            this.rateCurveWorkerMsSum += r.rateMs ?? 0;
+          }
           this.simpleMissPathWorkerBatchJobs++;
           this.simpleMissPathWorkerBatchNotes += owned.length;
           this.simpleMissPathWorkerBatchMs += performance.now() - tChunk0;
@@ -23739,6 +24384,109 @@ var Player = class _Player extends BasePlayer {
    * post, which copies/transfers synchronously) the chunk before the
    * next chunk reuses those slots.
    */
+  makeRateSpec(voiceParams, channelStateArray, noteOffTime) {
+    const depth = this.vibratoDepthCents(voiceParams, channelStateArray);
+    const modDepth = voiceParams.modLfoToPitch ?? 0;
+    const envDepth = voiceParams.modEnvToPitch ?? 0;
+    if (depth === 0 && modDepth === 0 && envDepth === 0) return void 0;
+    const freqHz = this.centToHz(voiceParams.freqVibLFO ?? 0);
+    const modFreqHz = this.centToHz(voiceParams.freqModLFO ?? 0);
+    if (!(freqHz > 0) && !(modFreqHz > 0) && envDepth === 0) return void 0;
+    const envDelay = voiceParams.delayModEnv ?? 0;
+    const envAttack = Math.max(voiceParams.attackModEnv ?? 0, 1e-4);
+    return {
+      depth,
+      freqHz,
+      delay: voiceParams.delayVibLFO ?? 0,
+      modDepth,
+      modFreqHz,
+      modDelay: voiceParams.delayModLFO ?? 0,
+      envDepth,
+      envDelay,
+      envAttack,
+      envHoldEnd: envDelay + envAttack + (voiceParams.holdModEnv ?? 0),
+      envDecay: Math.max(
+        (voiceParams.decayModEnv ?? 0) * Math.max(0, Math.min(1, voiceParams.sustainModEnv ?? 0)),
+        1e-4
+      ),
+      envSustain: envDepth * (1 - (voiceParams.sustainModEnv ?? 0)),
+      envReleaseTau: Math.max(
+        (voiceParams.releaseModEnv ?? 0) * envelopeCurve,
+        1e-4
+      ),
+      noteOffTime
+    };
+  }
+  makeGainSpec(voiceParams, noteOffTime, attenuationScale) {
+    const attackVolume = cbToRatio(-voiceParams.initialAttenuation) * attenuationScale;
+    const sustainVolume = attackVolume * cbToRatio(-960 * voiceParams.sustainVolEnv);
+    const delay = voiceParams.delayVolEnv;
+    const attackEnd = delay + voiceParams.attackVolEnv;
+    const holdEnd = attackEnd + voiceParams.holdVolEnv;
+    const decayDur = voiceParams.decayVolEnv * Math.max(0, voiceParams.sustainVolEnv);
+    const decayEnd = holdEnd + decayDur;
+    let gainAtNoteOff;
+    if (noteOffTime <= delay) gainAtNoteOff = 0;
+    else if (noteOffTime <= attackEnd) {
+      gainAtNoteOff = attackVolume * (voiceParams.attackVolEnv > 0 ? (noteOffTime - delay) / voiceParams.attackVolEnv : 1);
+    } else if (noteOffTime <= holdEnd) gainAtNoteOff = attackVolume;
+    else if (noteOffTime <= decayEnd) {
+      gainAtNoteOff = attackVolume * Math.pow(
+        sustainVolume / attackVolume,
+        decayDur > 0 ? (noteOffTime - holdEnd) / decayDur : 1
+      );
+    } else gainAtNoteOff = sustainVolume;
+    return {
+      attackVolume,
+      sustainVolume,
+      delay,
+      attackEnd,
+      holdEnd,
+      decayEnd,
+      decayDur,
+      attackDur: voiceParams.attackVolEnv,
+      noteOffTime,
+      timeConstant: voiceParams.releaseVolEnv * envelopeCurve,
+      gainAtNoteOff
+    };
+  }
+  makeFilterSpec(voiceParams, noteOffTime) {
+    const baseCent = voiceParams.initialFilterFc;
+    const peekCent = baseCent + voiceParams.modEnvToFilterFc;
+    const sustainCent = baseCent + voiceParams.modEnvToFilterFc * (1 - voiceParams.sustainModEnv);
+    const baseFreq = this.clampCutoffFrequency(this.centToHz(baseCent));
+    const peekFreq = this.clampCutoffFrequency(this.centToHz(peekCent));
+    const sustainFreq = this.clampCutoffFrequency(this.centToHz(sustainCent));
+    const delay = voiceParams.delayModEnv;
+    const attackEnd = delay + voiceParams.attackModEnv;
+    const holdEnd = attackEnd + voiceParams.holdModEnv;
+    const decayDur = voiceParams.decayModEnv * Math.max(0, Math.min(1, voiceParams.sustainModEnv));
+    const decayEnd = holdEnd + decayDur;
+    let freqAtNoteOff;
+    if (noteOffTime < delay) freqAtNoteOff = baseFreq;
+    else if (noteOffTime < attackEnd) {
+      const frac = voiceParams.attackModEnv > 0 ? (noteOffTime - delay) / voiceParams.attackModEnv : 1;
+      freqAtNoteOff = baseFreq <= 0 ? peekFreq : baseFreq * Math.pow(peekFreq / baseFreq, frac);
+    } else if (noteOffTime < holdEnd) freqAtNoteOff = peekFreq;
+    else if (noteOffTime < decayEnd) {
+      const frac = decayDur > 0 ? (noteOffTime - holdEnd) / decayDur : 1;
+      freqAtNoteOff = peekFreq <= 0 ? sustainFreq : peekFreq * Math.pow(sustainFreq / peekFreq, frac);
+    } else freqAtNoteOff = sustainFreq;
+    return {
+      baseFreq,
+      peekFreq,
+      sustainFreq,
+      delay,
+      attackEnd,
+      holdEnd,
+      decayEnd,
+      decayDur,
+      attackDur: voiceParams.attackModEnv,
+      releaseDur: voiceParams.releaseModEnv,
+      noteOffTime,
+      freqAtNoteOff
+    };
+  }
   async prepareSimpleNoteRenderParams(entry, bakeChannelMix, scratch, curveSlot) {
     const voiceParams = this.quantizedBakeVoiceParams(entry);
     const releaseEndDuration = entry.noteEvent?.soundOff ? 0 : voiceParams.releaseVolEnv * envelopeCurve * 5;
@@ -23817,7 +24565,42 @@ var Player = class _Player extends BasePlayer {
       }
     }
     const tEnv0 = performance.now();
-    const gains = this.computeAdsrVolumeGains(
+    const curveSpecEligible = this.useWorkerCurveGen && !channelGainCurve && (voiceParams.modLfoToVolume ?? 0) === 0 && voiceParams.sampleModes !== 3 && !this.playReleaseCap;
+    let gainSpec;
+    if (curveSpecEligible) {
+      const attackVolume = cbToRatio(-voiceParams.initialAttenuation) * filterDcGain * channelGain;
+      const sustainVolume = attackVolume * cbToRatio(-960 * voiceParams.sustainVolEnv);
+      const delay = voiceParams.delayVolEnv;
+      const attackEnd = delay + voiceParams.attackVolEnv;
+      const holdEnd = attackEnd + voiceParams.holdVolEnv;
+      const decayDur = voiceParams.decayVolEnv * Math.max(0, voiceParams.sustainVolEnv);
+      const decayEnd = holdEnd + decayDur;
+      let gainAtNoteOff;
+      if (noteOffTime <= delay) gainAtNoteOff = 0;
+      else if (noteOffTime <= attackEnd) {
+        gainAtNoteOff = attackVolume * (voiceParams.attackVolEnv > 0 ? (noteOffTime - delay) / voiceParams.attackVolEnv : 1);
+      } else if (noteOffTime <= holdEnd) gainAtNoteOff = attackVolume;
+      else if (noteOffTime <= decayEnd) {
+        gainAtNoteOff = attackVolume * Math.pow(
+          sustainVolume / attackVolume,
+          decayDur > 0 ? (noteOffTime - holdEnd) / decayDur : 1
+        );
+      } else gainAtNoteOff = sustainVolume;
+      gainSpec = {
+        attackVolume,
+        sustainVolume,
+        delay,
+        attackEnd,
+        holdEnd,
+        decayEnd,
+        decayDur,
+        attackDur: voiceParams.attackVolEnv,
+        noteOffTime,
+        timeConstant: voiceParams.releaseVolEnv * envelopeCurve,
+        gainAtNoteOff
+      };
+    }
+    const gains = gainSpec ? void 0 : this.computeAdsrVolumeGains(
       voiceParams,
       noteOffTime,
       length2,
@@ -23826,12 +24609,52 @@ var Player = class _Player extends BasePlayer {
       // Item 4: batch scratch view (slot = chunk position).
       acquireCurveScratch(scratch, "gains", curveSlot, length2)
     );
-    if (channelGainCurve) {
+    if (channelGainCurve && gains) {
       for (let i = 0; i < length2; i++) {
         gains[i] *= channelGainCurve[i];
       }
     }
-    const filterFreqs = this.computeFilterFreqCurve(
+    let filterSpec;
+    if (this.useWorkerCurveGen && filterAudible && (voiceParams.modLfoToFilterFc ?? 0) === 0) {
+      const baseCent = voiceParams.initialFilterFc;
+      const peekCent = baseCent + voiceParams.modEnvToFilterFc;
+      const sustainCent = baseCent + voiceParams.modEnvToFilterFc * (1 - voiceParams.sustainModEnv);
+      const baseFreq = this.clampCutoffFrequency(this.centToHz(baseCent));
+      const peekFreq = this.clampCutoffFrequency(this.centToHz(peekCent));
+      const sustainFreq = this.clampCutoffFrequency(
+        this.centToHz(sustainCent)
+      );
+      const fDelay = voiceParams.delayModEnv;
+      const fAttackEnd = fDelay + voiceParams.attackModEnv;
+      const fHoldEnd = fAttackEnd + voiceParams.holdModEnv;
+      const fDecayDur = voiceParams.decayModEnv * Math.max(0, Math.min(1, voiceParams.sustainModEnv));
+      const fDecayEnd = fHoldEnd + fDecayDur;
+      let freqAtNoteOff;
+      if (noteOffTime < fDelay) freqAtNoteOff = baseFreq;
+      else if (noteOffTime < fAttackEnd) {
+        const frac = voiceParams.attackModEnv > 0 ? (noteOffTime - fDelay) / voiceParams.attackModEnv : 1;
+        freqAtNoteOff = baseFreq <= 0 ? peekFreq : baseFreq * Math.pow(peekFreq / baseFreq, frac);
+      } else if (noteOffTime < fHoldEnd) freqAtNoteOff = peekFreq;
+      else if (noteOffTime < fDecayEnd) {
+        const frac = fDecayDur > 0 ? (noteOffTime - fHoldEnd) / fDecayDur : 1;
+        freqAtNoteOff = peekFreq <= 0 ? sustainFreq : peekFreq * Math.pow(sustainFreq / peekFreq, frac);
+      } else freqAtNoteOff = sustainFreq;
+      filterSpec = {
+        baseFreq,
+        peekFreq,
+        sustainFreq,
+        delay: fDelay,
+        attackEnd: fAttackEnd,
+        holdEnd: fHoldEnd,
+        decayEnd: fDecayEnd,
+        decayDur: fDecayDur,
+        attackDur: voiceParams.attackModEnv,
+        releaseDur: voiceParams.releaseModEnv,
+        noteOffTime,
+        freqAtNoteOff
+      };
+    }
+    const filterFreqs = filterSpec ? null : this.computeFilterFreqCurve(
       voiceParams,
       length2,
       sampleRate2,
@@ -23857,15 +24680,18 @@ var Player = class _Player extends BasePlayer {
         acquireCurveScratch(scratch, "rates", curveSlot, length2)
       );
     }
-    rateMultipliers = this.applyVibratoRate(
-      rateMultipliers,
-      voiceParams,
-      entry.channelStateArray,
-      length2,
-      sampleRate2,
-      rateMultipliers ? void 0 : acquireCurveScratch(scratch, "rates", curveSlot, length2),
-      noteOffTime
-    );
+    const rateSpec = this.useWorkerRateCurveGen ? this.makeRateSpec(voiceParams, entry.channelStateArray, noteOffTime) : void 0;
+    if (!rateSpec) {
+      rateMultipliers = this.applyVibratoRate(
+        rateMultipliers,
+        voiceParams,
+        entry.channelStateArray,
+        length2,
+        sampleRate2,
+        rateMultipliers ? void 0 : acquireCurveScratch(scratch, "rates", curveSlot, length2),
+        noteOffTime
+      );
+    }
     const envMs = performance.now() - tEnv0;
     const tAlloc0 = performance.now();
     const srcChCount = audioBuffer.numberOfChannels;
@@ -23876,7 +24702,7 @@ var Player = class _Player extends BasePlayer {
     const allocMs = performance.now() - tAlloc0;
     entry._bakeEnvMs = envMs;
     entry._bakeAllocMs = allocMs;
-    entry._bakeFilter = filterFreqs != null;
+    entry._bakeFilter = filterFreqs != null || filterSpec != null;
     const params = {
       srcChannels,
       srcRate: audioBuffer.sampleRate,
@@ -23889,9 +24715,12 @@ var Player = class _Player extends BasePlayer {
       loopEndSrc: loopStartTime + loopDuration,
       startOffsetSrc,
       gains,
+      gainSpec,
+      filterSpec,
       filterFreqs,
       filterQ,
-      rateMultipliers
+      rateMultipliers,
+      rateSpec
     };
     return {
       length: length2,
@@ -24237,16 +25066,25 @@ var Player = class _Player extends BasePlayer {
         this.acquireCurveBuffer("rates", 0, length2)
       );
     }
-    rateMultipliers = this.applyVibratoRate(
-      rateMultipliers,
+    const rateSpec = this.useWorkerRateCurveGen ? this.makeRateSpec(voiceParams, entry.channelStateArray, noteOffTime) : void 0;
+    if (!rateSpec) {
+      rateMultipliers = this.applyVibratoRate(
+        rateMultipliers,
+        voiceParams,
+        entry.channelStateArray,
+        length2,
+        sampleRate2,
+        rateMultipliers ? void 0 : this.acquireCurveBuffer("rates", 0, length2),
+        noteOffTime
+      );
+    }
+    const gainSpecEligible = this.useWorkerCurveGen && !channelGainCurve && (voiceParams.modLfoToVolume ?? 0) === 0 && voiceParams.sampleModes !== 3 && !this.playReleaseCap;
+    const gainSpec = gainSpecEligible ? this.makeGainSpec(
       voiceParams,
-      entry.channelStateArray,
-      length2,
-      sampleRate2,
-      rateMultipliers ? void 0 : this.acquireCurveBuffer("rates", 0, length2),
-      noteOffTime
-    );
-    const gains = this.computeAdsrVolumeGains(
+      noteOffTime,
+      filterDcGain * channelGain
+    ) : void 0;
+    const gains = gainSpec ? null : this.computeAdsrVolumeGains(
       voiceParams,
       noteOffTime,
       length2,
@@ -24255,12 +25093,13 @@ var Player = class _Player extends BasePlayer {
       // Item 4: pooled scratch (slot 0, single-note path).
       this.acquireCurveBuffer("gains", 0, length2)
     );
-    if (channelGainCurve) {
+    if (channelGainCurve && gains) {
       for (let i = 0; i < length2; i++) {
         gains[i] *= channelGainCurve[i];
       }
     }
-    const filterFreqs = this.computeFilterFreqCurve(
+    const filterSpec = this.useWorkerCurveGen && filterAudible && (voiceParams.modLfoToFilterFc ?? 0) === 0 ? this.makeFilterSpec(voiceParams, noteOffTime) : void 0;
+    const filterFreqs = filterSpec ? null : this.computeFilterFreqCurve(
       voiceParams,
       length2,
       sampleRate2,
@@ -24289,7 +25128,10 @@ var Player = class _Player extends BasePlayer {
       gains,
       filterFreqs,
       filterQ,
-      rateMultipliers
+      rateMultipliers,
+      gainSpec,
+      filterSpec,
+      rateSpec
     );
     const sampleMs = performance.now() - tSample0;
     if (!bakeChannelMix) {
@@ -24300,7 +25142,7 @@ var Player = class _Player extends BasePlayer {
         allocMs,
         sampleMs,
         0,
-        filterFreqs != null
+        filterFreqs != null || filterSpec != null
       );
       return body;
     }
