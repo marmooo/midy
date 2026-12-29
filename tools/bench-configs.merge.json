@@ -1,0 +1,10 @@
+[
+  {
+    "name": "merge-on",
+    "set": { "cacheMode": "chunk", "debug": true, "mergeTilePlayback": true }
+  },
+  {
+    "name": "merge-off",
+    "set": { "cacheMode": "chunk", "debug": true, "mergeTilePlayback": false }
+  }
+]

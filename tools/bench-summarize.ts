@@ -33,6 +33,7 @@ const METRIC_KEYS = [
   "liveColdMaxMiss",
   "simpleSum",
   "mixSum",
+  "ensureMs",
   "mixMainMs",
   "mixWorkerMs",
   "mixMainRatio",
@@ -48,6 +49,7 @@ const METRIC_KEYS = [
   "clsNoteBake",
   "clsWorkletOffline",
   "clsExclBake",
+  "starts",
 ] as const;
 
 type Row = Record<string, string | number>;
@@ -70,6 +72,9 @@ function parseLog(text: string, configHint: string): Row {
     row.late = +pipe[7];
     row.dropped = +pipe[8];
   }
+
+  const starts = m(/starts=(\d+) late=/);
+  if (starts) row.starts = +starts[1];
 
   const liveCold = m(
     /\[midy\] live-cold \| tiles=(\d+) missNotes=(\d+) missBakeMs=([\d.]+) maxMissNotes=(\d+)/,
@@ -108,6 +113,9 @@ function parseLog(text: string, configHint: string): Row {
       row.mixMainMs = +mixParts[2];
     }
   }
+
+  const ensure = m(/\[midy\] mix-pcm-ensure \|[\s\S]*?ensureMs=([\d.]+)ms/);
+  if (ensure) row.ensureMs = +ensure[1];
 
   const residual = m(/residualSum=([\d.]+)ms/);
   if (residual && row.residualSum === undefined) {
@@ -247,6 +255,9 @@ function printTable(rows: Row[], sortKey: string) {
     "liveCold",
     "liveColdMiss",
     "liveColdMaxMiss",
+    "simpleSum",
+    "mixSum",
+    "ensureMs",
   ];
 
   const widths = cols.map((c) =>

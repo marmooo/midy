@@ -635,6 +635,9 @@ export class Player<
   audioWindowDuration: number = 4;
   // tiled modes (segment / chunk): shared window + classification
   tileDuration: number = 0.5;
+  /** Merge consecutive ready tiles into one AudioBufferSourceNode. */
+  mergeTilePlayback: boolean = true;
+  mergeTileMax: number = 8;
   // Soft budget for chunk-tile bake cost (Σ noteDuration+releaseTail, complex weighted).
   // When a *new onset group* would push cumulative cost over budget, the open
   // chunk is closed and a new tile starts at that onset. Same-timestamp notes
@@ -7680,6 +7683,170 @@ export class Player<
       });
   }
 
+  async startMergedPendingChunks(group: PendingChunk[]): Promise<void> {
+    // Worker merge when pool available; main merge below is fallback.
+    try {
+      const pool = this.getBakeWorkerPool();
+      const first0 = group[0];
+      if (pool && first0.buffer) {
+        const sr0 = first0.buffer.sampleRate;
+        let total0 = 0;
+        const offs = group.map((p) => {
+          const off = Math.round((p.chunkStart - first0.chunkStart) * sr0);
+          total0 = Math.max(total0, off + (p.buffer?.length ?? 0));
+          return off;
+        });
+        const mk = (
+          pick: (p: PendingChunk) => AudioBuffer | null | undefined,
+          fx: (p: PendingChunk) => number,
+        ) => {
+          const parts: {
+            left: Float32Array;
+            right?: Float32Array;
+            offset: number;
+            scale?: number;
+          }[] = [];
+          group.forEach((p, i) => {
+            const hasWet = !!(p.revBuffer || p.choBuffer || p.delBuffer);
+            const wet = pick(p);
+            const src = wet ?? (!hasWet && fx(p) > 0.001 ? p.buffer : null);
+            if (!src) return;
+            parts.push({
+              left: src.getChannelData(0).slice(),
+              right: src.numberOfChannels > 1
+                ? src.getChannelData(1).slice()
+                : undefined,
+              offset: offs[i],
+              scale: wet ? 1 : Math.min(1, fx(p)),
+            });
+          });
+          return parts;
+        };
+        const toBuf = async (parts: ReturnType<typeof mk>) => {
+          if (!parts.length) return null;
+          const r = await pool.mergeBuffers(parts, total0);
+          const b = this.audioContext.createBuffer(2, total0, sr0);
+          b.getChannelData(0).set(r.left);
+          b.getChannelData(1).set(r.right);
+          return b;
+        };
+        const [dry, rev, cho, del] = await Promise.all([
+          toBuf(mk((p) => p.buffer, () => 0)),
+          toBuf(mk((p) => p.revBuffer, (p) => p.fxReverb ?? 0)),
+          toBuf(mk((p) => p.choBuffer, (p) => p.fxChorus ?? 0)),
+          toBuf(mk((p) => p.delBuffer, (p) => p.fxDelay ?? 0)),
+        ]);
+        if (dry) {
+          first0.buffer = dry;
+          first0.revBuffer = rev;
+          first0.choBuffer = cho;
+          first0.delBuffer = del;
+          first0.fxReverb = 0;
+          first0.fxChorus = 0;
+          first0.fxDelay = 0;
+          for (let i = 1; i < group.length; i++) {
+            const p = group[i];
+            p.done = true;
+            p.source = null;
+            p.buffer = null;
+            p.revBuffer = null;
+            p.choBuffer = null;
+            p.delBuffer = null;
+          }
+          this.startPendingChunk(first0);
+          return;
+        }
+      }
+    } catch { /* fall through to main merge */ }
+    const first = group[0];
+    if (!first.buffer) return;
+    const sr = first.buffer.sampleRate;
+    const ch = first.buffer.numberOfChannels;
+    // Merging assumes one sample rate / channel count across the group;
+    // anything else starts tile by tile as before.
+    for (const p of group) {
+      if (
+        !p.buffer || p.buffer.sampleRate !== sr ||
+        p.buffer.numberOfChannels !== ch
+      ) {
+        for (const q of group) this.startPendingChunk(q);
+        return;
+      }
+    }
+    const offsets: number[] = [];
+    let total = 0;
+    for (const p of group) {
+      const off = Math.round((p.chunkStart - first.chunkStart) * sr);
+      offsets.push(off);
+      total = Math.max(total, off + p.buffer!.length);
+    }
+    const merge = (
+      pick: (p: PendingChunk) => AudioBuffer | null | undefined,
+      fxLevel: (p: PendingChunk) => number,
+    ): AudioBuffer | null => {
+      // A tile contributes its wet buffer when it has one. A tile with
+      // no wet buffers at all fell back to a gain send on its dry
+      // buffer in startPendingChunk, so bake that send in scaled.
+      // A tile with some wet buffers sent silence to the other
+      // effects, so a missing buffer there stays silence.
+      let any = false;
+      for (const p of group) {
+        const hasWet = !!(p.revBuffer || p.choBuffer || p.delBuffer);
+        if (pick(p) || (!hasWet && fxLevel(p) > 0.001)) any = true;
+      }
+      if (!any) return null;
+      const out = this.audioContext.createBuffer(ch, total, sr);
+      for (let i = 0; i < group.length; i++) {
+        const p = group[i];
+        const wet = pick(p);
+        const hasWet = !!(p.revBuffer || p.choBuffer || p.delBuffer);
+        const src = wet ?? (!hasWet && fxLevel(p) > 0.001 ? p.buffer : null);
+        if (!src) continue;
+        const scale = wet ? 1 : Math.min(1, fxLevel(p));
+        const len = Math.min(src.length, p.buffer!.length);
+        const chans = Math.min(ch, src.numberOfChannels);
+        for (let c = 0; c < chans; c++) {
+          const dst = out.getChannelData(c);
+          const data = src.getChannelData(c);
+          if (scale === 1) {
+            for (let s2 = 0; s2 < len; s2++) dst[offsets[i] + s2] += data[s2];
+          } else {
+            for (let s = 0; s < len; s++) {
+              dst[offsets[i] + s] += data[s] * scale;
+            }
+          }
+        }
+      }
+      return out;
+    };
+    const mergedDry = merge((p) => p.buffer, () => 0)!;
+    const mergedRev = merge((p) => p.revBuffer, (p) => p.fxReverb ?? 0);
+    const mergedCho = merge((p) => p.choBuffer, (p) => p.fxChorus ?? 0);
+    const mergedDel = merge((p) => p.delBuffer, (p) => p.fxDelay ?? 0);
+    // The first tile carries the merged buffers and the one source, so
+    // stop/seek/onended handling stays on a real pending entry. The
+    // other tiles are done with no source: marking them done while
+    // sharing the merged source would let the pipeline compaction
+    // neuter (stop) that source on the next tick.
+    first.buffer = mergedDry;
+    first.revBuffer = mergedRev;
+    first.choBuffer = mergedCho;
+    first.delBuffer = mergedDel;
+    first.fxReverb = 0;
+    first.fxChorus = 0;
+    first.fxDelay = 0;
+    for (let i = 1; i < group.length; i++) {
+      const p = group[i];
+      p.done = true;
+      p.source = null;
+      p.buffer = null;
+      p.revBuffer = null;
+      p.choBuffer = null;
+      p.delBuffer = null;
+    }
+    this.startPendingChunk(first);
+  }
+
   startPendingChunk(pending: PendingChunk): void {
     if (!pending.buffer) {
       pending.done = true;
@@ -7843,7 +8010,9 @@ export class Player<
       }
       pending.length = write;
     }
-    const pending = this.allChunkPending();
+    const pending = this.allChunkPending().sort((a, b) =>
+      a.chunkStart - b.chunkStart
+    );
     // Arm near-window sources FIRST (cheap when horizon-limited), then kick
     // deferred bakes. Previously pump ran before starting ~67 preroll
     // sources in one sync pass → worker mix finished in ~30ms but main
@@ -7854,6 +8023,29 @@ export class Player<
         !p.source && p.bufferReady &&
         this.shouldStartChunkSourceNow(p.chunkStart)
       ) {
+        if (this.mergeTilePlayback) {
+          const group = [p];
+          let expect = p.chunkStart + (p.buffer?.duration ?? this.tileDuration);
+          for (
+            let j = i + 1;
+            j < pending.length && group.length < this.mergeTileMax;
+            j++
+          ) {
+            const q = pending[j];
+            if (q.source || !q.bufferReady || !q.buffer) break;
+            if (
+              Math.abs(q.chunkStart - expect) > 0.001 &&
+              Math.abs(q.chunkStart - p.chunkStart) > 0.001
+            ) break;
+            group.push(q);
+            expect = q.chunkStart + q.buffer.duration;
+          }
+          if (group.length > 1) {
+            this.startMergedPendingChunks(group);
+            i += group.length - 1;
+            continue;
+          }
+        }
         this.startPendingChunk(p);
       }
     }

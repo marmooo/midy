@@ -880,6 +880,23 @@ self.onmessage = function(ev) {
       handleRenderSample(msg);
     } else if (msg.type === "renderSamplesBatch") {
       handleRenderSamplesBatch(msg);
+    } else if (msg.type === "mergeBuffers") {
+      var parts = msg.parts || [];
+      var total = msg.total || 0;
+      var outL = new Float32Array(total);
+      var outR = new Float32Array(total);
+      for (var pi = 0; pi < parts.length; pi++) {
+        var part = parts[pi];
+        var off = part.offset || 0;
+        var scale = part.scale == null ? 1 : part.scale;
+        var L = part.left, R = part.right || part.left;
+        for (var si = 0; si < L.length && off + si < total; si++) {
+          outL[off + si] += L[si] * scale;
+          outR[off + si] += R[si] * scale;
+        }
+      }
+      self.postMessage({ type: "mergeBuffers", id: msg.id, left: outL, right: outR },
+        [outL.buffer, outR.buffer]);
     }
   } catch (err) {
     self.postMessage({
@@ -2384,6 +2401,23 @@ export class BakeWorkerPool {
    * Render one simple note body (resample + loop + optional filter + gains)
    * on a worker thread. Returns destChCount Float32Arrays of length destLen.
    */
+  async mergeBuffers(
+    parts: {
+      left: Float32Array;
+      right?: Float32Array;
+      offset: number;
+      scale?: number;
+    }[],
+    total: number,
+  ): Promise<{ left: Float32Array; right: Float32Array }> {
+    const id = this.nextId++;
+    const result = await this.enqueue(
+      { type: "mergeBuffers", id, parts, total },
+      [],
+    );
+    return result as { left: Float32Array; right: Float32Array };
+  }
+
   async renderSample(
     params: RenderSampleParams,
     useTransferable = false,
