@@ -21,6 +21,11 @@ void *memcpy(void *d, const void *s, unsigned long n) {
 #include <wasm_simd128.h>
 #define SC_HAS_SIMD 1
 #define SC_SIMD_WASM 1
+#if defined(__wasm_relaxed_simd__)
+#define SC_MADD(a,b,c) wasm_f32x4_relaxed_madd(a,b,c)
+#else
+#define SC_MADD(a,b,c) wasm_f32x4_add(c, wasm_f32x4_mul(a,b))
+#endif
 #elif defined(__SSE__)
 #include <xmmintrin.h>
 #define SC_HAS_SIMD 1
@@ -69,7 +74,7 @@ static void sc_axpy_f32(float *dest, const float *src, float gain, int32_t n) {
     for (; i + 4 <= n; i += 4) {
       v128_t d = wasm_v128_load(dest + i);
       v128_t s = wasm_v128_load(src + i);
-      wasm_v128_store(dest + i, wasm_f32x4_add(d, wasm_f32x4_mul(s, g)));
+      wasm_v128_store(dest + i, SC_MADD(s, g, d));
     }
   }
 # elif defined(SC_SIMD_SSE)
@@ -119,10 +124,8 @@ static void sc_axpy_stereo_f32(
     v128_t gl = wasm_f32x4_splat(gain_l);
     v128_t gr = wasm_f32x4_splat(gain_r);
     for (; i + 4 <= n; i += 4) {
-      wasm_v128_store(dest_l + i, wasm_f32x4_add(wasm_v128_load(dest_l + i),
-        wasm_f32x4_mul(wasm_v128_load(src_l + i), gl)));
-      wasm_v128_store(dest_r + i, wasm_f32x4_add(wasm_v128_load(dest_r + i),
-        wasm_f32x4_mul(wasm_v128_load(src_r + i), gr)));
+      wasm_v128_store(dest_l + i, SC_MADD(wasm_v128_load(src_l + i), gl, wasm_v128_load(dest_l + i)));
+      wasm_v128_store(dest_r + i, SC_MADD(wasm_v128_load(src_r + i), gr, wasm_v128_load(dest_r + i)));
     }
   }
 # elif defined(SC_SIMD_SSE)

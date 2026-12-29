@@ -59,6 +59,9 @@ build_native synth_native_scalar \
 echo "======== native SIMD (SSE) ========"
 build_native synth_native_simd -msse2
 
+echo "======== native SIMD+FMA ========"
+build_native synth_native_fma -msse2 -mfma
+
 build_wasm() {
   local out="$1"; shift
   echo "== wasm32 → $out ($*) =="
@@ -82,6 +85,9 @@ build_wasm synth_core.wasm
 
 echo "======== wasm simd128 ========"
 build_wasm synth_core_simd.wasm -msimd128
+
+echo "======== wasm relaxed-simd ========"
+build_wasm synth_core_relaxed_simd.wasm -msimd128 -mrelaxed-simd
 
 echo "======== wasm threads (atomics+bulk, no simd) ========"
 # Atomics + bulk-memory only. No SIMD. For hosts that need SAB but lack simd128.

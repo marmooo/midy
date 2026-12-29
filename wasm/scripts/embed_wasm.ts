@@ -48,6 +48,13 @@ await embed(
   false,
 );
 await embed(
+  new URL("../dist/synth_core_relaxed_simd.wasm", import.meta.url),
+  new URL("../../src/synth_core_wasm_relaxed_simd_b64.ts", import.meta.url),
+  "SYNTH_CORE_WASM_BASE64",
+  "relaxed-simd",
+  false,
+);
+await embed(
   new URL("../dist/synth_core_threads.wasm", import.meta.url),
   new URL("../../src/synth_core_wasm_threads_b64.ts", import.meta.url),
   "SYNTH_CORE_WASM_BASE64",

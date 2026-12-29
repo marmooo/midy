@@ -10,7 +10,7 @@ export {
   WORKLET_MAX_VOICES,
 } from "./worklet-processor-wasm.ts";
 
-import { SYNTH_CORE_WASM_BASE64 } from "./synth_core_wasm_simd_b64.ts";
+import { SYNTH_CORE_WASM_BASE64 } from "./wasm-simd-select.ts";
 
 function b64ToBytes(b64: string): ArrayBuffer {
   const bin = atob(b64);
