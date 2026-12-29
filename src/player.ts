@@ -638,6 +638,8 @@ export class Player<
   /** Merge consecutive ready tiles into one AudioBufferSourceNode. */
   mergeTilePlayback: boolean = true;
   mergeTileMax: number = 16;
+  /** One tile for all channels (no per-channel tiles, no merge needed). */
+  singleTileAllChannels: boolean = false;
   // Soft budget for chunk-tile bake cost (Σ noteDuration+releaseTail, complex weighted).
   // When a *new onset group* would push cumulative cost over budget, the open
   // chunk is closed and a new tile starts at that onset. Same-timestamp notes
@@ -726,6 +728,7 @@ export class Player<
   chunkChannelStates: ChunkState[] = [];
 
   chunkStateFor(channelNumber: number): ChunkState {
+    if (this.singleTileAllChannels) channelNumber = 0;
     let state = this.chunkChannelStates[channelNumber];
     if (!state) {
       state = { openChunk: null, pending: [] };
