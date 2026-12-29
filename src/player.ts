@@ -637,7 +637,7 @@ export class Player<
   tileDuration: number = 0.5;
   /** Merge consecutive ready tiles into one AudioBufferSourceNode. */
   mergeTilePlayback: boolean = true;
-  mergeTileMax: number = 8;
+  mergeTileMax: number = 16;
   // Soft budget for chunk-tile bake cost (Σ noteDuration+releaseTail, complex weighted).
   // When a *new onset group* would push cumulative cost over budget, the open
   // chunk is closed and a new tile starts at that onset. Same-timestamp notes
