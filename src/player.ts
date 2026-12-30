@@ -58,6 +58,7 @@ import {
 
 import { SYNTH_CORE_WASM_BASE64 } from "./bake-wasm.ts";
 import { MixPcmCache } from "./mix-pcm-cache.ts";
+import { createSegmentWorkletNode } from "./segment-worklet.ts";
 
 // SF2 LFO waveform: triangle, phase in cycles, starts at 0 rising
 // (EMU8000 / FluidSynth LFOs are triangle waves).
@@ -720,6 +721,17 @@ export class Player<
   // segment mode
   segmentChannelStates: (SegmentChannelState | null)[] = [];
   segmentGeneration: number = 0;
+  segmentWorkletNode: AudioWorkletNode | null = null;
+  segmentWorkletReady: boolean = false;
+  segmentStarts: number = 0;
+  segmentWorkletTiles: number = 0;
+  // Queue baked notes directly to the segment worklet, skipping tile mix.
+  // Segment and chunk both bake ahead of playback (preroll / pipeline), so
+  // neither mode is redundant yet: chunk flattens peak load, segment keeps
+  // channel vol/pan/CC live. Actual segment playback goes through the
+  // worklet mixer when this is on; equivalence with segment tiles and
+  // chunk is covered by tools/compare-segment-chunk_test.ts.
+  segmentNoteWorklet: boolean = true;
   // chunk mode
   // Chunk tiles are per channel (like segment): a tile's averaged FX
   // sends then only mix notes from one channel, so a high-send melody
@@ -7045,6 +7057,28 @@ export class Player<
       states[ch] = { openSegment: null, pending: [] };
     }
     this.segmentChannelStates = states;
+    if (this.segmentNoteWorklet && !this.segmentWorkletNode) {
+      const ctx = this.audioContext;
+      if (typeof AudioWorkletNode === "function" && ctx.audioWorklet) {
+        createSegmentWorkletNode(ctx, this.channels.slice(0, numChannels))
+          .then((node) => {
+            this.segmentWorkletNode = node;
+            this.segmentWorkletReady = true;
+            node.port.onmessage = (e) => {
+              if (e.data?.type === "stats" && e.data.count) {
+                console.log(
+                  `[midy] segment-worklet-process | avgSamplesPerQuantum=${
+                    (e.data.sum / e.data.count).toFixed(0)
+                  } quanta=${e.data.count}`,
+                );
+              }
+            };
+          })
+          .catch((err) => {
+            if (this.debug) console.warn("segment worklet failed", err);
+          });
+      }
+    }
   }
 
   // No-op unless cacheMode is segment/chunk.
@@ -7142,6 +7176,27 @@ export class Player<
   }
 
   stopSegmentSources(): void {
+    if (this.debug && (this.segmentStarts || this.segmentWorkletTiles)) {
+      console.log(
+        `[midy] segment-starts | starts=${this.segmentStarts} workletTiles=${this.segmentWorkletTiles}`,
+      );
+    }
+    this.segmentStarts = 0;
+    this.segmentWorkletTiles = 0;
+    if (this.segmentWorkletNode) {
+      const node = this.segmentWorkletNode;
+      node.port.onmessage = (e) => {
+        if (e.data?.type === "stats" && e.data.count) {
+          console.log(
+            `[midy] segment-worklet-process | avgSamplesPerQuantum=${
+              (e.data.sum / e.data.count).toFixed(0)
+            } quanta=${e.data.count}`,
+          );
+        }
+      };
+      node.port.postMessage({ type: "stats" });
+      node.port.postMessage({ type: "flush" });
+    }
     // Invalidate any renderSegmentBuffer() calls still in flight. They keep
     // running in the background (OfflineAudioContext has no cancel API),
     // but closeSegment()'s completion handler checks this generation and
@@ -7286,6 +7341,7 @@ export class Player<
       `segment (channel ${channel.channelNumber})`,
       nominalStart,
     );
+    this.segmentStarts++;
     const source = new AudioBufferSourceNode(this.audioContext, {
       buffer: pending.buffer,
     });
@@ -14929,6 +14985,40 @@ export class Player<
           }
           complexBufs.push({ buffer: buf, offset: n.offset });
         }
+      }
+
+      if (
+        this.segmentNoteWorklet && this.segmentWorkletReady &&
+        this.segmentWorkletNode
+      ) {
+        const timeOffset = this.resumeTime - this.startTime;
+        const schedulingOffset = this.startDelay - timeOffset;
+        const base = segment.segmentStart + schedulingOffset;
+        const queue = (
+          buffer: AudioBuffer,
+          offset: number,
+          gain: number,
+        ) => {
+          const src = buffer.getChannelData(0);
+          const data = new Float32Array(src.length);
+          const g = mixGainValue * gain;
+          for (let i = 0; i < src.length; i++) data[i] = src[i] * g;
+          this.segmentWorkletNode!.port.postMessage(
+            {
+              type: "tile",
+              channel: ch,
+              data,
+              startFrame: Math.round((base + offset) * sampleRate),
+            },
+            [data.buffer],
+          );
+          this.segmentWorkletTiles++;
+        };
+        for (const h of simpleHits) {
+          queue(h.buffer, h.offset, Math.hypot(h.gainL ?? 1, h.gainR ?? 1));
+        }
+        for (const h of complexBufs) queue(h.buffer, h.offset, 1);
+        return null;
       }
 
       if (useTA) {

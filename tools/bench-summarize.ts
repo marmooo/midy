@@ -50,6 +50,7 @@ const METRIC_KEYS = [
   "clsWorkletOffline",
   "clsExclBake",
   "starts",
+  "cpuMs",
 ] as const;
 
 type Row = Record<string, string | number>;
@@ -75,6 +76,10 @@ function parseLog(text: string, configHint: string): Row {
 
   const starts = m(/starts=(\d+) late=/);
   if (starts) row.starts = +starts[1];
+  const segStarts = m(/segment-starts \| starts=(\d+) workletTiles=(\d+)/);
+  if (segStarts) row.starts = +segStarts[1];
+  const cpu = m(/cpuMs=(\d+)/);
+  if (cpu) row.cpuMs = +cpu[1];
 
   const liveCold = m(
     /\[midy\] live-cold \| tiles=(\d+) missNotes=(\d+) missBakeMs=([\d.]+) maxMissNotes=(\d+)/,

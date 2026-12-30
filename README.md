@@ -132,8 +132,8 @@ midy.addEventListener("tempoChanged", func);
 
 - `"none"` Full real-time control (dynamic CC, LFO, pitch). Highest CPU.
 - `"note"` Per-note offline bake (automation in-interval). MIDI-file only.
-- `"segment"` Per-channel tiled offline buffers; channel vol/pan stay live.
-- `"chunk"` All-channel tiled offline mix; vol/pan snapshotted into buffer.
+- `"segment"` Per-channel offline bake ahead of playback; channel vol/pan stay live. With `segmentNoteWorklet`, baked notes are queued directly to an AudioWorklet mixer instead of being mixed into tiles first.
+- `"chunk"` All-channel tiled offline mix, baked ahead during preroll; vol/pan snapshotted into buffer. Kept for its peak-headroom under load, as is segment's ahead-of-playback bake.
 - `"audio"` Entire song pre-rendered to one buffer. Lowest CPU.
 - `"worklet"` Real-time sample synthesis in AudioWorklet.
 

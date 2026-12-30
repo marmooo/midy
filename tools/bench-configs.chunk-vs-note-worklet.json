@@ -1,0 +1,1 @@
+[{"name": "chunk", "bundle": "wasm-simd", "set": {"cacheMode": "chunk", "debug": true}}, {"name": "segment-note-worklet", "bundle": "wasm-simd", "set": {"cacheMode": "segment", "debug": true, "segmentNoteWorklet": true}}]

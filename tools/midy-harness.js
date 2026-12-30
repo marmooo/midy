@@ -127,6 +127,17 @@ async function renderMidyMode(params) {
     }
     player.simpleNoteVelocityQuantStep = params.simpleNoteVelocityQuantStep | 0;
   }
+  if (params.settings) {
+    for (const [key, value] of Object.entries(params.settings)) {
+      if (typeof player[key] === "undefined") {
+        throw new Error(`setting ${key} requested but Midy build has no such property`);
+      }
+      player[key] = value;
+      if (player[key] !== value) {
+        throw new Error(`setting ${key} did not stick: requested=${value} actual=${player[key]}`);
+      }
+    }
+  }
   // Echo so headless tests can prove the flags took effect (see page console).
   console.log(
     `[midy-harness] useAlmostSimplePitchBend=${player.useAlmostSimplePitchBend} ` +

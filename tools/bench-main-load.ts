@@ -327,6 +327,39 @@ const CHROME_LAUNCH_ARGS = [
   "--mute-audio",
 ];
 
+
+/** Total CPU ms of a process tree from /proc (Linux; 0 elsewhere). */
+async function cpuTreeMs(rootPid: number | undefined): Promise<number> {
+  if (!rootPid) return 0;
+  try {
+    const procs = new Map<number, { ppid: number; ticks: number }>();
+    for await (const e of Deno.readDir("/proc")) {
+      if (!/^\d+$/.test(e.name)) continue;
+      try {
+        const stat = await Deno.readTextFile(`/proc/${e.name}/stat`);
+        const close = stat.lastIndexOf(")");
+        const f = stat.slice(close + 2).split(" ");
+        procs.set(+e.name, { ppid: +f[1], ticks: +f[11] + +f[12] });
+      } catch { /* exited */ }
+    }
+    let total = 0;
+    const stack = [rootPid];
+    const seen = new Set<number>();
+    while (stack.length) {
+      const pid = stack.pop()!;
+      if (seen.has(pid)) continue;
+      seen.add(pid);
+      total += procs.get(pid)?.ticks ?? 0;
+      for (const [child, info] of procs) {
+        if (info.ppid === pid) stack.push(child);
+      }
+    }
+    return total * 10; // USER_HZ=100 -> ms
+  } catch {
+    return 0;
+  }
+}
+
 async function launchBrowser(opts: {
   headed?: boolean;
   executablePath?: string;
@@ -435,6 +468,7 @@ export async function runBench(options: BenchRunOptions): Promise<void> {
 
         let result: Record<string, unknown> | null = null;
         const t0 = performance.now();
+        const cpu0 = await cpuTreeMs(browser.process()?.pid);
         try {
           const bundle = (config.bundle as string | undefined) ??
             options.defaultBundle ??
@@ -491,9 +525,10 @@ export async function runBench(options: BenchRunOptions): Promise<void> {
             } satisfies BenchMainLoadParams,
           ) as Record<string, unknown>;
 
+          const cpuMs = (await cpuTreeMs(browser.process()?.pid)) - cpu0;
           push(
             `[bench-host] result=${JSON.stringify(result)} ` +
-              `wallMs=${(performance.now() - t0).toFixed(0)}`,
+              `wallMs=${(performance.now() - t0).toFixed(0)} cpuMs=${cpuMs.toFixed(0)}`,
           );
         } catch (err) {
           push(`[bench-host] ERROR ${err}`);

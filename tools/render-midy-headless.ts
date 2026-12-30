@@ -54,6 +54,8 @@ export interface RenderMidyModeOptions {
   sampleRate?: number;
   /** Enable almost-simple pitch-bend TypedArray path for this render. */
   useAlmostSimplePitchBend?: boolean;
+  /** Extra player properties to set before loadMIDI (e.g. segmentNoteWorklet). */
+  settings?: Record<string, unknown>;
   /** Velocity quantization step for simple-note cache keys (item 5A).
    * 0 disables quantization; set before loadMIDI by the harness. */
   simpleNoteVelocityQuantStep?: number;
@@ -648,6 +650,7 @@ export async function renderMidyMode(
             cacheMode: options.cacheMode,
             sampleRate: options.sampleRate ?? 48000,
             useAlmostSimplePitchBend: options.useAlmostSimplePitchBend,
+            settings: options.settings,
             simpleNoteVelocityQuantStep: options.simpleNoteVelocityQuantStep,
           },
         ) as string | {
@@ -683,6 +686,7 @@ export async function renderMidyMode(
         cacheMode: options.cacheMode,
         sampleRate: options.sampleRate ?? 48000,
         useAlmostSimplePitchBend: options.useAlmostSimplePitchBend,
+        settings: options.settings,
         simpleNoteVelocityQuantStep: options.simpleNoteVelocityQuantStep,
       },
     ) as string | {
