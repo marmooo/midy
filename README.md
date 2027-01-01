@@ -22,11 +22,13 @@ This library provides several files depending on the implementation level.
 ## Demo
 
 - General
-  - [@marmooo/piano-visualizer](https://marmooo.github.io/piano-visualizer) -
-    Beautiful piano visualizer
   - [@marmooo/midi-player](https://marmooo.github.io/midi-player/) - GUI library
   - [Free MIDI](https://marmooo.github.io/free-midi/) - A collection of free
     MIDI files
+  - [Piano Visualizer](https://marmooo.github.io/piano-visualizer) - Beautiful
+    piano visualizer
+  - [Pianoroll Trainer](https://marmooo.github.io/pianoroll-trainer) - Practice
+    instruments with falling notes
   - [midi2audio](https://marmooo.github.io/midi2audio/) - Convert MIDI to audio
     (WAV, MP3, AAC, FLAC, Opus)
   - [Humidy](https://marmooo.github.io/humidy/) - GM2 MIDI mixer app
@@ -132,8 +134,12 @@ midy.addEventListener("tempoChanged", func);
 
 - `"none"` Full real-time control (dynamic CC, LFO, pitch). Highest CPU.
 - `"note"` Per-note offline bake (automation in-interval). MIDI-file only.
-- `"segment"` Per-channel offline bake ahead of playback; channel vol/pan stay live. With `segmentNoteWorklet`, baked notes are queued directly to an AudioWorklet mixer instead of being mixed into tiles first.
-- `"chunk"` All-channel tiled offline mix, baked ahead during preroll; vol/pan snapshotted into buffer. Kept for its peak-headroom under load, as is segment's ahead-of-playback bake.
+- `"segment"` Per-channel offline bake ahead of playback; channel vol/pan stay
+  live. With `segmentNoteWorklet`, baked notes are queued directly to an
+  AudioWorklet mixer instead of being mixed into tiles first.
+- `"chunk"` All-channel tiled offline mix, baked ahead during preroll; vol/pan
+  snapshotted into buffer. Kept for its peak-headroom under load, as is
+  segment's ahead-of-playback bake.
 - `"audio"` Entire song pre-rendered to one buffer. Lowest CPU.
 - `"worklet"` Real-time sample synthesis in AudioWorklet.
 
